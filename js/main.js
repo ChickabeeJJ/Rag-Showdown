@@ -29,10 +29,10 @@
     Game.setMouse(e.clientX, e.clientY);
     if (!inFight()) return;
     if (e.button === 0) Game.press('attack');
-    else if (e.button === 2) Game.press('p1');
-    else if (e.button === 1) { e.preventDefault(); Game.press('p2'); }
+    else if (e.button === 2) Game.press('ward');
+    else if (e.button === 1) { e.preventDefault(); Game.press('ult'); }
   });
-  window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) Game.release('attack'); });
+  window.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') return; if (e.button === 0) Game.release('attack'); if (e.button === 2) Game.release('ward'); });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('wheel', e => { if (inFight()) Game.cycleSlot(e.deltaY > 0 ? 1 : -1); }, { passive: true });
 
@@ -56,6 +56,8 @@
       case 'KeyJ': Game.press('attack'); break;
       case 'KeyQ': case 'KeyK': Game.press('p1'); break;
       case 'KeyE': case 'KeyL': Game.press('p2'); break;
+      case 'KeyR': case 'KeyI': Game.press('ult'); break;
+      case 'ShiftLeft': case 'ShiftRight': case 'KeyF': case 'KeyU': e.preventDefault(); if (!e.repeat) Game.press('ward'); break;
       case 'Tab': e.preventDefault(); Game.cycleSlot(1); break;
       case 'Digit1': case 'Digit2': case 'Digit3': Game.selectSlot(+e.code.slice(5) - 1); break;
       default: break;
@@ -64,8 +66,9 @@
   window.addEventListener('keyup', e => {
     if (MOVE[e.code]) Game.setKey(MOVE[e.code], false);
     if (e.code === 'KeyJ') Game.release('attack');
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyF' || e.code === 'KeyU') Game.release('ward');
   });
-  window.addEventListener('blur', () => { Game.setKey('left', false); Game.setKey('right', false); Game.release('attack'); });
+  window.addEventListener('blur', () => { Game.setKey('left', false); Game.setKey('right', false); Game.release('attack'); Game.release('ward'); });
 
   window.addEventListener('resize', () => { Game.resize(); UI.checkRotate(); UI.applyUiScale(); });
   document.addEventListener('visibilitychange', () => {

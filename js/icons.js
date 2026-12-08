@@ -173,7 +173,7 @@ const Icons = (() => {
     cloud: `<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 4.75 4.75 0 0 1 17.5 18z" ${F}/><circle cx="10" cy="14" r="1.3" fill="rgba(0,0,0,.35)"/><circle cx="14" cy="13" r="1" fill="rgba(0,0,0,.35)"/>`,
     meteor: `<circle cx="15" cy="15" r="5" ${F}/><path d="M11 11 4 4M13 9.5 8 3M9.5 13 3 8" ${S}/>`,
   };
-  function svg(name) { return `<svg viewBox="0 0 24 24" aria-hidden="true">${P[name] || ICON_PATHS[name] || ''}</svg>`; }
+  function svg(name) { return `<svg viewBox="0 0 24 24" aria-hidden="true">${P[name] || ICON_PATHS[name] || (typeof AB_ICONS !== 'undefined' && AB_ICONS[name]) || ''}</svg>`; }
   function hydrate(root = document) {
     root.querySelectorAll('[data-icon]').forEach(el => {
       if (el.dataset.hydrated === el.dataset.icon) return;

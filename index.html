@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0c0e15">
   <meta name="description" content="Rag Showdown - a physics ragdoll brawler where you bond with spirit beasts. Wield their spells, lay their curses, knock foes off floating islands, beat the stages and bosses, climb the Arena and survive Endless.">
   <title>Rag Showdown</title>
-  <link rel="stylesheet" href="css/style.css?v=201">
+  <link rel="stylesheet" href="css/style.css?v=300">
   <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
 <body>
@@ -24,6 +24,7 @@
     <div class="bossbar hidden" id="bossBar">
       <div class="boss-top"><span class="chip-emblem" id="bossEmblem"></span><b id="bossName">BOSS</b></div>
       <div class="boss-track"><div class="boss-fill" id="bossFill"></div></div>
+      <div class="boss-brk" id="bossBrkWrap"><span>BREAK</span><div class="brk-track"><div class="brk-fill" id="bossBrk"></div></div></div>
       <small id="bossTitle"></small>
     </div>
     <div class="hud-right">
@@ -35,14 +36,24 @@
     <div class="count hidden" id="count" aria-live="assertive"><b id="countText">3</b></div>
 
     <div class="dock" id="dock"></div>
-    <div class="skillbar" id="skillbar">
-      <div class="skill" data-i="1"><span class="sk-icon"></span><b class="sk-name"></b><kbd class="sk-key">Q</kbd><span class="sk-cd"></span></div>
-      <div class="skill" data-i="2"><span class="sk-icon"></span><b class="sk-name"></b><kbd class="sk-key">E</kbd><span class="sk-cd"></span></div>
+    <div class="console" id="console">
+      <div class="spirit-meter" id="spiritMeter">
+        <div class="en-head"><b id="enNum">50</b><small>SPIRIT ENERGY</small><span class="weave-tag hidden" id="weaveTag">WOVEN · HALF COST</span></div>
+        <div class="en-track"><div class="en-fill" id="enFill"></div><div class="en-ghost" id="enGhost"></div><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></div>
+      </div>
+      <div class="skillbar" id="skillbar">
+        <div class="skill" data-i="1"><span class="sk-icon"></span><span class="sk-text"><b class="sk-name"></b><em class="sk-cost"></em></span><kbd class="sk-key">Q</kbd><span class="sk-cd"></span></div>
+        <div class="bond-dial" id="bondDial"><span class="bond-ring"></span><span class="bond-icon"></span><b class="bond-pct" id="bondPct">0%</b><kbd>R</kbd></div>
+        <div class="skill" data-i="2"><span class="sk-icon"></span><span class="sk-text"><b class="sk-name"></b><em class="sk-cost"></em></span><kbd class="sk-key">E</kbd><span class="sk-cd"></span></div>
+        <div class="ward-chip" id="wardChip"><span class="ic" data-icon="shield"></span><span class="wc-text"><b>WARD</b><small>HOLD</small></span><kbd>SHIFT</kbd></div>
+      </div>
     </div>
     <div class="abilities" id="abilities">
       <button class="orb orb-p1" data-act="p1"><span class="ring"></span><span class="orb-icon"></span><span class="cd-num"></span><kbd>Q</kbd></button>
       <button class="orb orb-p2" data-act="p2"><span class="ring"></span><span class="orb-icon"></span><span class="cd-num"></span><kbd>E</kbd></button>
       <button class="orb orb-main" data-act="attack"><span class="ring"></span><span class="orb-icon"></span><span class="cd-num"></span><kbd>CLICK</kbd></button>
+      <button class="orb orb-ult" data-act="ult"><span class="ring"></span><span class="orb-icon"></span><span class="cd-num"></span></button>
+      <button class="orb orb-ward" data-act="ward"><span class="orb-icon"><span class="ic" data-icon="shield"></span></span></button>
       <button class="orb orb-jump" data-act="jump"><span class="orb-icon"><span class="ic" data-icon="up"></span></span></button>
     </div>
     <div class="joy" id="joy"><div class="joy-base"></div><div class="joy-knob" id="joyKnob"></div></div>
@@ -162,23 +173,29 @@
     <button class="btn primary" id="btnRotateOk"><b>PLAY IN PORTRAIT</b></button>
   </div></div>
 
-  <script src="js/util.js?v=201"></script>
-  <script src="js/platform.js?v=201"></script>
-  <script src="js/audio.js?v=201"></script>
-  <script src="js/elements.js?v=201"></script>
-  <script src="js/realms.js?v=201"></script>
-  <script src="js/winterfest.js?v=201"></script>
-  <script src="js/progress.js?v=201"></script>
-  <script src="js/cosmetics.js?v=201"></script>
-  <script src="js/meta.js?v=201"></script>
-  <script src="js/ragdoll.js?v=201"></script>
-  <script src="js/world.js?v=201"></script>
-  <script src="js/fx.js?v=201"></script>
-  <script src="js/game.js?v=201"></script>
-  <script src="js/icons.js?v=201"></script>
-  <script src="js/rhythm.js?v=201"></script>
-  <script src="js/titlefx.js?v=201"></script>
-  <script src="js/ui.js?v=201"></script>
-  <script src="js/main.js?v=201"></script>
+  <script src="js/util.js?v=300"></script>
+  <script src="js/platform.js?v=300"></script>
+  <script src="js/audio.js?v=300"></script>
+  <script src="js/elements.js?v=300"></script>
+  <script src="js/spells.js?v=300"></script>
+  <script src="js/kits_a.js?v=300"></script>
+  <script src="js/kits_b.js?v=300"></script>
+  <script src="js/kits_c.js?v=300"></script>
+  <script src="js/kits_d.js?v=300"></script>
+  <script src="js/kits_link.js?v=300"></script>
+  <script src="js/realms.js?v=300"></script>
+  <script src="js/winterfest.js?v=300"></script>
+  <script src="js/progress.js?v=300"></script>
+  <script src="js/cosmetics.js?v=300"></script>
+  <script src="js/meta.js?v=300"></script>
+  <script src="js/ragdoll.js?v=300"></script>
+  <script src="js/world.js?v=300"></script>
+  <script src="js/fx.js?v=300"></script>
+  <script src="js/game.js?v=300"></script>
+  <script src="js/icons.js?v=300"></script>
+  <script src="js/rhythm.js?v=300"></script>
+  <script src="js/titlefx.js?v=300"></script>
+  <script src="js/ui.js?v=300"></script>
+  <script src="js/main.js?v=300"></script>
 </body>
 </html>

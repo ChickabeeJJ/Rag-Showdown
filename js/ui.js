@@ -1837,23 +1837,63 @@ const UI = (() => {
     refreshAbilities(h);
   }
 
+  const ORB_SEL = ['.orb-main', '.orb-p1', '.orb-p2', '.orb-ult'];
   function refreshAbilities(h) {
     const el = ELEMENT_BY_ID[h.el];
     $('dock').querySelectorAll('.dock-slot').forEach(d => d.classList.toggle('on', +d.dataset.i === h.elIdx));
-    const orbs = [document.querySelector('.orb-main'), document.querySelector('.orb-p1'), document.querySelector('.orb-p2')];
-    orbs.forEach((b, i) => {
+    ORB_SEL.forEach((sel, i) => {
+      const b = document.querySelector(sel), mv = h.moves[i] && h.moves[i].mv;
+      if (!b || !mv) return;
       b.style.setProperty('--c', el.color);
       b.querySelector('.orb-icon').style.setProperty('--d', el.deep);
-      b.querySelector('.orb-icon').innerHTML = Icons.svg(h.moves[i].mv.icon);
-      b.title = h.moves[i].mv.name;
+      b.querySelector('.orb-icon').innerHTML = Icons.svg(mv.icon);
+      b.title = mv.name;
     });
-    // desktop skill bar: the two element powers with name and hotkey
+    const ow = document.querySelector('.orb-ward'); if (ow) ow.style.setProperty('--c', el.color);
+    // desktop console: the two spells with name, cost and hotkey; the Unleash dial between them
     document.querySelectorAll('.skill').forEach(sk => {
       const mv = h.moves[+sk.dataset.i].mv;
       sk.style.setProperty('--c', el.color);
       sk.style.setProperty('--d', el.deep);
       sk.querySelector('.sk-icon').innerHTML = Icons.svg(mv.icon);
       sk.querySelector('.sk-name').textContent = mv.name.toUpperCase();
+      sk.title = mv.desc || '';
+    });
+    const bd = $('bondDial'), ult = h.moves[3] && h.moves[3].mv;
+    bd.style.setProperty('--c', el.color); bd.style.setProperty('--d', el.deep);
+    if (ult) { bd.querySelector('.bond-icon').innerHTML = Icons.svg(ult.icon); bd.title = 'UNLEASH: ' + ult.name.toUpperCase() + (ult.desc ? ' · ' + ult.desc : ''); }
+    $('console').style.setProperty('--c', el.color); $('console').style.setProperty('--d', el.deep);
+  }
+
+  function tickSpirit(h, set) {
+    // energy gauge
+    const en = Math.round(h.energy || 0);
+    set('en', en, v => { $('enNum').textContent = v; $('enFill').style.width = (v / (h.energyMax || 100) * 100) + '%'; });
+    // the cheaper spell cost, ghosted on the gauge so you can read "can I afford it?"
+    set('weave', h.weave > 0 ? 1 : 0, w => { $('weaveTag').classList.toggle('hidden', !w); $('console').classList.toggle('woven', !!w); document.querySelector('.abilities').classList.toggle('woven', !!w); });
+    for (const i of [1, 2]) {
+      const m = h.moves[i]; if (!m) continue;
+      const poor = m.cost > 0 && (h.energy || 0) < m.cost - 0.01;
+      set('cost' + i, Math.round(m.cost) + ':' + (poor ? 1 : 0), () => {
+        const sk = document.querySelector(`.skill[data-i="${i}"]`);
+        if (sk) { sk.querySelector('.sk-cost').textContent = m.cost ? Math.round(m.cost) + ' ENERGY' : 'FREE'; sk.classList.toggle('poor', poor); }
+        const ob = document.querySelector(ORB_SEL[i]); if (ob) ob.classList.toggle('poor', poor);
+      });
+    }
+    // bond: fills the Unleash dial; full = ready
+    const bp = Math.floor((h.bond || 0) / (h.bondMax || 100) * 100);
+    set('bond', bp, v => {
+      const bd = $('bondDial'), ob = document.querySelector('.orb-ult');
+      bd.style.setProperty('--b', v / 100); $('bondPct').textContent = v >= 100 ? 'UNLEASH' : v + '%';
+      const was = bd.classList.contains('ready');
+      bd.classList.toggle('ready', v >= 100);
+      if (ob) { ob.style.setProperty('--p', 1 - v / 100); ob.classList.toggle('cooling', v < 100); ob.classList.toggle('ready', v >= 100); }
+      if (!was && v >= 100) { bd.classList.remove('ready-flash'); void bd.offsetWidth; bd.classList.add('ready-flash'); }
+    });
+    // ward state: 2 perfect, 1 holding, -1 locked out, 0 idle
+    set('ward', h.ward | 0, w => {
+      const wc = $('wardChip'), ow = document.querySelector('.orb-ward');
+      for (const el of [wc, ow]) if (el) { el.classList.toggle('on', w > 0); el.classList.toggle('perfect', w === 2); el.classList.toggle('locked', w < 0); }
     });
   }
 
@@ -1865,8 +1905,10 @@ const UI = (() => {
     else if (!$('tut').classList.contains('hidden')) $('tut').classList.add('hidden');
     const set = (k, v, fn) => { if (hudCache[k] !== v) { hudCache[k] = v; fn(v); } };
     set('el', h.el + h.elIdx, () => refreshAbilities(h));
-    const orbs = [document.querySelector('.orb-main'), document.querySelector('.orb-p1'), document.querySelector('.orb-p2')];
+    const orbs = ORB_SEL.map(q => document.querySelector(q));
+    tickSpirit(h, set);
     h.moves.forEach((m, i) => {
+      if (i > 2) return;
       const p = m.left > 0 ? Math.round(m.left / m.full * 50) / 50 : 0;
       const num = i > 0 && m.left > 0.95 ? Math.ceil(m.left) : '';
       set('cd' + i, p + ':' + num, () => {
@@ -1884,7 +1926,7 @@ const UI = (() => {
       });
     });
     h.moves.forEach((m, i) => {
-      if (!i) return;
+      if (!i || i > 2) return;
       const t = m.left > 0.05 ? (m.left >= 1 ? Math.ceil(m.left) : m.left.toFixed(1)) : '';
       set('skt' + i, t, v => { document.querySelector(`.skill[data-i="${i}"] .sk-cd`).textContent = v; });
     });
@@ -1919,6 +1961,7 @@ const UI = (() => {
       // Arena: the emblems show the opponent's equipped element and fade when it swaps
       if (Game.mode === 'duel') set('rivalEl', h.boss.el, el => { fadeEmblem($('chipEmblem'), el); fadeEmblem($('bossEmblem'), el); });
       set('boss', Math.round(h.boss.ratio * 300), () => { $('bossFill').style.width = h.boss.ratio * 100 + '%'; });
+      set('bossBrk', Math.round((h.boss.brk || 0) * 60) + ':' + (h.boss.broken ? 1 : 0), () => { $('bossBrk').style.width = (h.boss.brk || 0) * 100 + '%'; bb.classList.toggle('broken', !!h.boss.broken); });
     } else if (!bb.classList.contains('hidden')) bb.classList.add('hidden');
   }
 
@@ -1950,8 +1993,8 @@ const UI = (() => {
     if (Save.data.seenHelp) { c.classList.add('hidden'); return; }
     const touch = document.body.classList.contains('touch');
     const steps = touch
-      ? ['DRAG ON THE LEFT TO MOVE · TAP THE BIG ORB TO ATTACK', 'THE SMALL ORBS ARE YOUR SPELLS', 'KNOCK FOES OFF THE ISLANDS · DON\'T FALL YOURSELF!']
-      : ['A / D MOVE · SPACE JUMP · CLICK TO ATTACK', 'Q / E SPELLS · 1 2 3 SWAP SPIRIT', 'KNOCK FOES OFF THE ISLANDS · DON\'T FALL YOURSELF!'];
+      ? ['DRAG ON THE LEFT TO MOVE · TAP THE BIG ORB TO ATTACK', 'ATTACKS BUILD ENERGY · SPELLS SPEND IT', 'HOLD THE SHIELD TO WARD · WARD JUST AS A HIT LANDS TO DEFLECT IT', 'FILL YOUR BOND, THEN TAP THE GLOWING ORB TO UNLEASH YOUR SPIRIT']
+      : ['A / D MOVE · SPACE JUMP · CLICK TO ATTACK', 'ATTACKS BUILD ENERGY · Q / E SPELLS SPEND IT · A FINISHER WEAVES THE NEXT SPELL', 'HOLD SHIFT OR RIGHT-CLICK TO WARD · WARD AS A HIT LANDS TO DEFLECT IT', 'FILL YOUR BOND, THEN PRESS R TO UNLEASH YOUR SPIRIT'];
     coachStep = 0;
     const next = () => {
       if (coachStep >= steps.length) { c.classList.add('hidden'); Save.data.seenHelp = true; Save.save(); return; }

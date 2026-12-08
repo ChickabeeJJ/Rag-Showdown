@@ -1,0 +1,452 @@
+'use strict';
+/* =========================================================================
+   Spells: the combat runtime for spirit kits.
+
+   Every ability in Rag Showdown is a small program: data (timings, cost,
+   damage) plus a cast() that builds whatever it needs out of a few
+   primitives: sweeping swipes, bolts, zones, delayed strikes and
+   fighter motion. Each ability brings its own draw code, so nothing looks
+   like anything else. Kits live in js/kits_*.js and call KIT() to register.
+
+   The game hands this module a kernel (bind) with the few internals it
+   needs: applyHit, opponents, islands, fx, camera shake and so on.
+   ========================================================================= */
+
+const AB_ICONS = {};            // ability icons, filled in by the kits (Icons.svg falls back to these)
+const KITS = {};                // spirit id -> { blurb, moves }
+
+const Spells = (() => {
+  let K = null;
+  let ents = [];
+  const ABIL = {};
+
+  function bind(k) { K = k; }
+  function clear() { ents = []; }
+  function add(e) {
+    e.t = 0;
+    if (e.life == null) e.life = 1;
+    ents.push(e);
+    return e;
+  }
+
+  /* ----------------------------------------------------------- registry */
+  function define(mv) { ABIL[mv.id] = mv; return mv; }
+  function has(mv) { return !!(mv && ABIL[mv.id] && ABIL[mv.id].cast); }
+  function cast(f, mv, act) {
+    const A = ABIL[mv.id];
+    if (!A || !A.cast) return;
+    A.cast(f, act.move, act, ctxFor(f, act));
+  }
+  function active(f, mv, act, dt) {
+    const A = ABIL[mv.id];
+    if (A && typeof A.channel === "function") A.channel(f, act.move, act, dt, ctxFor(f, act));
+  }
+
+  // a per-cast helper bag: colours, the hit-option builder and the weave bonus
+  function ctxFor(f, act) {
+    const el = act.el || f.el;
+    const E = ELEMENT_BY_ID[el] || NEUTRAL;
+    const mul = (act.woven ? 1.25 : 1) * (act.mul || 1);
+    return {
+      el, col: E.color, deep: E.deep, aura: AURA[el] || E.color, mul,
+      // hit options: damage scaled by weave, statuses from extra
+      o(extra = {}) {
+        const mv = act.move;
+        const st = extra.st ? Object.assign({}, mv, extra.st) : mv;
+        return Object.assign({ mv: st, el, dmg: (extra.dmg != null ? extra.dmg : mv.dmg) * mul, knock: mv.knock || 300, lift: mv.lift || 0.2, dirX: f.facing, dirY: 0, slot: mv.slot }, extra, { mv: st, dmg: (extra.dmg != null ? extra.dmg : mv.dmg) * mul });
+      },
+    };
+  }
+
+  /* ----------------------------------------------------------- queries */
+  function foes(f) { return K.opponents(f).filter(t => t.alive && !t.gone && !K.blocked(t)); }
+  function foesIn(f, x, y, r) { return foes(f).filter(t => { const c = t.center(); return dist(c.x, c.y, x, y) < r + 26 * t.s; }); }
+  function nearest(f, x, y, maxD = 1e9, except) {
+    let best = null, bd = maxD;
+    for (const t of foes(f)) {
+      if (except && except.has && except.has(t)) continue;
+      const c = t.center(), d = dist(c.x, c.y, x, y);
+      if (d < bd) { bd = d; best = t; }
+    }
+    return best;
+  }
+
+  // hit every foe a circle touches (once per set), knocking away from the centre unless told otherwise
+  function hitCircle(f, x, y, r, o, set) {
+    const out = [];
+    for (const t of foes(f)) {
+      if (set && set.has(t)) continue;
+      const h = t.hitCircle(x, y, r);
+      if (!h || t.invuln > 0) continue;
+      if (set) set.add(t);
+      const oo = Object.assign({ idx: h.idx, head: h.head, px: h.px, py: h.py }, o);
+      if (o.away) { const c = t.center(), d = dist(c.x, c.y, x, y) || 1; oo.dirX = (c.x - x) / d || f.facing; oo.dirY = (c.y - y) / d; }
+      K.applyHit(f, t, oo);
+      out.push(t);
+    }
+    return out;
+  }
+  function hitSeg(f, x1, y1, x2, y2, r, o, set) {
+    const out = [];
+    for (const t of foes(f)) {
+      if (set && set.has(t)) continue;
+      const h = t.hitCapsule(x1, y1, x2, y2, r);
+      if (!h || t.invuln > 0) continue;
+      if (set) set.add(t);
+      K.applyHit(f, t, Object.assign({ idx: h.idx, head: h.head, px: h.px, py: h.py }, o));
+      out.push(t);
+    }
+    return out;
+  }
+  function hitOne(f, t, o) {
+    if (!t || !t.alive || t.invuln > 0) return false;
+    const c = t.center();
+    K.applyHit(f, t, Object.assign({ idx: P.PELVIS, px: c.x, py: c.y }, o));
+    return true;
+  }
+
+  /* ----------------------------------------------------------- terrain */
+  function solidAt(x, y) {
+    for (const isl of K.islands()) {
+      if (x < isl.left || x > isl.right) continue;
+      if (y >= isl.top && (y <= isl.top + 6 || isl.solidAt(x, y))) return isl;
+    }
+    return null;
+  }
+  function groundBelow(x, y, maxDrop = 900) {
+    let best = null;
+    for (const isl of K.islands()) {
+      if (x < isl.left || x > isl.right || isl.top < y - 4 || isl.top - y > maxDrop) continue;
+      if (!best || isl.top < best.top) best = isl;
+    }
+    return best;
+  }
+
+  /* ----------------------------------------------------------- primitives */
+  // a swipe: an arc swept around a pivot that follows the fighter, hitting once per foe
+  function swipe(f, o) {
+    const s = f.s;
+    const e = add({
+      layer: 'front', life: o.dur || 0.16, owner: f, hitSet: new Set(), pts: [],
+      update(dt) {
+        const u = clamp(this.t / this.life, 0, 1), k = o.ease === 'lin' ? u : easeOut(u);
+        const n = f.pts[P.NECK];
+        const px = n.x + (o.ox || 0) * f.facing * s, py = n.y + (o.oy || 8) * s;
+        const ang = lerp(o.a0, o.a1, k);
+        const R = o.reach * s;
+        const tx = px + Math.cos(ang) * R, ty = py + Math.sin(ang) * R;
+        this.pts.push({ x: tx, y: ty, ix: px + Math.cos(ang) * R * (o.inner || 0.45), iy: py + Math.sin(ang) * R * (o.inner || 0.45), a: ang });
+        if (this.pts.length > 14) this.pts.shift();
+        this.px = px; this.py = py; this.tx = tx; this.ty = ty; this.ang = ang;
+        if (f.alive && f.mode === 'active') {
+          const hits = hitSeg(f, px, py, tx, ty, (o.r || 24) * s, o.hit, this.hitSet);
+          if (hits.length && o.onHit) for (const t of hits) o.onHit(t, this);
+        }
+      },
+      draw(c) { o.draw ? o.draw(c, this) : drawSlash(c, this, o.col || '#ffffff', o.width || 18); },
+    });
+    return e;
+  }
+
+  // a bolt: a projectile with its own look and behaviour
+  function bolt(f, o) {
+    const p = add(Object.assign({
+      layer: 'front', owner: f, team: f.team, x: 0, y: 0, vx: 0, vy: 0, r: 10, grav: 0, life: 2, pierce: false,
+      ghost: false, homing: 0, hitSet: new Set(), tickT: new Map(), trail: [], rot: rand(0, TAU), tl: 10, reflectable: true,
+    }, o, {
+      update(dt) {
+        const sc = timeScaleAt(this.x, this.y, this.team);
+        dt *= sc;
+        this.age = (this.age || 0) + dt;
+        this.px = this.x; this.py = this.y;
+        this.rot += dt * (o.spin || 6);
+        if (o.tick) o.tick(this, dt);
+        if (this.dead) return false;
+        if (this.homing) {
+          const tg = (this.target && this.target.alive && !this.target.gone) ? this.target : nearest(this.owner, this.x, this.y, o.seek || 720);
+          if (tg) {
+            const c = tg.chest(), sp = Math.hypot(this.vx, this.vy);
+            const want = Math.atan2(c.y - this.y, c.x - this.x), cur = Math.atan2(this.vy, this.vx);
+            const na = cur + clamp(angDiff(cur, want), -this.homing * dt, this.homing * dt);
+            this.vx = Math.cos(na) * sp; this.vy = Math.sin(na) * sp;
+          }
+        }
+        this.vy += this.grav * dt;
+        this.x += this.vx * dt; this.y += this.vy * dt;
+        this.trail.push(this.x, this.y); if (this.trail.length > this.tl * 2) this.trail.splice(0, 2);
+        // fighters
+        for (const t of foes(this.owner)) {
+          if (this.pierce) {
+            if (this.hitTick ? K.time() - (this.tickT.get(t) || -9) < this.hitTick : this.hitSet.has(t)) continue;
+          } else if (this.hitSet.has(t)) continue;
+          const h = t.hitCapsule(this.px, this.py, this.x, this.y, this.r);
+          if (!h || t.invuln > 0) continue;
+          this.hitSet.add(t); this.tickT.set(t, K.time());
+          const sp = Math.hypot(this.vx, this.vy) || 1;
+          const hit = Object.assign({ idx: h.idx, head: h.head, px: h.px, py: h.py, dirX: this.vx / sp, dirY: this.vy / sp, proj: this.reflectable ? this : null }, this.hit);
+          if (o.onHit) { if (o.onHit(this, t, hit) !== false) K.applyHit(this.owner, t, hit); }
+          else K.applyHit(this.owner, t, hit);
+          if (this.dead) return false;
+          if (!this.pierce) { this.dead = true; if (o.onEnd) o.onEnd(this, h.px, h.py, 'hit', t); return false; }
+        }
+        // terrain
+        if (!this.ghost) {
+          const isl = solidAt(this.x, this.y);
+          if (isl) {
+            if (o.onGround && o.onGround(this, isl) === false) { /* handled: keep flying */ }
+            else { this.dead = true; if (o.onEnd) o.onEnd(this, this.x, Math.min(this.y, isl.top + 2), 'ground'); return false; }
+          }
+        }
+        if (this.age >= this.life || this.x < -600 || this.x > W + 600 || this.y > H + 500 || this.y < -1400) {
+          this.dead = true;
+          if (o.onEnd) o.onEnd(this, this.x, this.y, 'expire');
+          return false;
+        }
+      },
+      draw(c) { if (o.draw) o.draw(c, this); else drawOrb(c, this.x, this.y, this.r, o.col || '#fff'); },
+    }));
+    return p;
+  }
+
+  // a zone: lives a while, ticks on foes inside, draws itself (behind fighters by default)
+  function zone(f, o) {
+    return add(Object.assign({ layer: 'back', owner: f, team: f.team, x: 0, y: 0, r: 100, life: 3, period: 0.5, acc: 0, hitSet: new Set() }, o, {
+      update(dt) {
+        if (o.follow) { const c = o.follow(); this.x = c.x; this.y = c.y; }
+        if (o.step) o.step(this, dt);
+        if (this.dead) return false;
+        this.acc -= dt;
+        if (this.acc <= 0 && this.period > 0) {
+          this.acc = this.period;
+          for (const t of foes(this.owner)) {
+            const c = t.center();
+            const inside = o.rect ? Math.abs(c.x - this.x) < this.w / 2 && c.y > this.y - this.h && c.y < this.y + 30 : dist(c.x, c.y, this.x, this.y) < this.r + 20 * t.s;
+            if (inside) { if (o.onTick) o.onTick(this, t); else hitOne(this.owner, t, Object.assign({ quiet: true }, this.hit)); }
+          }
+        }
+        if (this.t >= this.life) { if (o.onEnd) o.onEnd(this); return false; }
+      },
+      draw(c) { if (o.draw) o.draw(c, this); },
+    }));
+  }
+
+  // run fn after a delay (in game time)
+  function after(sec, fn) { return add({ layer: 'none', life: sec, update() { if (this.t >= this.life) { fn(); return false; } }, draw() {} }); }
+  // a visual-only effect: draw(c, e, u) with u = 0..1 over its life
+  function vfx(o) {
+    return add(Object.assign({ layer: 'front', life: 0.5 }, o, {
+      update(dt) { if (o.step) o.step(this, dt); if (this.t >= this.life) return false; },
+      draw(c) { o.draw(c, this, clamp(this.t / this.life, 0, 1)); },
+    }));
+  }
+
+  /* ----------------------------------------------------------- motion */
+  function dash(f, vx, vy, t) { f.dash = { t, vx, vy }; f.root.grounded = false; f.root.plat = null; }
+  function leap(f, vx, vy) { f.root.vx = vx; f.root.vy = vy; f.root.grounded = false; f.root.plat = null; }
+  function speedBuff(f, mul, t) { f.baseSpeed = f.baseSpeed || f.speed; f.speed = f.baseSpeed * mul; f.speedBuffT = t; }
+  function pull(t, x, y, k) {
+    if (!t.alive) return;
+    if (t.mode === 'active') { const c = t.center(), d = dist(c.x, c.y, x, y) || 1; t.root.vx = lerp(t.root.vx, (x - c.x) / d * k, 0.25); t.root.vy = lerp(t.root.vy, (y - c.y) / d * k * 0.6, 0.25); if (t.root.vy < -40) { t.root.grounded = false; t.root.plat = null; } }
+  }
+
+  /* ----------------------------------------------------------- time fields (the Owl) */
+  const fields = [];
+  function timeScaleAt(x, y, team) {
+    let k = 1;
+    for (const z of fields) if (!z.dead && z.team !== team && dist(x, y, z.x, z.y) < z.r) k = Math.min(k, z.k);
+    return k;
+  }
+
+  /* ----------------------------------------------------------- manifestation
+     The bonded spirit appears full size behind its tamer for an Unleash (or a boss Awakening):
+     the beast's emblem, huge and translucent, rising with a halo of runes. */
+  function manifest(f, o = {}) {
+    const col = AURA[f.el] || '#fff';
+    return add({
+      layer: 'back', life: o.dur || 1.6, owner: f,
+      update() { if (this.t >= this.life) return false; },
+      draw(c) {
+        const u = clamp(this.t / this.life, 0, 1);
+        const a = u < 0.2 ? u / 0.2 : u > 0.75 ? (1 - u) / 0.25 : 1;
+        const cx = o.x != null ? o.x : f.center().x, cy = (o.y != null ? o.y : f.center().y - 120) - u * 40;
+        const S = (o.size || 300) * (0.85 + 0.15 * easeOut(Math.min(1, u * 3)));
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        Glow.draw(c, col, cx, cy, S * 0.9, 0.55 * a);
+        c.globalCompositeOperation = 'source-over';
+        c.globalAlpha = 0.5 * a;
+        c.strokeStyle = col; c.lineWidth = 3;
+        c.beginPath(); c.arc(cx, cy, S * 0.62, 0, TAU); c.stroke();
+        c.save(); c.translate(cx, cy); c.rotate(this.t * 0.8);
+        for (let i = 0; i < 12; i++) { c.rotate(TAU / 12); c.fillStyle = col; c.fillRect(S * 0.66, -2, 14, 4); }
+        c.restore();
+        const img = typeof familiarImage === 'function' ? familiarImage(f.el, mixHex(col, '#ffffff', 0.35)) : null;
+        if (img && img.complete && img.naturalWidth) {
+          c.globalAlpha = 0.62 * a;
+          c.translate(cx, cy); if (f.facing < 0) c.scale(-1, 1);
+          c.drawImage(img, -S / 2, -S / 2, S, S);
+        }
+        c.restore();
+      },
+    });
+  }
+
+  /* ----------------------------------------------------------- update / draw */
+  function update(dt) {
+    for (let i = fields.length - 1; i >= 0; i--) if (fields[i].dead) fields.splice(i, 1);
+    const keep = [];
+    for (const e of ents) {
+      if (e.dead) continue;
+      e.t += dt;
+      const r = e.update(dt);
+      if (r === false || e.dead) { e.dead = true; continue; }
+      keep.push(e);
+    }
+    ents = keep;
+  }
+  function draw(c, layer) {
+    for (const e of ents) {
+      if (e.dead || (e.layer || 'front') !== layer) continue;
+      c.save();
+      try { e.draw(c); } catch (err) { /* a broken draw must never stop the frame */ }
+      c.restore();
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
+  // reflect a bolt back at its owner (Perfect Ward)
+  function reflect(p, by) {
+    if (!p || p.dead) return false;
+    p.owner = by; p.team = by.team;
+    p.vx = -p.vx * 1.15; p.vy = -p.vy * 0.6 - 60;
+    p.hitSet = new Set(); p.tickT = new Map();
+    p.age = 0; p.life = Math.max(1.2, p.life * 0.6);
+    p.reflected = true;
+    return true;
+  }
+  // wipe enemy bolts in a radius (counters such as Thunderclap and Screech)
+  function eraseBolts(team, x, y, r) {
+    let n = 0;
+    for (const e of ents) if (!e.dead && e.vx != null && e.team && e.team !== team && e.owner && dist(e.x, e.y, x, y) < r) { e.dead = true; n++; K.fx.burst(e.x, e.y, '#ffffff', 6, 160); }
+    return n;
+  }
+  function removeOwnedBy(f) { for (const e of ents) if (e.owner === f && e.cleanup) e.dead = true; }
+
+  /* ----------------------------------------------------------- drawing kit */
+  function glow(c, col, x, y, r, a = 1) { c.globalCompositeOperation = 'lighter'; Glow.draw(c, col, x, y, r, a); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
+  function drawOrb(c, x, y, r, col) {
+    glow(c, col, x, y, r * 2.6, 0.7);
+    c.fillStyle = mixHex(col, '#ffffff', 0.6); c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  }
+  // a swept slash: a crescent ribbon through the swipe's recent tips
+  function drawSlash(c, e, col, width) {
+    const pts = e.pts;
+    if (pts.length < 2) return;
+    const a = 1 - clamp(e.t / e.life, 0, 1) * 0.5;
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 1; i < pts.length; i++) {
+      const u = i / pts.length;
+      c.strokeStyle = rgba(col, 0.55 * u * a); c.lineWidth = width * u; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(pts[i - 1].x, pts[i - 1].y); c.lineTo(pts[i].x, pts[i].y); c.stroke();
+    }
+    c.strokeStyle = rgba('#ffffff', 0.8 * a); c.lineWidth = width * 0.22;
+    c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (const p of pts) c.lineTo(p.x, p.y); c.stroke();
+    c.globalCompositeOperation = 'source-over';
+  }
+  // three parallel rake lines (claws): drawn across a swipe's path
+  function drawClaws(c, e, col, n = 3, gap = 9) {
+    const pts = e.pts;
+    if (pts.length < 2) return;
+    const a = 1 - clamp(e.t / e.life, 0, 1) * 0.4;
+    const p0 = pts[0], p1 = pts[pts.length - 1];
+    const dx = p1.x - p0.x, dy = p1.y - p0.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+    c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    for (let k = 0; k < n; k++) {
+      const off = (k - (n - 1) / 2) * gap;
+      c.strokeStyle = rgba(col, 0.75 * a); c.lineWidth = 5;
+      c.beginPath();
+      for (let i = 0; i < pts.length; i++) { const p = pts[i], w = Math.sin(i / (pts.length - 1) * Math.PI); const q = off * (0.6 + 0.4 * w); i ? c.lineTo(p.x + nx * q, p.y + ny * q) : c.moveTo(p.x + nx * q, p.y + ny * q); }
+      c.stroke();
+      c.strokeStyle = rgba('#ffffff', 0.85 * a); c.lineWidth = 1.6; c.stroke();
+    }
+    c.globalCompositeOperation = 'source-over';
+  }
+  function feather(c, x, y, ang, len, col, w = 0.32) {
+    c.save(); c.translate(x, y); c.rotate(ang);
+    c.fillStyle = col;
+    c.beginPath(); c.moveTo(len * 0.55, 0);
+    c.quadraticCurveTo(0, -len * w, -len * 0.5, -len * 0.05);
+    c.lineTo(-len * 0.45, len * 0.05);
+    c.quadraticCurveTo(0, len * w, len * 0.55, 0); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(-len * 0.6, 0); c.lineTo(len * 0.5, 0); c.stroke();
+    c.restore();
+  }
+  function star(c, x, y, r, col, rot = 0, pts = 4, inner = 0.25) {
+    c.save(); c.translate(x, y); c.rotate(rot); c.fillStyle = col; c.beginPath();
+    for (let i = 0; i < pts * 2; i++) { const a = i / (pts * 2) * TAU, rr = i % 2 ? r * inner : r; i ? c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : c.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    c.closePath(); c.fill(); c.restore();
+  }
+  function ring(c, x, y, r, col, w, a = 1) { c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(x, y, Math.max(0.1, r), 0, TAU); c.stroke(); c.globalAlpha = 1; }
+  function trail(c, p, col, w, a = 0.5) {
+    const tr = p.trail; if (tr.length < 4) return;
+    c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    const n = tr.length / 2;
+    for (let i = 2; i < tr.length; i += 2) {
+      const u = (i / 2) / n;
+      c.strokeStyle = rgba(col, a * u); c.lineWidth = Math.max(1, w * u);
+      c.beginPath(); c.moveTo(tr[i - 2], tr[i - 1]); c.lineTo(tr[i], tr[i + 1]); c.stroke();
+    }
+    c.globalCompositeOperation = 'source-over';
+  }
+  // a wobbling, tapered limb (tentacles, tails, vines, tongues)
+  function limb(c, x0, y0, x1, y1, w0, w1, col, wob = 0, ph = 0, n = 14) {
+    const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+    const L = [], R = [];
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, wv = Math.sin(u * Math.PI * 2 + ph) * wob * Math.sin(u * Math.PI);
+      const x = x0 + dx * u + nx * wv, y = y0 + dy * u + ny * wv, w = lerp(w0, w1, u) / 2;
+      L.push([x + nx * w, y + ny * w]); R.push([x - nx * w, y - ny * w]);
+    }
+    c.fillStyle = col; c.beginPath(); c.moveTo(L[0][0], L[0][1]);
+    for (const p of L) c.lineTo(p[0], p[1]);
+    for (let i = R.length - 1; i >= 0; i--) c.lineTo(R[i][0], R[i][1]);
+    c.closePath(); c.fill();
+    return L.map((p, i) => [(p[0] + R[i][0]) / 2, (p[1] + R[i][1]) / 2]);
+  }
+  function bolt2d(c, x0, y0, x1, y1, col, w = 3, jag = 18) {
+    const n = Math.max(3, Math.floor(dist(x0, y0, x1, y1) / 24));
+    c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(x0, y0);
+    for (let i = 1; i < n; i++) { const u = i / n; c.lineTo(lerp(x0, x1, u) + rand(-jag, jag), lerp(y0, y1, u) + rand(-jag, jag)); }
+    c.lineTo(x1, y1); c.stroke();
+  }
+
+  return {
+    bind, clear, add, define, has, cast, active, update, draw, reflect, eraseBolts, removeOwnedBy,
+    foes, foesIn, nearest, hitCircle, hitSeg, hitOne, solidAt, groundBelow,
+    swipe, bolt, zone, after, vfx, dash, leap, pull, speedBuff, manifest, fields, timeScaleAt,
+    glow, drawOrb, drawSlash, drawClaws, feather, star, ring, trail, limb, bolt2d,
+    get K() { return K; }, get ents() { return ents; },
+  };
+})();
+
+/* ------------------------------------------------------------------ KIT
+   Register a spirit's kit. moves: [basic, spell 1, spell 2, unleash].
+   Each move: data + cast(f, mv, act, X) (+ optional active(f, mv, act, dt, X)).
+   icon: inner SVG (24x24) for the ability. */
+function KIT(id, def) {
+  const slots = ['main', 'p1', 'p2', 'ult'];
+  def.moves.forEach((mv, i) => {
+    mv.slot = slots[i];
+    mv.kind = 'spell';
+    if (!mv.type) mv.type = i === 0 ? (mv.melee ? 'melee' : 'ranged') : i === 3 ? 'unleash' : 'power';
+    if (mv.svg) { AB_ICONS['ab_' + mv.id] = mv.svg; mv.icon = 'ab_' + mv.id; }
+    if (mv.windup == null) mv.windup = 0.1;
+    if (mv.active == null) mv.active = 0.1;
+    if (mv.recover == null) mv.recover = 0.2;
+    if (mv.cd == null) mv.cd = i === 0 ? 0.4 : i === 3 ? 1 : 4;
+    if (i === 0 && !mv.combo) mv.combo = { n: 3 };
+    Spells.define(mv);
+  });
+  KITS[id] = def;
+}

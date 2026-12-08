@@ -421,7 +421,8 @@ kbd { display: inline-block; font-family: var(--font); font-weight: 800; font-si
 .dock-slot kbd { position: absolute; bottom: 2px; right: 2px; padding: 2px 4px; font-size: 11px; }
 
 /* desktop skill bar */
-.skillbar { position: absolute; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%); display: flex; gap: 8px; }
+.console { --c: #fff; --d: #888; position: absolute; left: 50%; bottom: calc(12px + var(--safe-b)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: stretch; gap: 7px; pointer-events: none; }
+.skillbar { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
 .skill { --c: #fff; --p: 0; position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; clip-path: var(--cut-m); background: var(--panel); min-width: 180px; }
 .sk-icon { position: relative; width: 44px; height: 44px; transition: filter 0.15s; }
 .sk-name { flex: 1; font-weight: 800; font-size: 13px; letter-spacing: 0.04em; color: #fff; white-space: nowrap; }
@@ -434,6 +435,75 @@ kbd { display: inline-block; font-family: var(--font); font-weight: 800; font-si
 @keyframes readyFlash { 0% { filter: brightness(1.8); } 100% { filter: none; } }
 body:not(.touch) .abilities { display: none; }
 body.touch .skillbar { display: none; }
+
+/* ------------------------------------------------ spirit console (energy, bond, ward) */
+.spirit-meter { display: flex; flex-direction: column; gap: 4px; padding: 6px 12px 8px; clip-path: var(--cut-s); background: var(--panel); }
+.en-head { display: flex; align-items: baseline; gap: 8px; }
+.en-head b { font-weight: 900; font-size: 18px; line-height: 1; color: var(--c); min-width: 32px; font-variant-numeric: tabular-nums; }
+.en-head small { font-weight: 800; font-size: 10px; letter-spacing: 0.14em; color: var(--muted); }
+.weave-tag { margin-left: auto; padding: 2px 8px; border-radius: 4px; font-weight: 900; font-size: 10px; letter-spacing: 0.1em; color: #10131c; background: linear-gradient(90deg, #fff, var(--c)); animation: weavePulse 0.5s ease-in-out infinite alternate; }
+@keyframes weavePulse { to { filter: brightness(1.35); transform: scale(1.04); } }
+.en-track { position: relative; height: 10px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.en-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; background: linear-gradient(90deg, var(--d), var(--c)); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 60%, transparent); transition: width 0.12s linear; }
+.en-fill::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(110deg, transparent 0 10px, rgba(255, 255, 255, 0.16) 10px 12px); animation: enFlow 1.2s linear infinite; }
+@keyframes enFlow { to { background-position: 44px 0; } }
+.en-track i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(8, 10, 16, 0.75); }
+.en-ghost { display: none; }
+.console.woven .en-fill { background: linear-gradient(90deg, var(--c), #fff); }
+
+.skill .sk-text { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sk-cost { font-style: normal; font-weight: 800; font-size: 10px; letter-spacing: 0.1em; color: var(--c); }
+.skill.poor .sk-cost { color: #ff6b78; }
+.skill.poor .sk-icon { filter: grayscale(0.6) brightness(0.7); }
+.console.woven .skill:not(.cooling):not(.poor) { box-shadow: inset 0 0 0 2px var(--c); background: color-mix(in srgb, var(--c) 18%, rgba(12, 14, 22, 0.86)); }
+
+.bond-dial { --b: 0; position: relative; width: 74px; height: 74px; flex: none; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, rgba(18, 20, 30, 0.95) 55%, rgba(8, 10, 16, 0.9) 56%); }
+.bond-ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from -90deg, var(--c) calc(var(--b) * 360deg), rgba(255, 255, 255, 0.1) 0); -webkit-mask: radial-gradient(circle, transparent 62%, #000 64%); mask: radial-gradient(circle, transparent 62%, #000 64%); }
+.bond-icon { width: 38px; height: 38px; color: #fff; opacity: 0.45; transition: opacity 0.2s, transform 0.2s; }
+.bond-icon svg { width: 100%; height: 100%; }
+.bond-pct { position: absolute; bottom: -9px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 4px; background: rgba(8, 10, 16, 0.92); font-weight: 900; font-size: 10px; letter-spacing: 0.08em; color: var(--muted); white-space: nowrap; }
+.bond-dial kbd { position: absolute; top: -6px; right: -6px; font-size: 11px; padding: 3px 6px; }
+.bond-dial.ready .bond-icon { opacity: 1; transform: scale(1.08); color: var(--c); filter: drop-shadow(0 0 8px var(--c)); }
+.bond-dial.ready .bond-pct { color: #10131c; background: var(--c); }
+.bond-dial.ready::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--c); animation: bondReady 1s ease-out infinite; }
+@keyframes bondReady { from { transform: scale(0.9); opacity: 0.9; } to { transform: scale(1.25); opacity: 0; } }
+.bond-dial.ready-flash { animation: readyFlash 0.6s ease; }
+
+.ward-chip { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 8px; clip-path: var(--cut-m); background: var(--panel); color: #cfd6e6; }
+.ward-chip .ic { width: 26px; height: 26px; }
+.ward-chip .wc-text { display: flex; flex-direction: column; }
+.ward-chip b { font-weight: 900; font-size: 12px; letter-spacing: 0.08em; }
+.ward-chip small { font-weight: 700; font-size: 9px; letter-spacing: 0.1em; color: var(--muted); }
+.ward-chip kbd { font-size: 11px; padding: 4px 6px; }
+.ward-chip.on { color: var(--c); box-shadow: inset 0 0 0 2px var(--c); }
+.ward-chip.perfect { background: color-mix(in srgb, var(--c) 35%, rgba(12, 14, 22, 0.9)); color: #fff; }
+.ward-chip.locked { opacity: 0.45; filter: grayscale(1); }
+
+.boss-brk { width: 82%; display: flex; align-items: center; gap: 6px; }
+.boss-brk span { font-weight: 900; font-size: 9px; letter-spacing: 0.14em; color: #ffd36b; }
+.brk-track { flex: 1; height: 6px; border-radius: 2px; background: rgba(8, 10, 16, 0.9); overflow: hidden; }
+.brk-fill { height: 100%; width: 0; background: linear-gradient(90deg, #ffb347, #ffe08a); transition: width 0.12s; }
+.bossbar.broken .brk-fill { width: 100% !important; background: #fff; animation: brkFlash 0.25s steps(2) infinite; }
+.bossbar.broken .boss-brk span::after { content: ' · BROKEN!'; color: #fff; }
+@keyframes brkFlash { 50% { background: #ffd36b; } }
+
+/* touch: the spirit meter rides above the action orbs; the Unleash and Ward orbs join the cluster */
+.orb-ult, .orb-ward { display: none; }
+body.touch .console { left: auto; right: calc(14px + var(--safe-r)); transform: none; bottom: calc(14px + var(--safe-b) + var(--om) + var(--og) * 2 + var(--ob)); width: calc(var(--om) + var(--og) + var(--ob) + 10px); }
+body.touch .spirit-meter { padding: 4px 8px 6px; }
+body.touch .en-head b { font-size: 14px; } body.touch .en-head small { font-size: 8px; }
+body.touch .weave-tag { position: absolute; top: -20px; right: 0; }
+body.touch .orb-ult, body.touch .orb-ward { display: grid; }
+body.touch .orb-ult { right: calc(var(--om) + var(--og) * 2 + var(--ob)); bottom: calc(var(--ob) + var(--og)); width: calc(var(--ob) * 0.9); height: calc(var(--ob) * 0.9); }
+body.touch .orb-ult.ready { box-shadow: 0 0 0 3px var(--c), 0 0 22px var(--c); animation: orbFlash 1s ease infinite; }
+body.touch .orb-ult.cooling .orb-icon { filter: grayscale(0.7) brightness(0.6); }
+body.touch .orb-ward { right: calc(var(--om) + var(--og) * 2 + var(--ob)); bottom: 0; width: calc(var(--ob) * 0.86); height: calc(var(--ob) * 0.86); }
+body.touch .orb-ward .orb-icon { display: grid; place-items: center; background: rgba(255, 255, 255, 0.14); color: #fff; }
+body.touch .orb-ward .ic { width: 60%; height: 60%; }
+body.touch .orb-ward.on { box-shadow: 0 0 0 3px var(--c); }
+body.touch .orb-ward.perfect { background: var(--c); }
+body.touch .orb.poor .orb-icon { filter: grayscale(0.7) brightness(0.6); }
+body.touch .abilities.woven .orb-p1:not(.cooling):not(.poor), body.touch .abilities.woven .orb-p2:not(.cooling):not(.poor) { box-shadow: 0 0 0 3px #fff, 0 0 16px var(--c); }
 
 /* touch buttons */
 .abilities { position: absolute; right: calc(16px + var(--safe-r)); bottom: calc(16px + var(--safe-b)); display: flex; align-items: flex-end; gap: 12px; }

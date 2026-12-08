@@ -41,6 +41,7 @@ const Game = (() => {
   function init(cv) {
     canvas = cv;
     ctx = canvas.getContext('2d');
+    Spells.bind(kernel);
     resize();
     idleScene(0);
   }
@@ -132,6 +133,8 @@ const Game = (() => {
     f.loadout = Save.loadout();
     if (run && run.trial) f.loadout = [run.trial].concat(f.loadout.filter(id => id !== run.trial)).slice(0, 3);   // ad trial leads
     f.elIdx = 0; f.swapT = 0; f.comboIdx = 0; f.comboT = 0;
+    initSpirit(f);
+    f.energy = 50;
     setPlayerElement(f, f.loadout[0], true);
     return f;
   }
@@ -154,8 +157,9 @@ const Game = (() => {
     enemies = []; projectiles = []; zones = []; waves = []; strikes = []; spawns = []; pickups = [];
     eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; glitchFx = 0;
     timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0;
+    Spells.clear(); tint = null;
     combo.n = 0; combo.t = 0; combo.best = 0;
-    input.attack = false; input.queued = {}; vineSwing = null; enemyVines = [];
+    input.attack = false; input.ward = false; input.queued = {}; vineSwing = null; enemyVines = [];
   }
 
   /* menu backdrop: the hero shows off moves against a sparring dummy */
@@ -250,6 +254,7 @@ const Game = (() => {
     ai.stats.cdMul = u.cdMul * 0.85;          // attacks come a little quicker than a player's base rate
     ai.stats.think *= 0.7;                    // reads and reacts faster
     ai.thinkT = 1.4;   // a beat to get ready before the first exchange
+    initSpirit(f);
     setRivalElement(f, rv.loadout[0], true);
     return f;
   }
@@ -336,41 +341,20 @@ const Game = (() => {
   }
 
   const AI_KINDS = new Set(['nova', 'updraft', 'dash', 'wave', 'slam', 'strike', 'zone', 'blink', 'shield', 'heal', 'beam', 'projectile', 'pillars', 'orbit', 'pull', 'crush', 'resonance', 'fatal', 'rhythm']);
-  function enemyKit(el, type, realmId) {
+  // a foe's kit is its spirit's: the basic attack for everyone, spells for brutes and bosses,
+  // and bosses (and Arena rivals) also carry the Unleash. Hollows without a matching basic use
+  // the Hollow's own claw and bolt.
+  function enemyKit(el, type) {
     const E = ELEMENT_BY_ID[el];
-    if (!E) return { melee: type === 'caster' ? null : ENEMY_PUNCH, ranged: type === 'grunt' ? null : ENEMY_ROCK, powers: [] };
-    const [main, p1, p2] = E.moves;
-    const melee = main.type === 'melee' ? main : ENEMY_PUNCH;
-    const verdantThorn = realmId === 'verdant' && el === 'nature' && main.vineSwing;
-    const ranged = main.type === 'ranged'
-      ? (main.vineSwing
-        ? (verdantThorn ? Object.assign({}, main, {
-            id: 'enemy_vine_lash',
-            name: 'Thorn Vine Lash',
-            // A visible telegraph and longer cooldown make this a deliberate enemy attack,
-            // not the player's rapid hold-to-fire input.
-            cd: type === 'boss' ? 3.0 : type === 'brute' ? 3.35 : 3.8,
-            windup: type === 'boss' ? 0.32 : 0.4,
-            active: 0.08,
-            recover: 0.28,
-            speed: 1120,
-            reach: 580,
-            radius: 16,
-            dmg: type === 'boss' ? 13 : type === 'brute' ? 11 : 10,
-            knock: 210,
-            lift: 0.14,
-            enemyVine: true,
-          }) : ENEMY_ROCK)
-        : main)
-      : [p1, p2].find(m => m.kind === 'projectile') || ENEMY_ROCK;
+    const ok = m => m && !m.noAI;
+    if (!E) return { melee: type === 'caster' ? null : HOLLOW_CLAW, ranged: type === 'grunt' ? null : HOLLOW_BOLT, powers: [], ult: null };
+    const [main, p1, p2, ult] = E.moves;
+    const melee = main.type === 'melee' ? main : type === 'caster' ? null : HOLLOW_CLAW;
+    const ranged = main.type === 'ranged' ? main : type === 'grunt' ? null : HOLLOW_BOLT;
     let powers = [];
-    if (type === 'brute') powers = [p1, p2].filter(m => AI_KINDS.has(m.kind) && m !== ranged).slice(0, 1);
-    if (type === 'boss') powers = [p1, p2].filter(m => AI_KINDS.has(m.kind) && m.kind !== 'heal');
-    return {
-      melee: type === 'caster' ? null : melee,
-      ranged: type === 'grunt' && main.type === 'melee' ? null : ranged,
-      powers,
-    };
+    if (type === 'brute' || type === 'caster') powers = [p1, p2].filter(ok).slice(type === 'caster' ? 1 : 0, type === 'caster' ? 2 : 1);
+    if (type === 'boss' || type === 'rival') powers = [p1, p2].filter(ok);
+    return { melee, ranged, powers, ult: (type === 'boss' || type === 'rival') && ok(ult) ? ult : null };
   }
 
   function spawnEnemyAt(spec, x, y, instant, isl) {
@@ -394,6 +378,7 @@ const Game = (() => {
     if (spec.frenzy || spec.speedMul > 1) f.frenzy = true;
     if (run && run.twist === 'lowgrav') f.gMul = LOWGRAV;
     f.ai = { stats, thinkT: 0.6, kit: enemyKit(spec.element, spec.type, realm.id), boss: spec.boss || null, rival: !!spec.rival, summoned: 0, d: spec.d, jumpCd: 0 };
+    initBreak(f);
     if (instant) { f.root.grounded = true; f.root.plat = islands.find(i => x >= i.left && x <= i.right && Math.abs(i.top - y) < 4) || null; }
     else { f.root.grounded = false; f.root.vy = 600; f.root.ghostTo = isl || null; }
     enemies.push(f);
@@ -490,6 +475,115 @@ const Game = (() => {
   const blocked = t => t.decor && !(mode === 'tutorial' || state === 'idle');
   const opponents = f => (f.team === 'player' ? enemies.filter(e => e !== f && e.team !== 'player') : player ? [player] : []);
 
+  /* ----------------------------------------------------- spirit combat core
+     Spirit Energy: basic hits charge it, spells spend it. Weave: the last hit of a basic chain
+     empowers the next spell. Ward: hold to guard, start it just before a hit to Perfect Ward
+     (no damage, reflect bolts, stagger the attacker). Break: damage fills a foe's seal; when it
+     breaks they are stunned and take more, and finishing a Broken foe Purifies it. Bond: fills
+     as you fight; at full, Unleash your spirit. */
+  const ENERGY_MAX = 100, BOND_MAX = 100, PERFECT_WINDOW = 0.2, WARD_DRAIN = 9, WEAVE_T = 1.5;
+  const BRK_BASE = { grunt: 46, caster: 38, brute: 105, boss: 240, rival: 130 };
+  let tint = null;   // full-screen wash for Unleashes: { col, a, t, max }
+  const kernel = {
+    applyHit: (a, t, o) => applyHit(a, t, o), opponents: f => opponents(f), blocked: t => blocked(t),
+    islands: () => islands, fx, time: () => time, player: () => player, enemies: () => enemies,
+    shake: n => { shake = Math.max(shake, n); }, hitstop: n => { hitstop = Math.max(hitstop, n); }, slowmo: n => { slowmo = Math.max(slowmo, n); },
+    teleport: (f, x, y) => teleport(f, x, y), heal: (f, n) => heal(f, n), aim: f => (f.isPlayer ? playerAim() : null),
+    tint: (col, a, dur) => { tint = { col, a, t: dur, max: dur }; },
+    flashText: (x, y, str, col, size) => fx.text(x, y, str, col, size || 26, { dur: 1 }),
+    banner: text => hooks.onBanner && hooks.onBanner(text),
+    gainEnergy: (f, n) => gainEnergy(f, n),
+    breakFoe: t => breakFoe(t),
+    nearestIsland: x => nearestIsland(x),
+    state: () => state,
+  };
+  const usesEnergy = f => !!(f && (f.isPlayer || (f.ai && f.ai.rival)) && state === 'play');
+  function gainEnergy(f, n) { if (f && f.energy != null) f.energy = clamp(f.energy + n, 0, ENERGY_MAX); }
+  function gainBond(f, n) {
+    if (!f || f.bond == null || state !== 'play') return;
+    const was = f.bond;
+    f.bond = clamp(f.bond + n, 0, BOND_MAX);
+    if (f.isPlayer && was < BOND_MAX && f.bond >= BOND_MAX) { hooks.onBondFull && hooks.onBondFull(); Sfx.unlock(); const c = f.center(); fx.ring(c.x, c.y, AURA[f.el], 120, 0.5, 8); fx.text(c.x, c.y - 120, 'UNLEASH READY', AURA[f.el], 22, { dur: 1.1 }); }
+  }
+  function initSpirit(f) {
+    f.energy = 40; f.bond = f.isPlayer ? 0 : 20; f.weaveT = 0; f.ward = null; f.wardLock = 0;
+  }
+  function initBreak(e) {
+    const base = BRK_BASE[e.kind] || 50;
+    e.brkMax = Math.round(base * (1 + Math.min(e.ai ? e.ai.d : 0, 1.5) * 0.45) * (e.elite ? 1.6 : 1));
+    e.brk = 0; e.brkT = 0; e.brokenT = 0; e.brkImmune = 0;
+  }
+  function breakFoe(t) {
+    if (!t.alive || t.brokenT > 0 || t.decor || t.dummy) return;
+    t.brokenT = t.kind === 'boss' ? 3.4 : t.ai && t.ai.rival ? 2 : 2.6;
+    t.brk = t.brkMax; t.action = null; t.dash = null;
+    t.status.shock = Math.max(t.status.shock, 0.5);
+    const c = t.center();
+    fx.ring(c.x, c.y, '#ffe9a8', 140, 0.5, 12); fx.stars(c.x, c.y, '#ffe9a8', 12, 420); fx.sigil(c.x, c.y, '#ffe9a8', 70, 0.7);
+    fx.text(c.x, c.y - 110, 'BREAK!', '#ffe066', 34, { dur: 1.1 });
+    shake = Math.max(shake, 10); hitstop = Math.max(hitstop, 0.09); Sfx.boom(1.1);
+    hooks.onBreak && hooks.onBreak(t);
+  }
+  // the player's ward: start, drain, break, end
+  function wardTick(f, dt) {
+    f.wardLock = Math.max(0, (f.wardLock || 0) - dt);
+    f.weaveT = Math.max(0, (f.weaveT || 0) - dt);
+    if (!f.ward) return;
+    f.ward.t += dt;
+    if (state === 'play') f.energy = Math.max(0, f.energy - WARD_DRAIN * dt);
+    if (!f.alive || f.mode !== 'active' || f.action || f.status.freeze > 0) { endWard(f, true); return; }
+    if (state === 'play' && f.energy <= 0) {
+      // guard broken: the ward shatters and leaves you dazed
+      endWard(f, true); f.wardLock = 1.2; f.status.shock = Math.max(f.status.shock, 0.8);
+      const c = f.center(); fx.burst(c.x, c.y, '#cfe8ff', 18, 300, { kind: 'shard' }); fx.text(c.x, c.y - 100, 'WARD BROKEN', '#ff8a8a', 22, { dur: 0.9 }); Sfx.freeze();
+    }
+  }
+  function startWard(f) {
+    if (f.ward || f.wardLock > 0 || !f.canAct || f.action) return false;
+    if (usesEnergy(f) && f.energy < 4) { Sfx.denied(); return false; }
+    f.ward = { t: 0, parried: false };
+    Sfx.shield();
+    return true;
+  }
+  function endWard(f, forced) {
+    if (!f.ward) return;
+    // a tapped ward that caught nothing leaves a short opening, so it can't be mashed
+    if (!forced && !f.ward.parried && f.ward.t < PERFECT_WINDOW + 0.05) f.wardLock = 0.45;
+    else if (!forced) f.wardLock = 0.12;
+    f.ward = null;
+  }
+  // returns null to let the hit through (modified in o), or 'blocked' when the ward ate it
+  function wardHit(att, t, o) {
+    const W = t.ward;
+    if (!W || o.unblockable || !att || att === t) return null;
+    const c = t.center();
+    if (W.t <= PERFECT_WINDOW || W.parried) {
+      W.parried = true; W.t = 0;   // a parry refreshes the window, so a quick flurry can be parried in full
+      t.invuln = Math.max(t.invuln, 0.12);
+      if (o.proj && Spells.reflect(o.proj, t)) fx.text(o.px, o.py - 30, 'REFLECT', '#bfe9ff', 18, { dur: 0.7 });
+      else if (att.alive && att.mode === 'active') {
+        att.action = null; att.dash = null;
+        const d = Math.sign(att.root.x - t.root.x) || 1;
+        att.root.vx = d * 420 / (att.weight || 1); att.root.vy = -220; att.root.grounded = false; att.root.plat = null; att.knockT = 0.35;
+        if (att.brkMax) { att.brk = Math.min(att.brkMax, att.brk + att.brkMax * 0.45); att.brkT = 2.5; if (att.brk >= att.brkMax) breakFoe(att); }
+        att.status.shock = Math.max(att.status.shock, 0.6);
+      }
+      gainEnergy(t, 22); gainBond(t, 14);
+      fx.ring(c.x, c.y, '#fff3c4', 110, 0.35, 10); fx.sigil(c.x, c.y, '#fff3c4', 64, 0.45); fx.stars(o.px, o.py, '#fff3c4', 8, 380);
+      fx.text(c.x, c.y - 110, 'PERFECT WARD', '#fff3c4', 24, { dur: 0.9 });
+      slowmo = Math.max(slowmo, 0.22); hitstop = Math.max(hitstop, 0.06); Sfx.shield(); Sfx.zap();
+      if (run) run.parries = (run.parries || 0) + 1;
+      hooks.onParry && hooks.onParry();
+      return 'blocked';
+    }
+    // a held ward: most of the hit is absorbed, at the cost of energy
+    const cost = o.dmg * 0.9;
+    t.energy = Math.max(0, t.energy - cost);
+    o.dmg *= 0.25; o.knock *= 0.2; o.lift = 0; o.wardChip = true;
+    fx.burst(o.px, o.py, '#cfe8ff', 6, 200); fx.ring(c.x, c.y, '#cfe8ff', 70, 0.2, 5);
+    return null;
+  }
+
   /* ----------------------------------------------------------- moves */
   function aimFrom(f) { const n = f.pts[P.NECK]; return { x: n.x, y: n.y + 8 * f.s }; }
 
@@ -503,15 +597,32 @@ const Game = (() => {
   function tryMove(f, mv, tx, ty) {
     if (!mv || !f.canAct || f.action) return false;
     if ((f.cds[mv.id] || 0) > 0) return false;
+    if (f.brokenT > 0) return false;
+    if (f.ward) endWard(f, true);
+    // spirit energy and bond (the player and Arena rivals; foes run on cooldowns alone)
+    let woven = false;
+    if (usesEnergy(f)) {
+      if (mv.slot === 'ult') {
+        if (f.bond < BOND_MAX) { if (f.isPlayer) Sfx.denied(); return false; }
+      } else if (mv.cost) {
+        woven = f.weaveT > 0;
+        const cost = mv.cost * (woven ? 0.5 : 1);
+        if (f.energy < cost) { if (f.isPlayer) { Sfx.denied(); hooks.onNoEnergy && hooks.onNoEnergy(); } return false; }
+        f.energy -= cost;
+        if (woven) f.weaveT = 0;
+      }
+      if (mv.slot === 'ult') f.bond = 0;
+    }
     const enemy = f.team === 'enemy';
     let cd = mv.cd;
     if (f.isPlayer && mv.slot !== 'main') cd *= pStats.cdMul;
     if (enemy) cd *= f.ai.stats.cdMul;
     // ranged foes fire a little slower than a player would, so their shots don't feel like a hail
     // (Arena rivals mirror a player and keep the normal rate)
-    if (enemy && !f.ai.rival && mv.slot === 'main' && mv.kind === 'projectile' && !FOE_SHORT_REACH.has(mv.id)) cd *= FOE_RANGED_CD[mv.id] || 1.3;
+    if (enemy && !f.ai.rival && mv.slot === 'main' && (mv.kind === 'projectile' || (mv.kind === 'spell' && mv.type === 'ranged')) && !FOE_SHORT_REACH.has(mv.id)) cd *= FOE_RANGED_CD[mv.id] || 1.5;
     // ...and never swing faster than a beat apart, so a fast blade combo can't chain into a stun-lock
-    if (enemy && !f.ai.rival && mv.kind === 'melee') cd = Math.max(cd, FOE_MELEE_MIN_CD);
+    if (enemy && !f.ai.rival && (mv.kind === 'melee' || (mv.kind === 'spell' && mv.type === 'melee'))) cd = Math.max(cd, FOE_MELEE_MIN_CD);
+    if (enemy && !f.ai.rival && mv.slot !== 'main' && mv.slot !== 'ult') cd = Math.max(cd * 1.6, 4.5);   // foes' spells come at a readable pace
     f.cds[mv.id] = cd;
     const o = aimFrom(f);
     const ang = Math.atan2(ty - o.y, tx - o.x);
@@ -527,7 +638,18 @@ const Game = (() => {
       comboStep = f.comboIdx;
     }
     f.comboAlt ^= 1;
-    f.action = { move: m, t: 0, fired: false, tx, ty, el: f.el, alt: !!f.comboAlt, lock: !!lockKinds[mv.kind], hitSet: new Set(), comboStep };
+    f.action = { move: m, t: 0, fired: false, tx, ty, el: f.el, alt: !!f.comboAlt, lock: !!lockKinds[mv.kind] || !!mv.lock, hitSet: new Set(), comboStep, woven };
+    if (mv.kind === 'spell' && mv.combo && comboStep === mv.combo.n - 1 && f.energy != null) f.weaveT = WEAVE_T;   // the chain's finisher opens a weave
+    if (woven) { const c = f.center(); fx.text(c.x, c.y - 120, 'WOVEN', AURA[f.el], 20, { dur: 0.7 }); fx.sigil(c.x, c.y, AURA[f.el], 60, 0.4); }
+    if (mv.slot === 'ult') {
+      f.invuln = Math.max(f.invuln, (mv.windup || 0.3) + 0.5);
+      Spells.manifest(f, { dur: Math.max(1.4, (mv.windup || 0.3) + 1) });
+      slowmo = Math.max(slowmo, 0.35);
+      if (f.isPlayer) { hooks.onUnleash && hooks.onUnleash(mv); if (run) run.unleashes = (run.unleashes || 0) + 1; }
+      else { const c = f.center(); fx.text(c.x, c.y - 150, f.ai && f.ai.rival ? 'UNLEASH!' : 'AWAKENING!', '#ff8a8a', 30, { dur: 1.2 }); }
+      tint = { col: mixHex(ELEMENT_BY_ID[f.el].deep, '#05040c', 0.6), a: 0.38, t: 1.2, max: 1.2 };
+      Sfx.charge();
+    }
     if (enemy && !f.ai.rival) Sfx.telegraph();
     return true;
   }
@@ -550,7 +672,19 @@ const Game = (() => {
       const u = clamp((act.t - mv.windup) / mv.active, 0, 1);
       f.aim = act.sweep.a0 + act.sweep.dir * 1.1 * u;
     }
+    if (mv.kind === 'spell' && mv.aimHold && f.isPlayer && act.t < mv.windup + mv.active) {
+      const a = playerAim(), o = aimFrom(f);
+      f.aim = Math.atan2(a.y - o.y, a.x - o.x); f.facing = Math.cos(f.aim) >= 0 ? 1 : -1; act.tx = a.x; act.ty = a.y;
+    }
     if (!act.fired && act.t >= mv.windup) { act.fired = true; fireMove(f, act); }
+    if (mv.kind === 'spell' && act.fired) {
+      if (act.t < mv.windup + mv.active || act.hold) Spells.active(f, mv, act, dt);
+      if (act.hold) {
+        act.holdT = (act.holdT == null ? (mv.holdMax || 2.5) : act.holdT) - dt;
+        if (act.holdT <= 0) act.hold = false;
+        else { act.t = Math.min(act.t, mv.windup + mv.active * 0.5); return; }
+      }
+    }
     const inActive = act.t >= mv.windup && act.t < mv.windup + mv.active;
     if (inActive) {
       if (mv.kind === 'melee') meleeTick(f, act);
@@ -577,12 +711,13 @@ const Game = (() => {
     const o = aimFrom(f);
     const ax = Math.cos(f.aim), ay = Math.sin(f.aim);
     const s = f.s;
-    if (mv.kind !== 'melee' && !mv.enemyVine) {
+    if (mv.kind !== 'melee' && !mv.enemyVine && !(mv.kind === 'spell' && mv.slot === 'main') && !mv.noSigil) {
       const col = AURA[el] || (ELEMENT_BY_ID[el] || NEUTRAL).color || '#e8e0ff';
       const big = mv.type === 'power';
       fx.sigil(o.x + ax * 26 * s, o.y + ay * 26 * s, col, (big ? 46 : 30) * s, big ? 0.55 : 0.32);
       if (big) fx.sigil(f.root.x, f.root.y - 4, col, 70 * s, 0.6, 0.28);   // a ground circle under the caster
     }
+    if (mv.kind === 'spell') { Spells.cast(f, mv, act); return; }
     switch (mv.kind) {
       case 'melee':
         Sfx.swing(el, mv.dmg > 18);
@@ -1318,6 +1453,8 @@ const Game = (() => {
     }
     if (!t.alive) { const k = o.knock * 0.9; t.impulse(o.idx, o.dirX * k, (o.dirY - o.lift) * k, 0.6); return; }
     if (t.invuln > 0) return;
+    if (t.ward) { o = Object.assign({}, o); if (wardHit(att, t, o) === 'blocked') return; }
+    if (t.counter && att && att !== t && t.counter(att, o)) return;   // counter stances (the Mantis)
     const enemyTarget = t.team === 'enemy';
     if (att && att.isPlayer && enemyTarget) o = Object.assign({}, o, { knock: o.knock * pStats.knockDealtMul });
     let dmg = o.dmg;
@@ -1362,8 +1499,25 @@ const Game = (() => {
       fx.burst(o.px, o.py, '#ffe9a8', 6, 160);
       return;
     }
+    // Broken foes take more; armour buffs (Stone Hide and friends) take less
+    if (t.brokenT > 0) { dmg *= 1.5; o = Object.assign({}, o, { knock: o.knock * 1.25 }); }
+    if (t.armorT > 0) { dmg *= t.armorMul || 0.5; o = Object.assign({}, o, { knock: o.knock * (t.armorKnock != null ? t.armorKnock : 0.3) }); }
+    if (att && att.markT > 0 && att.mark === t) dmg *= 1.3;   // the Bloodhound's Scent Mark
+    if (t.exposed > 0) dmg *= 1.2;                            // painted by the Chameleon
     t.hp -= dmg;
     if (t.dummy) t.hp = t.maxHp;   // the Testing dummy never runs out of health
+    // the seal: damage builds a foe's break bar
+    if (t.brkMax && !t.isPlayer && t.brokenT <= 0 && t.brkImmune <= 0 && dmg > 0) {
+      const bm = o.brk != null ? o.brk : o.slot === 'ult' ? 2.2 : o.slot === 'main' ? 0.85 : 1.35;
+      t.brk += dmg * bm; t.brkT = 2.2;
+      if (t.brk >= t.brkMax && t.hp > 0) breakFoe(t);
+    }
+    // charge: basic hits feed spirit energy, every hit feeds the bond
+    if (att && att !== t && att.energy != null && dmg > 0 && !o.noGain) {
+      if (o.slot === 'main') gainEnergy(att, (o.mv && o.mv.gain) || 7);
+      if (o.slot !== 'ult') gainBond(att, Math.min(12, dmg * (att.isPlayer ? 0.32 : 0.22)));
+    }
+    if (t.isPlayer && dmg > 0) gainBond(t, Math.min(6, dmg * 0.15));   // taking hits builds a little bond too
     t.flash = 1;
     if (att && att.pact > 0 && dmg > 0) heal(att, dmg * att.pactLeech);
     // spirit link: part of the hit echoes into every other linked foe
@@ -1424,7 +1578,7 @@ const Game = (() => {
     }
     const dead = t.hp <= 0;
     let tumbleFor = 0;
-    if (st.freeze <= 0 && (K > 620 || mv.stun || dead)) tumbleFor = mv.stun || clamp(K / 1150, 0.35, 1.1);
+    if (st.freeze <= 0 && (K > 620 || mv.stun || dead) && !o.wardChip && !(t.armorT > 0 && !dead)) tumbleFor = mv.stun || clamp(K / 1150, 0.35, 1.1);
     if (t.kind === 'boss' && !dead) tumbleFor *= 0.55;   // bosses get back on their feet fast
     // the hero can't be knocked down again right after getting up (no stun-locks); hits still land
     if (t.isPlayer && !dead && att && att !== t) {
@@ -1502,6 +1656,14 @@ const Game = (() => {
       if (ringout) t.gone = true;
       dummyTimer = 1.5;
       return;
+    }
+    if (t.brokenT > 0 && att && att.isPlayer) {
+      // finishing a Broken foe purifies it: the soul goes free and rewards the tamer
+      fx.text(c.x, c.y - 130, 'PURIFIED', '#bff7ff', 26, { dur: 1.1 });
+      fx.soul(c.x - 20, c.y - 30, '#ffffff', 14); fx.soul(c.x + 20, c.y - 20, '#ffffff', 10);
+      gainEnergy(att, 20); gainBond(att, 12);
+      if (run) { run.purified = (run.purified || 0) + 1; grantEssence(1, clamp(c.x, 60, W - 60), clamp(c.y - 120, 60, H - 60)); }
+      hooks.onPurify && hooks.onPurify();
     }
     fx.burst(c.x, c.y, t.accent, 18, 360);
     fx.stars(c.x, c.y, t.accent, 10, 420);
@@ -1869,7 +2031,7 @@ const Game = (() => {
     rhythmFreeze = false;
     const f = owner || player;
     if (!f || !f.alive) return;
-    const mv = ELEMENT_BY_ID.tempo.moves[2];
+    const mv = (ELEMENT_BY_ID.tempo || ELEMENT_BY_ID.echo).moves[2];
     f.cds[mv.id] = mv.cd * (f.isPlayer ? pStats.cdMul : f.ai ? f.ai.stats.cdMul : 1);
     soundBlast(f, mv, clamp(pct, 0, 1));
   }
@@ -3348,6 +3510,7 @@ const Game = (() => {
     if (!player || !player.alive || state !== 'play') { e.input.x = 0; return; }
     if (e.raider && run && run.ev && run.ev.snow && run.ev.snow.hp > 0 && me.grounded && raiderAI(e, dt)) return;
     if (e.action) { e.input.x = 0; return; }
+    if (e.brokenT > 0) { e.input.x = 0; return; }
     if (ai.boss) {
       const ratio = e.hp / e.maxHp;
       if (ratio < 0.5 && ai.summoned === 0 && !ai.rival) { ai.summoned = 1; summon(e, 1); }
@@ -3377,8 +3540,18 @@ const Game = (() => {
     const ready = mv => mv && (e.cds[mv.id] || 0) <= 0;
 
     if (kit.melee && ready(kit.melee) && dd < (kit.melee.reach + 34) * e.s && Math.abs(dy) < 110) { tryMove(e, kit.melee, pc.x, pc.y); return; }
+    // Unleash: bosses Awaken once below half health; rivals unleash when their bond is full
+    if (kit.ult && ready(kit.ult) && (ai.rival ? e.bond >= 100 && dd < 700 : e.kind === 'boss' && !ai.awakened && e.hp < e.maxHp * 0.5)) {
+      if (tryMove(e, kit.ult, pc.x, pc.y)) { ai.awakened = true; return; }
+    }
     for (const pw of kit.powers) {
       if (!ready(pw) || Math.random() > (ai.rival ? 0.5 + 0.4 * Math.min(ai.d, 1) : e.kind === 'boss' ? 0.45 : 0.8)) continue;
+      if (pw.kind === 'spell') {
+        const A = pw.ai || {};
+        const fine = dd >= (A.min || 0) && dd <= (A.max || 600) && Math.abs(dy) <= (A.dy || 220) && (!A.hurt || e.hp < e.maxHp * A.hurt) && (!A.grounded || me.grounded);
+        if (fine && tryMove(e, pw, pc.x + err() * 0.5, pc.y + err() * 0.5)) return;
+        continue;
+      }
       const k = pw.kind;
       const ok = (k === 'nova' || k === 'updraft') ? dd < (pw.radius || 140) * 0.9
         : k === 'heal' ? e.hp < e.maxHp * 0.5
@@ -3955,7 +4128,15 @@ const Game = (() => {
       else if (input.mouse) f.facing = a.x >= f.root.x ? 1 : -1;
     }
     const kit = ELEMENT_BY_ID[f.el].moves;
-    const count = mv => { if (run && run.tut) { if (mv === kit[0]) run.tut.attacks++; else run.tut.powers++; } };
+    const count = mv => { if (run && run.tut) { if (mv === kit[0]) run.tut.attacks++; else if (mv === kit[3]) run.tut.unleashes = (run.tut.unleashes || 0) + 1; else run.tut.powers++; } };
+    // Ward: held; it can't start mid-move, so a press waits a moment for the move to finish
+    if (input.ward && !f.ward) { if (startWard(f) && run && run.tut) run.tut.wards = (run.tut.wards || 0) + 1; }
+    else if (!input.ward && f.ward) endWard(f, false);
+    if (f.ward) { q.attack = false; q.p1 = false; q.p2 = false; }
+    if (q.ult && kit[3]) {
+      if (tryMove(f, kit[3], a.x, a.y)) count(kit[3]);
+      q.ult = false;
+    }
     for (const [key, mv] of [['p1', kit[1]], ['p2', kit[2]]]) {
       if (!q[key]) continue;
       // a power pressed while another move is still finishing waits briefly instead of being dropped
@@ -3976,9 +4157,10 @@ const Game = (() => {
   function press(action) {
     if (state !== 'play' || paused || !player || counting()) return;
     if (action === 'attack') input.attack = true;
+    if (action === 'ward') { input.ward = true; return; }
     input.queued[action] = true;
   }
-  function release(action) { if (action === 'attack') input.attack = false; }
+  function release(action) { if (action === 'attack') input.attack = false; if (action === 'ward') input.ward = false; }
   function setKey(dir, on) { input[dir] = on; }
   function setJoy(x) { input.joyX = x; }
   function setDirAim(a) { input.dirAim = a; }
@@ -4001,6 +4183,7 @@ const Game = (() => {
     if (hitstop > 0) { hitstop -= realDt; return; }
     if (slowmo > 0) { slowmo -= realDt; timeScale = lerp(timeScale, 0.3, 0.2); } else timeScale = lerp(timeScale, 1, 0.1);
     shake = Math.max(0, shake - realDt * 40);
+    if (tint) { tint.t -= realDt; if (tint.t <= 0) tint = null; }
     hurtFlash = Math.max(0, hurtFlash - realDt * 1.6);
     healFlash = Math.max(0, healFlash - realDt * 1.5);
     realmFlash = Math.max(0, realmFlash - realDt * 1.2);
@@ -4028,7 +4211,7 @@ const Game = (() => {
 
   /* element preview: the hero runs through every move of an element against sparring dummies */
   let preview = null;
-  const PREVIEW_SEQ = [0, 0, 1, 0, 2];
+  const PREVIEW_SEQ = [0, 0, 0, 1, 0, 2, 3];
   function startPreview(id) {
     idleScene(idleRealm());
     player.loadout = [id];
@@ -4078,6 +4261,21 @@ const Game = (() => {
     for (const f of fighters) {
       if (f.gone) continue;
       if (f.tagCd > 0) f.tagCd -= dt;
+      if (!f.isPlayer) f.comboT = Math.max(0, (f.comboT || 0) - dt);
+      if (f.energy != null) { wardTick(f, dt); if (state === 'play' && !f.ward) gainEnergy(f, (f.energyRegen || 3) * dt); }
+      if (f.armorT > 0) f.armorT -= dt;
+      if (f.slowT > 0) f.slowT -= dt;
+      if (f.markT > 0) f.markT -= dt;
+      if (f.exposed > 0) f.exposed -= dt;
+      if (f.speedBuffT > 0) { f.speedBuffT -= dt; if (f.speedBuffT <= 0) f.speed = f.baseSpeed; }
+      if (f.brkMax) {
+        f.brkImmune = Math.max(0, f.brkImmune - dt);
+        if (f.brokenT > 0) {
+          f.brokenT -= dt; f.input.x = 0; f.action = null;
+          if (f.brokenT <= 0) { f.brk = 0; f.brkImmune = 3; }
+        } else if (f.brkT > 0) f.brkT -= dt;
+        else f.brk = Math.max(0, f.brk - f.brkMax * 0.16 * dt);
+      }
       if (f.dummy) f.hp = f.maxHp;
       if (f.pact > 0) { f.pact -= dt; if (Math.random() < dt * 20) { const q = f.center(); fx.add({ x: q.x + rand(-20, 20), y: q.y + rand(-40, 30), vy: -rand(40, 120), color: pick(['#ff6f86', '#a3173a']), size: rand(3, 6), life: 0.5 }); } }
       if (f.haste > 0) {
@@ -4209,6 +4407,7 @@ const Game = (() => {
     updateTwist(dt);
     updateEvent(dt);
     updateProjectiles(dt);
+    Spells.update(dt);
     updateWaves(dt);
     updateZones(dt);
     updateStrikes(dt);
@@ -4329,6 +4528,7 @@ const Game = (() => {
     for (const z of zones) drawZone(c, z, true);
     for (const isl of islands) isl.draw(c, realm, time);
     for (const z of zones) drawZone(c, z, false);
+    Spells.draw(c, 'back');
     for (const s of spawns) drawPortal(c, s, worldTop);
     for (const p of pickups) drawPickup(c, p);
 
@@ -4337,12 +4537,15 @@ const Game = (() => {
     c.globalCompositeOperation = 'source-over';
 
     for (const e of enemies) if (!e.alive && !e.gone) e.draw(c, time);
+    for (const e of enemies) if (e.alive && e.brokenT > 0) drawBrokenSeal(c, e, true);
     for (const e of enemies) if (e.alive) e.draw(c, time);
-    if (player && !player.gone) { player.draw(c, time); drawSwipe(c, player); drawMeleeWeapon(c, player); }
+    for (const e of enemies) if (e.alive && e.brokenT > 0) drawBrokenSeal(c, e, false);
+    if (player && !player.gone) { player.draw(c, time); drawSwipe(c, player); drawMeleeWeapon(c, player); if (player.ward) drawWard(c, player); }
     for (const e of enemies) if (e.alive) { drawSwipe(c, e); drawMeleeWeapon(c, e); }
 
     for (const w of waves) drawWave(c, w);
     for (const p of projectiles) drawProjectile(c, p);
+    Spells.draw(c, 'front');
     if (vineSwing && player && input.attack) drawVineRope(c, vineSwing, player);
     for (const v of enemyVines) drawVineRope(c, v, v.owner);
     for (const f of player ? enemies.concat([player]) : enemies) {
@@ -4364,6 +4567,10 @@ const Game = (() => {
     amb.drawFront(c, view, time);
     fx.drawTexts(c);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (tint && tint.t > 0) {
+      const u = tint.t / tint.max, a = tint.a * Math.min(1, u * 3) * Math.min(1, (1 - u) * 8 + 0.2);
+      c.fillStyle = rgba(tint.col, a); c.fillRect(0, 0, view.cw, view.ch);
+    }
     drawTwistScreen(c);
     drawEventScreen(c);
     if (cam.z > 1.001 && state === 'play') drawOffscreen(c);
@@ -5332,8 +5539,45 @@ const Game = (() => {
     if (f.shield > 0) { c.fillStyle = 'rgba(160,215,255,0.9)'; c.beginPath(); c.roundRect(x, y, Math.max(4, w * clamp(f.shield / f.maxHp, 0, 1)), h / 2, 2); c.fill(); }
     return y;
   }
+  // the player's ward: a hexagonal rune shell; it flares gold during the perfect window
+  function drawWard(c, f) {
+    const cc = f.center(), W0 = f.ward, perfect = W0.t <= PERFECT_WINDOW;
+    const R = 62 * f.s, col = perfect ? '#fff3c4' : '#bfe0ff';
+    c.save(); c.translate(cc.x, cc.y);
+    c.globalCompositeOperation = 'lighter';
+    Glow.draw(c, col, 0, 0, R * 1.5, perfect ? 0.5 : 0.25);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    c.rotate(time * 0.8);
+    c.fillStyle = rgba(col, perfect ? 0.22 : 0.12); c.strokeStyle = rgba(col, perfect ? 0.95 : 0.7); c.lineWidth = perfect ? 3.5 : 2.5;
+    c.beginPath(); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; i ? c.lineTo(Math.cos(a) * R, Math.sin(a) * R) : c.moveTo(Math.cos(a) * R, Math.sin(a) * R); } c.closePath(); c.fill(); c.stroke();
+    c.lineWidth = 1.5; c.beginPath(); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + Math.PI / 6; i ? c.lineTo(Math.cos(a) * R * 0.7, Math.sin(a) * R * 0.7) : c.moveTo(Math.cos(a) * R * 0.7, Math.sin(a) * R * 0.7); } c.closePath(); c.stroke();
+    c.restore();
+  }
+  // a Broken foe kneels inside a golden seal: back half behind the body, front half over it
+  function drawBrokenSeal(c, e, back) {
+    const cc = e.center(), R = 58 * e.s, k = Math.min(1, e.brokenT * 2);
+    c.save(); c.translate(cc.x, cc.y + 10 * e.s); c.scale(1, 0.38);
+    c.globalAlpha = 0.85 * k; c.strokeStyle = '#ffe9a8'; c.lineWidth = 4;
+    const a0 = back ? Math.PI : 0, a1 = back ? TAU : Math.PI;
+    c.beginPath(); c.arc(0, 0, R, a0, a1); c.stroke();
+    c.lineWidth = 2; c.beginPath(); c.arc(0, 0, R * 0.78, a0, a1); c.stroke();
+    c.restore();
+    if (!back) {
+      c.save(); c.translate(cc.x, e.head().y - 40 * e.s); c.rotate(time * 2);
+      c.globalAlpha = k; c.strokeStyle = '#ffe9a8'; c.lineWidth = 2.5;
+      for (let i = 0; i < 3; i++) { c.rotate(TAU / 3); c.beginPath(); c.arc(16, 0, 5, 0, TAU); c.stroke(); }
+      c.restore();
+    }
+  }
   function drawEnemyBar(c, e) {
     const y = drawHeadBar(c, e, e.elite ? '#ffcf4a' : '#e5484d', 50 * Math.max(1, e.s * 0.9));
+    if (e.brkMax && (e.brk > 0 || e.brokenT > 0)) {
+      // the seal (break) gauge sits right under the health bar
+      const w = 50 * Math.max(1, e.s * 0.9), x = e.head().x - w / 2, yy = y + 12, r = e.brokenT > 0 ? 1 : clamp(e.brk / e.brkMax, 0, 1);
+      c.fillStyle = 'rgba(20,18,28,0.72)'; c.beginPath(); c.roundRect(x - 2, yy - 2, w + 4, 6, 3); c.fill();
+      c.fillStyle = e.brokenT > 0 ? (Math.sin(time * 16) > 0 ? '#fff3c4' : '#ffcf4a') : '#ffd77a';
+      c.beginPath(); c.roundRect(x, yy, Math.max(2, w * r), 2.5, 1.5); c.fill();
+    }
     if (e.elite) {   // a small crown over the Elite's bar
       const x = e.head().x, yy = y - 10;
       c.fillStyle = '#ffcf4a'; c.strokeStyle = 'rgba(20,18,28,0.85)'; c.lineWidth = 3; c.lineJoin = 'round';
@@ -5406,11 +5650,14 @@ const Game = (() => {
     return {
       hp: Math.max(0, player.hp), maxHp: player.maxHp, shield: player.shield, el: player.el, elIdx: player.elIdx, loadout: player.loadout,
       swap: player.swapT / SWAP_CD,
-      moves: kit.map(mv => ({ mv, left: player.cds[mv.id] || 0, full: mv.cd * (mv.slot !== 'main' ? pStats.cdMul : 1) })),
+      moves: kit.map(mv => ({ mv, left: player.cds[mv.id] || 0, full: mv.cd * (mv.slot !== 'main' && mv.slot !== 'ult' ? pStats.cdMul : 1),
+        cost: mv.slot === 'ult' ? 0 : (mv.cost || 0) * (player.weaveT > 0 ? 0.5 : 1) })),
+      energy: player.energy || 0, energyMax: ENERGY_MAX, bond: player.bond || 0, bondMax: BOND_MAX, weave: player.weaveT > 0,
+      ward: player.ward ? (player.ward.t <= PERFECT_WINDOW ? 2 : 1) : player.wardLock > 0 ? -1 : 0,
       kills: run ? run.kills : 0, essence: run ? run.essence : 0, combo: combo.n,
       wave: waveIdx, waves: stageDef ? stageDef.waves.length : 0,
       left: aliveEnemies().length + spawns.length + (stageDef && waveIdx >= 0 ? stageDef.waves.slice(waveIdx + 1).reduce((n, w) => n + w.length, 0) : 0),
-      boss: boss ? { name: boss.ai.boss.name, title: boss.ai.boss.title, ratio: boss.hp / boss.maxHp, el: boss.el } : null,
+      boss: boss ? { name: boss.ai.boss.name, title: boss.ai.boss.title, ratio: boss.hp / boss.maxHp, el: boss.el, brk: boss.brokenT > 0 ? 1 : boss.brkMax ? boss.brk / boss.brkMax : 0, broken: boss.brokenT > 0 } : null,
       status: player.status, rounds: run && run.rounds ? Object.assign({}, run.rounds) : null,
       obj: eventObjective(), twist: run ? run.twist : null, items: run ? run.items : [],
     };

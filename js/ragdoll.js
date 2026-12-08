@@ -217,7 +217,7 @@ class Fighter {
       r.vx = this.dash.vx; r.vy = this.dash.vy;
       if (this.dash.t <= 0) { r.vx *= 0.35; r.vy = Math.min(r.vy, 0) * 0.3; this.dash = null; }
     } else {
-      let want = control && st.root <= 0 && !(this.action && this.action.lock) ? this.input.x * this.speed * (st.chill > 0 ? 0.55 : 1) * (st.sink > 0 ? 0.4 : 1) : 0;
+      let want = control && st.root <= 0 && !(this.action && this.action.lock) && !(this.brokenT > 0) ? this.input.x * this.speed * (st.chill > 0 ? 0.55 : 1) * (st.sink > 0 ? 0.4 : 1) * (this.ward ? 0.35 : 1) * (this.slowT > 0 ? this.slowMul || 0.5 : 1) : 0;
       if (this.action && !this.action.lock) want *= 0.45;
       let acc = r.grounded ? 14 : 6;
       if (this.knockT > 0) acc *= 0.15;
@@ -286,7 +286,17 @@ class Fighter {
     let uppercutPose = false;
     let straightAttack = false;
     let rangedRelaxBack = false;
+    let kickFoot = null;   // [dx, dy] from the pelvis: kicks and stomps lift the front foot
     const act = this.action;
+    if (!act && this.ward) {
+      // warding: forearms crossed in front of the chest, knees bent
+      hands = [f * 27 * s, -4 * s, f * 21 * s, 9 * s];
+      crouch += 5 * s; elbowDownPose = true;
+    } else if (!act && this.brokenT > 0) {
+      // broken: slumped forward on bent knees, arms hanging
+      hands = [f * 14 * s + Math.sin(this.t * 5) * 2 * s, 42 * s, -f * 6 * s, 40 * s];
+      crouch += 16 * s; lean += f * 6 * s;
+    }
     if (act) {
       const mv = act.move;
       const w = mv.windup, a = mv.active, rc = mv.recover;
@@ -307,11 +317,104 @@ class Fighter {
         if (phase === 1) return poseLerp(wind, strike, easeOut(clamp(u / 0.3, 0, 1)));
         return poseLerp(strike, guard, easeInOut(u));
       };
-      const isRanged = mv.type === 'ranged' || mv.pose === 'cast' || mv.kind === 'projectile' || mv.kind === 'beam';
+      const poseName = (mv.poses && mv.poses[act.comboStep || 0]) || mv.pose;
+      const isRanged = (mv.kind !== 'spell' || poseName === 'cast') && (mv.type === 'ranged' || poseName === 'cast' || mv.kind === 'projectile' || mv.kind === 'beam');
       const px = -ay, py = ax;
       const front = (distance, spread = 0) => [ax * distance + px * spread, ay * distance + py * spread];
 
-      switch (mv.pose) {
+      switch (poseName) {
+        case 'rake': {
+          // a clawing rake: the leading hand on one swing, the rear hand on the next
+          const alt = act.alt;
+          const wind = alt ? [f * 16 * s, 16 * s, f * 4 * s, -34 * s] : [f * 10 * s, -34 * s, -f * 12 * s, 14 * s];
+          const strike = alt ? [-f * 4 * s, 14 * s, ...front(44 * s, 10 * s).map((v, i) => i ? v + 18 * s : v)] : [...front(44 * s, -10 * s).map((v, i) => i ? v + 18 * s : v), -f * 18 * s, 4 * s];
+          hands = actionPose(wind, strike);
+          lean += f * (phase === 0 ? -2 : phase === 1 ? 9 : 2) * s;
+          crouch += phase === 1 ? 3 * s : 0;
+          break;
+        }
+        case 'rise': {
+          const wind = [f * 18 * s, 30 * s, f * 6 * s, 30 * s];
+          const strike = [f * 26 * s, -44 * s, f * 12 * s, -40 * s];
+          hands = actionPose(wind, strike);
+          crouch += phase === 0 ? 8 * s : 0;
+          lean += f * (phase === 1 ? 6 : 0) * s;
+          break;
+        }
+        case 'kick': {
+          hands = [-f * 10 * s, 4 * s, -f * 26 * s, 0];
+          const kx = clamp(ax, f > 0 ? 0.2 : -1, f > 0 ? 1 : -0.2), ky = clamp(ay, -0.8, 0.5);
+          if (phase === 0) kickFoot = [f * 14 * s, 18 * s - 22 * s * easeInOut(u)];
+          else if (phase === 1) kickFoot = [lerp(f * 14 * s, kx * 64 * s, easeOut(Math.min(1, u * 3))), lerp(-4 * s, ky * 60 * s + 10 * s, easeOut(Math.min(1, u * 3)))];
+          else kickFoot = [lerp(kx * 64 * s, f * 12 * s, easeInOut(u)), lerp(ky * 60 * s + 10 * s, 48 * s, easeInOut(u))];
+          lean -= f * (phase === 1 ? 7 : 3) * s;
+          break;
+        }
+        case 'spin': {
+          const k = phase === 0 ? 0 : phase === 1 ? easeOut(u) : 1;
+          const a = k * TAU * 1.25 + (f > 0 ? 0 : Math.PI);
+          hands = [Math.cos(a) * 44 * s, Math.sin(a) * 14 * s + 6 * s, -Math.cos(a) * 44 * s, -Math.sin(a) * 14 * s + 6 * s];
+          crouch += 4 * s;
+          break;
+        }
+        case 'summon': {
+          const wind = [f * 10 * s, -46 * s, -f * 8 * s, -46 * s];
+          const strike = [...front(40 * s, 12 * s).map((v, i) => i ? v + 14 * s : v), ...front(40 * s, -12 * s).map((v, i) => i ? v + 14 * s : v)];
+          hands = actionPose(wind, strike);
+          crouch += phase === 1 ? 8 * s : 0;
+          lean += f * (phase === 0 ? -4 : phase === 1 ? 7 : 0) * s;
+          break;
+        }
+        case 'thrust': {
+          const wind = [-f * 6 * s, 10 * s, -f * 14 * s, 12 * s];
+          const strike = [...front(46 * s, 7 * s), ...front(44 * s, -7 * s)];
+          hands = actionPose(wind, strike);
+          lean += f * (phase === 0 ? -4 : phase === 1 ? 9 : 2) * s;
+          break;
+        }
+        case 'stomp': {
+          const wind = [f * 22 * s, -22 * s, -f * 22 * s, -22 * s];
+          const strike = [f * 32 * s, 24 * s, -f * 30 * s, 24 * s];
+          hands = actionPose(wind, strike);
+          if (phase === 0) kickFoot = [f * 12 * s, 48 * s - 40 * s * easeInOut(u)];
+          crouch += phase === 1 ? 12 * s * (1 - u) : phase === 2 ? 0 : 0;
+          break;
+        }
+        case 'roar': {
+          const wind = [-f * 14 * s, 22 * s, -f * 26 * s, 20 * s];
+          const strike = [f * 40 * s, -24 * s, -f * 34 * s, -26 * s];
+          hands = actionPose(wind, strike);
+          lean += f * (phase === 0 ? -8 : phase === 1 ? 8 : 0) * s;
+          break;
+        }
+        case 'lob': {
+          const wind = [-f * 20 * s, 32 * s, -f * 10 * s, 14 * s];
+          const strike = [f * 30 * s, -32 * s, -f * 12 * s, 12 * s];
+          hands = actionPose(wind, strike);
+          lean += f * (phase === 0 ? -3 : phase === 1 ? 5 : 0) * s;
+          break;
+        }
+        case 'whip': {
+          const wind = [-f * 12 * s, -42 * s, -f * 10 * s, 14 * s];
+          const strike = [...front(46 * s), -f * 12 * s, 10 * s];
+          hands = actionPose(wind, strike);
+          lean += f * (phase === 1 ? 6 : -2) * s;
+          break;
+        }
+        case 'bite': {
+          const wind = [f * 14 * s, -16 * s, f * 14 * s, 26 * s];
+          const strike = [...front(44 * s, 12 * s), ...front(44 * s, -12 * s)];
+          hands = actionPose(wind, strike);
+          lean += f * (phase === 1 ? 11 : 0) * s;
+          crouch += phase === 1 ? 4 * s : 0;
+          break;
+        }
+        case 'pray': {
+          const pulse = Math.sin(t * 10) * 1.5 * s;
+          hands = [f * 16 * s, 2 * s + pulse, f * 13 * s, 5 * s - pulse];
+          crouch += 3 * s;
+          break;
+        }
         case 'punch': {
           if (isRanged) {
             // Ranged palm/clap: gather both hands at the chest, then project together.
@@ -450,6 +553,7 @@ class Fighter {
       bf = [gx - f * 13 * s, gy];
     }
     const px = gx + lean * 0.35, py = gy - 52 * s + bob + crouch;
+    if (kickFoot) ff = [px + kickFoot[0], py + kickFoot[1]];
     const nx = px + lean, ny = py - 45 * s;
     T[P.PELVIS].x = px; T[P.PELVIS].y = py;
     T[P.NECK].x = nx; T[P.NECK].y = ny;

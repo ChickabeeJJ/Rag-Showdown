@@ -203,11 +203,6 @@ const Meta = (() => {
   // it runs (UTC, about a month) and its quests. Outside those dates the Event tab is
   // empty. An event's element can only be unlocked while that event is live.
   const EVENTS = [
-    {
-      id: 'syserror', name: 'System Error', element: 'glitch', color: '#ff4fe1', deep: '#19d3ff',
-      start: '2026-11-01T00:00:00Z', end: '2026-12-01T00:00:00Z',
-      tagline: 'Something broke out of the game\'s code. Corrupt, cut, paste and crash your way to the Pixel Wyrm.',
-    },
   ].map(e => Object.assign({ kind: 'element' }, e, { start: Date.parse(e.start), end: Date.parse(e.end) }));
   // Winterfest comes back every year, 1-31 December (UTC). Its rewards are cosmetics:
   // milestone hats in its 20-stage chapter, and colours / a hat in its token shop.
