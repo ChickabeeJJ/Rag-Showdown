@@ -28,6 +28,21 @@ class FX {
     this.add({ kind: 'ring', x, y, color, size: r, life, width, add: true });
   }
 
+  sigil(x, y, color, r = 42, life = 0.45, flat = 1) {
+    this.add({ kind: 'sigil', x, y, color, size: r, life, flat, vr: rand(3, 5) * (Math.random() < 0.5 ? -1 : 1), rot: rand(0, TAU), add: true });
+  }
+
+  stars(x, y, color, n, speed = 320) {
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, TAU), v = rand(0.35, 1) * speed;
+      this.add({ kind: 'star', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 4, color, size: rand(7, 14), life: rand(0.25, 0.5), rot: rand(0, 1), vr: rand(-6, 6), add: true });
+    }
+  }
+
+  soul(x, y, color, size = 11) {
+    this.add({ kind: 'soul', x, y, vx: rand(-20, 20), vy: -130, drag: 0.4, color, size, life: 1.4, rot: rand(0, 6), add: true });
+  }
+
   chunks(x, y, color, n, speed = 380, size = 7) {
     for (let i = 0; i < n; i++) {
       const a = rand(-Math.PI, 0), v = rand(0.3, 1) * speed;
@@ -139,6 +154,49 @@ class FX {
           ctx.lineWidth = (p.width * 0.55 * a + 0.8) * (0.6 + 0.6 * (n + 1) / 2);
           ctx.beginPath(); ctx.arc(p.x, p.y, rr, a0, a1); ctx.stroke();
         }
+        ctx.globalAlpha = 1;
+      } else if (p.kind === 'sigil') {
+        // spell circle: two counter-rotating rune rings that bloom open and fade
+        const u = 1 - a, r = p.size * (0.55 + 0.45 * Math.sqrt(u));
+        ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, p.flat || 1);
+        ctx.globalAlpha = a * 0.9; ctx.strokeStyle = p.color; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
+        ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, 0, r * 0.7, 0, TAU); ctx.stroke();
+        ctx.rotate(p.rot);
+        ctx.beginPath();
+        for (let i = 0; i < 3; i++) {   // inscribed triangle: the spell's binding mark
+          const q = i / 3 * TAU - Math.PI / 2; i ? ctx.lineTo(Math.cos(q) * r * 0.7, Math.sin(q) * r * 0.7) : ctx.moveTo(Math.cos(q) * r * 0.7, Math.sin(q) * r * 0.7);
+        }
+        ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = mixHex(p.color, '#ffffff', 0.5);
+        for (let i = 0; i < 8; i++) {   // rune ticks
+          const q = i / 8 * TAU, rx = Math.cos(q) * r * 0.85, ry = Math.sin(q) * r * 0.85;
+          ctx.save(); ctx.translate(rx, ry); ctx.rotate(q); ctx.fillRect(-1.5, -4, 3, 8); ctx.restore();
+        }
+        ctx.restore(); ctx.globalAlpha = 1;
+      } else if (p.kind === 'star') {
+        // four-point spirit spark
+        const r = p.size * (0.4 + a * 0.6);
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.globalAlpha = a; ctx.fillStyle = mixHex(p.color, '#ffffff', 0.45);
+        ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * 0.2, -r * 0.2); ctx.lineTo(r, 0); ctx.lineTo(r * 0.2, r * 0.2);
+        ctx.lineTo(0, r); ctx.lineTo(-r * 0.2, r * 0.2); ctx.lineTo(-r, 0); ctx.lineTo(-r * 0.2, -r * 0.2); ctx.closePath(); ctx.fill();
+        ctx.restore(); ctx.globalAlpha = 1;
+      } else if (p.kind === 'soul') {
+        // a freed soul: a glowing wisp that rises, sways and trails a tapering tail
+        const sway = Math.sin(p.life * 7 + p.rot) * 10, x = p.x + sway;
+        ctx.globalAlpha = Math.min(1, a * 1.6);
+        Glow.draw(ctx, p.color, x, p.y, p.size * 2.4, 0.7);
+        ctx.fillStyle = mixHex(p.color, '#ffffff', 0.6);
+        ctx.beginPath();
+        ctx.moveTo(x - p.size * 0.6, p.y);
+        ctx.quadraticCurveTo(x - p.size * 0.7, p.y - p.size * 0.9, x, p.y - p.size * 0.9);
+        ctx.quadraticCurveTo(x + p.size * 0.7, p.y - p.size * 0.9, x + p.size * 0.6, p.y);
+        ctx.quadraticCurveTo(x + Math.sin(p.life * 9 + p.rot) * p.size, p.y + p.size * 1.6, x - sway * 0.3, p.y + p.size * 2.8);
+        ctx.quadraticCurveTo(x - p.size * 0.2, p.y + p.size, x - p.size * 0.6, p.y);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(20,16,30,0.7)';
+        ctx.beginPath(); ctx.arc(x - p.size * 0.25, p.y - p.size * 0.3, p.size * 0.13, 0, TAU); ctx.arc(x + p.size * 0.25, p.y - p.size * 0.3, p.size * 0.13, 0, TAU); ctx.fill();
         ctx.globalAlpha = 1;
       } else if (p.kind === 'flame' || p.kind === 'shard') {
         // oriented along velocity: flame tongues and ice shards

@@ -46,7 +46,7 @@ const UI = (() => {
     'Hitting a spirit\'s weakness deals 160% damage.',
     'A "!" over an enemy means an attack is coming. Jump or dash away.',
     'Careful near edges: falling into the void ends the run.',
-    'Frozen foes shatter under the Behemoth and Ice Lance.',
+    'Frozen foes shatter under the Behemoth and the Rime Spear.',
     'Drench foes with the Kraken, then hit them with the Thunderbird.',
     'Swap spirits mid-fight with 1, 2 and 3 to chain their spells.',
     'Upgrades are permanent. Spend gems between stages.',

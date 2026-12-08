@@ -16,36 +16,36 @@ To play, serve the folder (for example `python3 -m http.server`) and open `index
 
 | Spirit | Main attack | Spell 1 | Spell 2 | Bond |
 | --- | --- | --- | --- | --- |
-| **Gryphon** | Gust Palm (melee) | Updraft | Cyclone | free |
-| **Phoenix** | Fireball (ranged) | Flame Dash | Fire Pillars | 60 gems |
-| **Kraken** | Bubble Beam (ranged) | Tidal Wave | Bubble Shield | 90 gems |
-| **Scorpion** | Sand Blast (ranged) | Burrow | Quicksand | 110 gems |
-| **Behemoth** | Stone Fist (melee) | Boulder | Quake | 130 gems |
-| **Frost Wolf** | Ice Shards (ranged) | Frost Nova | Ice Lance | 170 gems |
-| **Thunderbird** | Shock Bolt (ranged) | Blink Strike | Thunderstorm | 220 gems |
-| **Stag** | Vine Swing (ranged) | Thorn Snare | Bloom | 270 gems |
-| **Chameleon** | Smoke Jab (melee) | Smoke Bomb | Backstab | 290 gems |
-| **Mantis** | Blade Arc (melee) | Magnetize | Saw Disc | 320 gems |
-| **Moth** | Wisp (ranged) | Spirit Link | Second Life | 350 gems |
-| **Frog** | Slime Ball (ranged) | Bounce Pad | Engulf | 360 gems |
-| **Viper** | Venom Spit (ranged) | Toxic Cloud | Plague Swarm | 380 gems |
-| **Bloodhound** | Crimson Lash (melee) | Transfusion | Blood Pact | 400 gems |
-| **Raven** | Void Orb (ranged) | Rift | Shadow Step | 450 gems |
-| **Kitsune** | Star Bolts (ranged) | Orbiting Stars | Meteor Fall | 520 gems |
-| **Octopus** | Stretch Punch (melee) | Slingshot | Bounce Back | 540 gems |
-| **Moon Hare** | Crescent Cut (melee) | Lunar Swap | Moon Phases | 580 gems |
-| **Sun Lion** | Radiant Blade (melee) | Sunbeam | Halo | 600 gems |
-| **Panther** | Shadow Claw (melee) | Umbral Grasp | Nightmare | 620 gems |
-| **Tortoise** | Crystal Shot (ranged) | Prism Wall | Geode Mines | 680 gems |
-| **Sky Whale** | Gravity Hook (ranged) | Anti-Grav Field | Collapse | 760 gems |
-| **Lucky Cat** | Card Toss (ranged) | Roll the Dice | Jackpot | 777 gems |
-| **Bat** | Sonic Clap (ranged) | Resonance | Rewind | 840 gems |
-| **Scarab** | Gilded Fist (melee) | Golden Touch | Coin Rain | 900 gems |
-| **Spider** | Needles (ranged) | Puppet Strings | Strings Attached | 1100 gems |
-| **Owl** | Clock Hand (melee) | Haste | Time Stop | 1150 gems |
-| **Beetle** | Nail Gun (ranged) | Grapple | Jetpack | 1300 gems |
-| **Dragon** | Dragonfire (ranged) | Dragon Dive | Summon Dragon | 1500 gems |
-| **Nightingale** | Sound Wave (ranged) | Grand Piano | Encore | 2500 gems |
+| **Gryphon** | Talon Gust (melee) | Skyward Wing | Gryphon Gale | free |
+| **Phoenix** | Phoenix Ember (ranged) | Rebirth Dash | Pyre Pillars | 60 gems |
+| **Kraken** | Brine Bubbles (ranged) | Kraken Surge | Ink Shell | 90 gems |
+| **Scorpion** | Stinger Blast (ranged) | Burrow | Sinking Pit | 110 gems |
+| **Behemoth** | Horn Crush (melee) | Boulder Hurl | Behemoth Stomp | 130 gems |
+| **Frost Wolf** | Fang Shards (ranged) | Howl of Winter | Rime Spear | 170 gems |
+| **Thunderbird** | Storm Feather (ranged) | Thunderclap Dive | Stormcall | 220 gems |
+| **Stag** | Antler Vine (ranged) | Bramble Snare | Heartwood Bloom | 270 gems |
+| **Chameleon** | Tongue Jab (melee) | Fade Cloud | Camouflage Strike | 290 gems |
+| **Mantis** | Scythe Arc (melee) | Iron Lure | Whirling Scythe | 320 gems |
+| **Moth** | Moth Wisp (ranged) | Silk Link | Cocoon | 350 gems |
+| **Frog** | Bog Glob (ranged) | Lily Pad | Gulp | 360 gems |
+| **Viper** | Fang Spit (ranged) | Blight Mist | Serpent Swarm | 380 gems |
+| **Bloodhound** | Crimson Fang (melee) | Blood Scent | Pack Pact | 400 gems |
+| **Raven** | Raven Orb (ranged) | Black Feather Rift | Raven Step | 450 gems |
+| **Kitsune** | Foxfire (ranged) | Nine-Tail Orbit | Starfall Rite | 520 gems |
+| **Octopus** | Tentacle Punch (melee) | Slingshot | Suction Rebound | 540 gems |
+| **Moon Hare** | Crescent Kick (melee) | Hare Swap | Moon Phases | 580 gems |
+| **Sun Lion** | Mane Blade (melee) | Solar Roar | Sun Halo | 600 gems |
+| **Panther** | Panther Claw (melee) | Night Grasp | Nightmare | 620 gems |
+| **Tortoise** | Shell Shard (ranged) | Shell Wall | Geode Eggs | 680 gems |
+| **Sky Whale** | Whale Tether (ranged) | Skyswim Field | Breach | 760 gems |
+| **Lucky Cat** | Fortune Cards (ranged) | Roll the Dice | Jackpot | 777 gems |
+| **Bat** | Screech (ranged) | Echolocate | Echo Rewind | 840 gems |
+| **Scarab** | Scarab Fist (melee) | Golden Touch | Treasure Rain | 900 gems |
+| **Spider** | Silk Needles (ranged) | Web Strings | Strings Attached | 1100 gems |
+| **Owl** | Owl's Hour (melee) | Swift Wings | Still Hour | 1150 gems |
+| **Beetle** | Horn Darts (ranged) | Grapple | Beetle Wings | 1300 gems |
+| **Dragon** | Dragon's Breath (ranged) | Sky Dive | Call the Elder Dragon | 1500 gems |
+| **Nightingale** | Night Song (ranged) | Grand Piano | Encore | 2500 gems |
 | **Wyrm** | Bit Burst (ranged) | Cut & Paste | Fatal Error | 600 event tokens |
 
 Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deals 160% damage and resisted hits deal 55%. The battle-prep screen marks which of your spirits are **strong** against the stage.
@@ -54,11 +54,12 @@ Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deal
 
 ## Campaign and progression
 
-- Verdant Vale also has **stage 0**: the tutorial the first time, then a **Testing** ground with a dummy that respawns, to try spirits freely (no rewards).
-- Ten realms with eight stages each: Verdant Vale, Ember Wastes, Tidal Reef, Frostpeak, Stormspire, Toxic Mire, The Void Rift, Crystal Caverns, Sunscorch Dunes and Radiant Citadel. Each realm has its own arena layouts, and some have moving islands. Stage 8 is a boss: Thornwarden, Cinder Tyrant, Tidecaller, Rimeheart, Storm Herald, Plaguebinder, The Starless Regent, The Shardmother, Dunemaw or Solaris Ascendant. Bosses use their spirit's full kit and summon reinforcements.
-- Enemy types are Warriors, Casters (keep their distance and cast), Brutes (heavy, hard to knock away, carry a power) and Bosses. Hurt enemies fly further when hit.
+- Lantern Grove also has **stage 0**: the tutorial the first time, then a **Testing** ground with a dummy that respawns, to try spirits freely (no rewards).
+- Ten spirit realms with eight stages each: Lantern Grove, Pyre Steppes, Sunken Shrine, Howling Tundra, Thunder Roost, Blight Fen, The Hollow Dark, Glimmer Deeps, Bone Dunes and Sky Sanctum. Each realm sits under its own spirit sigil, with floating isles, shrine gates and rune stones in the distance, and its own drifting particles (paper lanterns, cinders, snow, rain, spores and more). Each realm has its own arena layouts, and some have moving islands. Stage 8 is a Great Spirit boss: Old Mossback, The Ash Matron, Brinejaw, Wintermaw, Skyrender, Rotmother, The Pale Shepherd, The Gem Colossus, Ossuan or The Eclipse Sovereign. Bosses use their spirit's full kit and summon reinforcements.
+- Your foes are **Hollows**, spirits gone dark behind cracked bone masks with glowing eyes. Hollows (horn nubs) fight up close, Wisp Callers (hooded, with a floating wisp) keep their distance and cast, Golems (ram horns, rune-carved chest stone) are heavy, hard to knock away and carry a spell, and Great Spirits (antler crowns, a flickering spectral mane, three eyes) are the bosses. Hurt enemies fly further when hit, and a defeated Hollow's mask cracks and its freed soul floats away.
+- You fight as a spirit tamer in a beast-ear hood, with your bonded spirit floating beside you as a glowing orb bearing its emblem. It lunges to your hand whenever you cast. Every spell opens a rune circle (big spells also draw one on the ground), shots trail tapering spirit ribbons with a turning rune halo, and hits throw four-point spirit sparks.
 - Stages have at most three waves; when a boss falls, its reinforcements fall with it. Stars come from the health you have left (3 stars also needs no falls). Gems come from kills, ring-outs, pickups and clears. They unlock new spirits and buy permanent upgrades: Vitality, Might, Ward, Focus, Swiftness and Anchor.
-- Every campaign stage has a fixed twist so neighbouring stages never play alike (boss stages and the first two stages are classic): Swarm (more, frailer foes), Elite (a big glowing brute), Gale Force (telegraphed gusts), Low Gravity, Drifting Isles, Frenzy (faster foes), Nightfall (only the area around you is lit) and Tight Quarters (narrower islands). Twists show as a badge on the stage card and are announced when the stage starts. There are 12 arena layouts.
+- Every campaign stage has a fixed twist so neighbouring stages never play alike (boss stages and the first two stages are classic): Hollow Swarm (more, frailer foes), Elite (a big glowing Golem), Spirit Gale (telegraphed gusts), Weightless Veil (low gravity), Drifting Shrines (moving side islands), Blood Frenzy (faster foes), Lanterns Out (only the area around you is lit) and Narrow Path (narrower islands). Twists show as a badge on the stage card and are announced when the stage starts. There are 12 arena layouts.
 - The Shop (formerly Spirits) has four tabs: Spirits, Items (one-run boosts bought with gems: Health Tonic, Power Charm, Lucky Clover, Swift Boots, Guardian Feather; arm up to two, used up when the next stage, Endless run or Winterfest stage starts, never in the Arena), Accessories (hats worn on your hero) and Colours (your hero's body colour). Winterfest exclusives can't be bought with gems.
 - Winterfest runs every year from 1 to 31 December (UTC). Stages gets a WINTERFEST button for its 20-stage chapter with its own modes: Gift Rush (grab the presents while Kramplings keep coming; gold arrows point to off-screen presents), Snowman Defence (keep the snowman standing until the timer runs out; raiders go for it), Brawl, and bosses Gloomgrump (stage 10) and Frostbeard (stage 20). Campaign twists layer on top. Stages 5/10/15/20 award exclusive hats (Elf Cap, Reindeer Antlers, Frosty Top Hat, Festive Hat). Daily Winterfest quests pay Snowflakes for its token shop (Holly Red, Evergreen, Gingerbread and Frostbite colours, the Pom Beanie, gem caches). The first time a player ever plays it, stage 1 is a guided how-to (never again, even next year). Stars in the chapter carry over between years; Snowflakes reset each year. The Pixel Wyrm event (November 2026) does not return.
 - Arena seasons follow the calendar quarters (UTC; October-December 2026 is Season 1). When a season ends, trophies are halved, the season's best tier pays gems (40 Bronze up to 800 Legend), tier rewards can be earned again, and a season summary is shown on the next visit. The season and its countdown show in the Arena and on the Ranks tab.

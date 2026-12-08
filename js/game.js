@@ -328,7 +328,8 @@ const Game = (() => {
     const E = ELEMENT_BY_ID[el] || NEUTRAL;
     const vivid = E.color || E.deep || '#e6e1d6';
     const bodyMix = type === 'boss' ? 0.68 : type === 'brute' ? 0.76 : 0.82;
-    const body = mixHex(E.deep, vivid, bodyMix);
+    // Hollows are spirits gone dark: the kit colour, sunk toward dusky ink
+    const body = mixHex(mixHex(E.deep, vivid, bodyMix), '#2a2238', type === 'boss' ? 0.22 : 0.3);
     // Rear limbs and hands should be only a touch darker, not nearly black.
     const shade = mixHex(body, '#10131b', type === 'boss' ? 0.16 : 0.13);
     return [body, shade];
@@ -576,6 +577,12 @@ const Game = (() => {
     const o = aimFrom(f);
     const ax = Math.cos(f.aim), ay = Math.sin(f.aim);
     const s = f.s;
+    if (mv.kind !== 'melee' && !mv.enemyVine) {
+      const col = AURA[el] || (ELEMENT_BY_ID[el] || NEUTRAL).color || '#e8e0ff';
+      const big = mv.type === 'power';
+      fx.sigil(o.x + ax * 26 * s, o.y + ay * 26 * s, col, (big ? 46 : 30) * s, big ? 0.55 : 0.32);
+      if (big) fx.sigil(f.root.x, f.root.y - 4, col, 70 * s, 0.6, 0.28);   // a ground circle under the caster
+    }
     switch (mv.kind) {
       case 'melee':
         Sfx.swing(el, mv.dmg > 18);
@@ -1430,6 +1437,7 @@ const Game = (() => {
       const col = ELEMENT_BY_ID[o.el] ? ELEMENT_BY_ID[o.el].color : '#ffffff';
       fx.burst(o.px, o.py, col, o.quiet ? 4 : 12, 260);
       fx.burst(o.px, o.py, '#ffffff', o.quiet ? 2 : 5, 200, { life: 0.2 });
+      if (!o.quiet) fx.stars(o.px, o.py, col, K > 600 ? 5 : 3, K > 600 ? 380 : 260);
       Sfx.impact(o.el, K > 600);
     }
     if (Save.data.settings.numbers && dmg >= 0.5) {
@@ -1495,8 +1503,12 @@ const Game = (() => {
       dummyTimer = 1.5;
       return;
     }
-    fx.burst(c.x, c.y, t.accent, 26, 360);
+    fx.burst(c.x, c.y, t.accent, 18, 360);
+    fx.stars(c.x, c.y, t.accent, 10, 420);
     fx.ring(c.x, c.y, t.accent, 110, 0.5, 10);
+    // the Hollow's mask cracks and the bound spirit floats free
+    fx.chunks(c.x, c.y - 30 * t.s, '#efe6d6', 5, 320, 6);
+    fx.soul(c.x, c.y - 20 * t.s, t.accent, t.kind === 'boss' ? 20 : 11);
     if (run) {
       run.kills++;
       Save.data.stats.kills++;
@@ -4677,11 +4689,33 @@ const Game = (() => {
       c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(p.x, p.y); c.stroke(); c.setLineDash([]);
     }
     if (tr.length >= 4 && !['cyclone', 'halo', 'sonic', 'hook', 'fly', 'dragonfire', 'bubble', 'soundwave', 'coin', 'card', 'needle', 'glitch', 'grit'].includes(st)) {
+      c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+      if (st === 'bolt') {
+        c.strokeStyle = rgba(el.deep, 0.9); c.lineWidth = 5;
+        c.beginPath(); c.moveTo(tr[0], tr[1]);
+        for (let i = 2; i < tr.length; i += 2) { const j = rand(-6, 6); c.lineTo(tr[i] + j, tr[i + 1] + j); }
+        c.stroke();
+      } else {
+        // spirit ribbon: tapers from the head back, with a bright core and a slow sway
+        const n = tr.length / 2;
+        for (let i = 2; i < tr.length; i += 2) {
+          const u = (i / 2) / n, sw = Math.sin(time * 14 + i * 0.6 + p.rot) * 3 * u;
+          c.strokeStyle = rgba(el.deep, 0.12 + 0.4 * u); c.lineWidth = Math.max(1, p.r * (0.25 + 1.1 * u));
+          c.beginPath(); c.moveTo(tr[i - 2] + sw, tr[i - 1] - sw); c.lineTo(tr[i] + sw, tr[i + 1] - sw); c.stroke();
+        }
+        c.strokeStyle = rgba(mixHex(el.color || '#ffffff', '#ffffff', 0.6), 0.45); c.lineWidth = Math.max(1, p.r * 0.22);
+        c.beginPath(); c.moveTo(tr[Math.floor(n / 2) * 2], tr[Math.floor(n / 2) * 2 + 1]);
+        for (let i = Math.floor(n / 2) * 2 + 2; i < tr.length; i += 2) c.lineTo(tr[i], tr[i + 1]);
+        c.stroke();
+      }
+      c.globalCompositeOperation = 'source-over';
+    }
+    if (p.owner && p.owner.isPlayer && p.r >= 8 && !['glitch', 'coin', 'card', 'needle', 'grit', 'soundwave'].includes(st)) {
+      // the spell's binding: a small rune halo turning around the head of the shot
+      const hr = p.r * 1.9 + 6, q = time * 5 + p.rot;
       c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(el.deep, st === 'bolt' ? 0.9 : 0.4); c.lineWidth = st === 'bolt' ? 5 : p.r * 0.9; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(tr[0], tr[1]);
-      for (let i = 2; i < tr.length; i += 2) { const j = st === 'bolt' ? rand(-6, 6) : 0; c.lineTo(tr[i] + j, tr[i + 1] + j); }
-      c.stroke();
+      c.strokeStyle = rgba(el.color || '#ffffff', 0.55); c.lineWidth = 1.6;
+      for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(p.x, p.y, hr, q + i * TAU / 3, q + i * TAU / 3 + 1.1); c.stroke(); }
       c.globalCompositeOperation = 'source-over';
     }
     c.save(); c.translate(p.x, p.y);

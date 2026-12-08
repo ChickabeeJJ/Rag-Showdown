@@ -670,6 +670,7 @@ class Fighter {
     // Keep the leading hand visibly attached to the forearm during fast attacks.
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.arc(pts[P.FHAND].x, pts[P.FHAND].y, 5.8 * s, 0, TAU); ctx.fill();
+    if ((this.isPlayer || (this.kind === 'rival' && this.ai)) && this.alive && this.el !== 'none' && !(this.stopT > 0)) this.drawFamiliar(ctx, time);
     if (this.isPlayer && this.alive && this.el !== 'none') {
       ctx.globalCompositeOperation = 'lighter';
       if (!(this.stopT > 0)) Glow.draw(ctx, AURA[this.el], pts[P.FHAND].x, pts[P.FHAND].y, 16 * s, 0.55);
@@ -917,11 +918,53 @@ class Fighter {
     }
   }
 
+  /* the bonded spirit: a glowing orb carrying the beast's emblem that trails the hero and lunges
+     toward the casting hand whenever a spell goes off */
+  drawFamiliar(ctx, time) {
+    const s = this.s, f = this.facing, n = this.pts[P.NECK], h = this.pts[P.FHAND];
+    const casting = !!this.action;
+    let tx = n.x - f * 40 * s, ty = n.y - 46 * s + Math.sin(time * 2.6) * 6 * s;
+    if (casting) { tx = lerp(tx, h.x, 0.55); ty = lerp(ty, h.y - 12 * s, 0.55); }
+    if (this.famX == null || Math.abs(this.famX - tx) > 400 || Math.abs(this.famY - ty) > 400) { this.famX = tx; this.famY = ty; }
+    const k = casting ? 0.35 : 0.12;
+    this.famX += (tx - this.famX) * k; this.famY += (ty - this.famY) * k;
+    const x = this.famX, y = this.famY, R = 15 * s, col = this.accent;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    Glow.draw(ctx, col, x, y, R * (casting ? 3.2 : 2.4), casting ? 0.8 : 0.5);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = rgba(mixHex(col, '#10131b', 0.55), 0.72);
+    ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.fill();
+    ctx.strokeStyle = rgba(mixHex(col, '#ffffff', 0.5), 0.9); ctx.lineWidth = 1.8 * s;
+    const q = time * 2;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x, y, R + 3 * s, q + i * TAU / 3, q + i * TAU / 3 + 1.3); ctx.stroke(); }
+    const img = familiarImage(this.el, mixHex(col, '#ffffff', 0.6));
+    if (img && img.complete && img.naturalWidth) {
+      const E = R * 1.5;
+      ctx.translate(x, y); if (f < 0) ctx.scale(-1, 1);
+      ctx.drawImage(img, -E / 2, -E / 2, E, E);
+    }
+    ctx.restore();
+  }
+
   drawHeadgear(ctx, hd, time) {
     const s = this.s, f = this.facing, hr = HEAD_R * s;
     if (this.isPlayer) {
-      // wrapped band in the element colour with two trailing tails
-      ctx.fillStyle = (this.stopT > 0 ? '#b8b8c0' : this.accent);
+      // spirit tamer's hood: two beast ears in the bonded spirit's colour, then the trailing band
+      const ec = this.stopT > 0 ? '#b8b8c0' : this.accent;
+      if (!this.hat) {
+        ctx.fillStyle = ec;
+        for (const sd of [-1, 1]) {
+          const bx = hd.x + sd * hr * 0.55 - f * hr * 0.1;
+          ctx.beginPath(); ctx.moveTo(bx - hr * 0.42, hd.y - hr * 0.75); ctx.lineTo(bx + sd * hr * 0.12 - f * hr * 0.15, hd.y - hr * 1.75); ctx.lineTo(bx + hr * 0.42, hd.y - hr * 0.75); ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = mixHex(ec, '#ffffff', 0.55);
+        for (const sd of [-1, 1]) {
+          const bx = hd.x + sd * hr * 0.55 - f * hr * 0.1;
+          ctx.beginPath(); ctx.moveTo(bx - hr * 0.18, hd.y - hr * 0.9); ctx.lineTo(bx + sd * hr * 0.08 - f * hr * 0.12, hd.y - hr * 1.45); ctx.lineTo(bx + hr * 0.18, hd.y - hr * 0.9); ctx.closePath(); ctx.fill();
+        }
+      }
+      ctx.fillStyle = ec;
       ctx.fillRect(hd.x - hr, hd.y - hr * 0.55, hr * 2, 5 * s);
       ctx.strokeStyle = (this.stopT > 0 ? '#b8b8c0' : this.accent); ctx.lineWidth = 3.5 * s; ctx.lineCap = 'round';
       const wave = Math.sin(time * 6 + this.t) * 3 * s;
@@ -932,38 +975,99 @@ class Fighter {
       if (this.hat) Cosmetics.drawHat(ctx, this.hat, hd.x, hd.y, hr, f, time, s);   // shop accessory
       return;
     }
-    if (this.kind === 'brute' || this.kind === 'boss') {
-      // flat grey plates: helmet cap, shoulder and chest
-      ctx.fillStyle = '#9a9a9a';
-      ctx.beginPath(); ctx.roundRect(hd.x - hr - 2 * s, hd.y - hr * 1.15, hr * 2 + 4 * s, hr * 1.15, [hr * 0.9, hr * 0.9, 2 * s, 2 * s]); ctx.fill();
-      const n = this.pts[P.NECK], pv = this.pts[P.PELVIS];
-      ctx.strokeStyle = '#8c8c8c'; ctx.lineWidth = 24 * s;
-      ctx.beginPath(); ctx.moveTo(n.x, n.y + 2 * s); ctx.lineTo(lerp(n.x, pv.x, 0.45), lerp(n.y, pv.y, 0.45)); ctx.stroke();
-      ctx.fillStyle = '#a6a6a6';
-      ctx.beginPath(); ctx.ellipse(n.x, n.y + 2 * s, 16 * s, 8 * s, 0, Math.PI, 0); ctx.fill();
+    // Hollows: corrupted spirits behind cracked bone masks. Each rank reads by silhouette:
+    // Hollow = horn nubs, Wisp Caller = hood + floating wisp, Golem = ram horns + rune plate,
+    // Great Spirit = antler crown + spectral mane + three eyes.
+    const grey = this.stopT > 0, eye = grey ? '#d0d0d8' : this.accent;
+    const bone = grey ? '#bdbdc4' : '#efe6d6', boneDark = grey ? '#9a9aa2' : '#c9b89a';
+    const n = this.pts[P.NECK], pv = this.pts[P.PELVIS];
+    if (this.kind === 'boss' && !grey) {
+      // spectral mane flickering behind the head
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 6; i++) {
+        const a = -Math.PI / 2 - f * (0.5 + i * 0.28), L = (22 + Math.sin(time * 9 + i * 1.7) * 6) * s;
+        ctx.strokeStyle = rgba(this.accent, 0.35); ctx.lineWidth = 7 * s;
+        ctx.beginPath(); ctx.moveTo(hd.x, hd.y); ctx.quadraticCurveTo(hd.x + Math.cos(a) * L * 0.7 - f * 6 * s, hd.y + Math.sin(a) * L * 0.7, hd.x + Math.cos(a) * L * 1.4, hd.y + Math.sin(a) * L * 1.4); ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
     }
-    if (this.kind === 'boss') {
-      // tall element-coloured crest rising from the helmet
-      ctx.fillStyle = (this.stopT > 0 ? '#b8b8c0' : this.accent);
-      const by = hd.y - hr * 1.1;
-      ctx.beginPath();
-      ctx.moveTo(hd.x - 6 * s, by);
-      ctx.lineTo(hd.x - f * 4 * s, by - 18 * s);
-      ctx.lineTo(hd.x + 6 * s, by);
-      ctx.closePath(); ctx.fill();
-      ctx.fillRect(hd.x - hr - 2 * s, hd.y - hr * 0.2, hr * 2 + 4 * s, 4 * s);
-    } else if (this.kind === 'caster') {
+    if (this.kind === 'brute' || this.kind === 'boss') {
+      // rune-carved stone plate over the chest
+      ctx.strokeStyle = grey ? '#8c8c92' : mixHex(this.shade, '#3a3448', 0.5); ctx.lineWidth = 22 * s;
+      ctx.beginPath(); ctx.moveTo(n.x, n.y + 4 * s); ctx.lineTo(lerp(n.x, pv.x, 0.42), lerp(n.y, pv.y, 0.42)); ctx.stroke();
+      const rx = lerp(n.x, pv.x, 0.22), ry = lerp(n.y, pv.y, 0.22);
+      ctx.strokeStyle = eye; ctx.lineWidth = 2.2 * s;
+      ctx.beginPath(); ctx.moveTo(rx, ry - 6 * s); ctx.lineTo(rx, ry + 6 * s); ctx.moveTo(rx - 5 * s, ry - 2 * s); ctx.lineTo(rx, ry + 2 * s); ctx.lineTo(rx + 5 * s, ry - 2 * s); ctx.stroke();
+    }
+    if (this.kind === 'caster') {
+      // ragged hood
       ctx.fillStyle = this.shade;
       ctx.beginPath();
-      ctx.moveTo(hd.x - hr - 3 * s, hd.y + hr * 0.4);
-      ctx.quadraticCurveTo(hd.x - hr * 0.4, hd.y - hr * 1.8, hd.x - f * hr * 0.9, hd.y - hr * 2.4);
-      ctx.quadraticCurveTo(hd.x + hr * 0.6, hd.y - hr * 1.2, hd.x + hr + 3 * s, hd.y + hr * 0.4);
+      ctx.moveTo(hd.x - hr - 4 * s, hd.y + hr * 0.6);
+      ctx.quadraticCurveTo(hd.x - hr * 0.5, hd.y - hr * 1.9, hd.x - f * hr * 1.2, hd.y - hr * 2.2);
+      ctx.quadraticCurveTo(hd.x + hr * 0.7, hd.y - hr * 1.3, hd.x + hr + 4 * s, hd.y + hr * 0.6);
+      ctx.lineTo(hd.x + hr * 0.5, hd.y + hr * 0.3); ctx.lineTo(hd.x, hd.y + hr * 0.8); ctx.lineTo(hd.x - hr * 0.5, hd.y + hr * 0.3);
       ctx.closePath(); ctx.fill();
-      ctx.fillStyle = (this.stopT > 0 ? '#b8b8c0' : this.accent);
-      ctx.fillRect(hd.x - hr - 1 * s, hd.y - hr * 0.1, hr * 2 + 2 * s, 3.5 * s);
-    } else if (this.kind === 'grunt') {
-      ctx.fillStyle = (this.stopT > 0 ? '#b8b8c0' : this.accent);
-      ctx.fillRect(hd.x - hr, hd.y - hr * 0.55, hr * 2, 5 * s);
+      // its bound wisp bobbing above the off shoulder
+      const wx = hd.x - f * 26 * s, wy = hd.y - 30 * s + Math.sin(time * 3 + this.t) * 5 * s;
+      if (!grey) { ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, this.accent, wx, wy, 16 * s, 0.7); ctx.globalCompositeOperation = 'source-over'; }
+      ctx.fillStyle = grey ? '#d0d0d8' : mixHex(this.accent, '#ffffff', 0.55);
+      ctx.beginPath(); ctx.arc(wx, wy, 4.5 * s, 0, TAU); ctx.fill();
+    }
+    // horns / antlers (drawn behind the mask)
+    ctx.strokeStyle = this.kind === 'boss' ? eye : bone; ctx.lineCap = 'round';
+    if (this.kind === 'grunt') {
+      ctx.lineWidth = 4 * s;
+      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(hd.x + sd * hr * 0.5, hd.y - hr * 0.8); ctx.lineTo(hd.x + sd * hr * 0.75, hd.y - hr * 1.45); ctx.stroke(); }
+    } else if (this.kind === 'brute') {
+      ctx.lineWidth = 6 * s;
+      for (const sd of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(hd.x + sd * hr * 0.6, hd.y - hr * 0.7);
+        ctx.bezierCurveTo(hd.x + sd * hr * 2.1, hd.y - hr * 1.9, hd.x + sd * hr * 2.4, hd.y + hr * 0.2, hd.x + sd * hr * 1.4, hd.y + hr * 0.4); ctx.stroke();
+      }
+    } else if (this.kind === 'boss') {
+      ctx.lineWidth = 4 * s;
+      for (const sd of [-1, 1]) {
+        const bx = hd.x + sd * hr * 0.55, by = hd.y - hr * 0.8, tx = hd.x + sd * hr * 1.7, ty = hd.y - hr * 2.6;
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(hd.x + sd * hr * 1.5, by - hr * 0.4, tx, ty); ctx.stroke();
+        for (let k = 1; k <= 3; k++) {
+          const u = k / 4, px = lerp(bx, tx, u) + sd * hr * 0.15, py = lerp(by, ty, u);
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - sd * hr * 0.35, py - hr * 0.7); ctx.stroke();
+        }
+      }
+    }
+    if (this.kind !== 'rival') {
+      // bone mask over the face, shifted toward where it looks, with a crack and glowing eyes
+      const mx = hd.x + f * hr * 0.28, my = hd.y + hr * 0.05, mw = hr * 1.25, mh = hr * 1.4;
+      ctx.fillStyle = bone;
+      ctx.beginPath();
+      ctx.moveTo(mx - mw, my - mh * 0.75);
+      ctx.quadraticCurveTo(mx, my - mh * 1.05, mx + mw, my - mh * 0.75);
+      ctx.quadraticCurveTo(mx + mw * 1.05, my + mh * 0.35, mx, my + mh);
+      ctx.quadraticCurveTo(mx - mw * 1.05, my + mh * 0.35, mx - mw, my - mh * 0.75);
+      ctx.fill();
+      ctx.strokeStyle = boneDark; ctx.lineWidth = 1.6 * s;
+      ctx.beginPath(); ctx.moveTo(mx - f * mw * 0.2, my - mh * 0.9); ctx.lineTo(mx - f * mw * 0.05, my - mh * 0.45); ctx.lineTo(mx - f * mw * 0.3, my - mh * 0.1); ctx.stroke();
+      const glow = !grey && this.alive;
+      if (glow) { ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, eye, mx, my - mh * 0.15, 13 * s, 0.5); ctx.globalCompositeOperation = 'source-over'; }
+      ctx.fillStyle = this.alive ? eye : '#3a3448';
+      const ey = my - mh * 0.18;
+      if (this.kind === 'caster') {
+        ctx.beginPath(); ctx.arc(mx + f * mw * 0.15, ey, 3.4 * s, 0, TAU); ctx.fill();
+      } else {
+        for (const sd of [-1, 1]) {
+          const ex = mx + sd * mw * 0.42;
+          ctx.beginPath(); ctx.moveTo(ex - 3.6 * s, ey - sd * f * 1.6 * s - 1.4 * s); ctx.lineTo(ex + 3.6 * s, ey + sd * f * 1.6 * s - 1.4 * s); ctx.lineTo(ex + 2.6 * s, ey + 2.2 * s); ctx.lineTo(ex - 2.6 * s, ey + 2.2 * s); ctx.closePath(); ctx.fill();
+        }
+        if (this.kind === 'boss') { ctx.beginPath(); ctx.arc(mx, ey - 7 * s, 2.6 * s, 0, TAU); ctx.fill(); }
+      }
+      if (this.kind === 'brute' || this.kind === 'boss') {
+        // jagged mouth slit
+        ctx.strokeStyle = '#3a3448'; ctx.lineWidth = 1.8 * s;
+        ctx.beginPath(); ctx.moveTo(mx - mw * 0.45, my + mh * 0.42);
+        for (let k = 1; k <= 4; k++) ctx.lineTo(mx - mw * 0.45 + k * mw * 0.225, my + mh * (k % 2 ? 0.52 : 0.4));
+        ctx.stroke();
+      }
     }
     if (this.hat) Cosmetics.drawHat(ctx, this.hat, hd.x, hd.y, hr, f, time, s);   // festive foes
   }
@@ -990,6 +1094,20 @@ class Fighter {
 
 /* push a loose ragdoll point out of an island's tile rows through the nearest open
    face (top only on the first row), killing the velocity into that face. */
+// spirit emblems as images (rendered once per kit and colour) so the familiar can carry them
+const FAMILIAR_CACHE = {};
+function familiarImage(id, col) {
+  const key = id + col;
+  if (key in FAMILIAR_CACHE) return FAMILIAR_CACHE[key];
+  const src = typeof ICON_PATHS !== 'undefined' && ICON_PATHS[id];
+  let img = null;
+  if (src && typeof Image !== 'undefined') {
+    img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96" style="color:${col}">${src}</svg>`);
+  }
+  return (FAMILIAR_CACHE[key] = img);
+}
+
 function solidPoint(p, pl) {
   if (!pl.solids || p.x <= pl.left || p.x >= pl.right) return;
   for (const q of pl.solids) {

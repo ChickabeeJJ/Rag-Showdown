@@ -155,7 +155,7 @@ class Island {
 const CITADEL_IMG = new Image();
 CITADEL_IMG.decoding = 'async';
 CITADEL_IMG.onload = () => { if (typeof Backdrop !== 'undefined') Backdrop.invalidate(); };
-CITADEL_IMG.src = 'assets/img/citadel.webp';
+// (Rag Showdown paints its own sky sanctums in code: no castle image is loaded)
 
 // the castle, prepared once: lifted slightly to hold up under the backdrop's dimming, and its bottom
 // 10% faded to nothing, so no hard image edge can ever show
@@ -243,6 +243,91 @@ function flatPine(g, x, base, h, col, snow) {
 }
 
 const DECOR = {
+  // Spirit realms: every world sits under a great spirit sigil (a rune ring around its sun or moon),
+  // distant floating isles trail their roots in the haze, and shrine gates and rune stones stand on
+  // the far ridge with a faint glow in the realm's tint. Placed on a seeded rhythm, never at random.
+  spirit: {
+    sky(g, realm, x0, x1, y0, y1) {
+      const rng = mulberry32(realm.id.length * 131 + realm.name.length * 7);
+      const sx = W * realm.sunPos[0], sy = H * realm.sunPos[1];
+      if (!realm.showSun) {
+        // a pale spirit moon with a darker crescent bite
+        const mg = g.createRadialGradient(sx, sy, 0, sx, sy, 260);
+        mg.addColorStop(0, rgba(realm.sun, 0.34)); mg.addColorStop(0.25, rgba(realm.sun, 0.1)); mg.addColorStop(1, rgba(realm.sun, 0));
+        g.fillStyle = mg; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+        g.fillStyle = rgba(realm.sun, 0.9);
+        g.beginPath(); g.arc(sx, sy, 40, 0, TAU); g.fill();
+        g.fillStyle = rgba(realm.sky[0], 0.55);
+        g.beginPath(); g.arc(sx + 15, sy - 8, 34, 0, TAU); g.fill();
+      }
+      // the sigil: two rune rings, tick marks and four small glyph diamonds
+      g.save(); g.translate(sx, sy);
+      g.strokeStyle = rgba(realm.sun, 0.22); g.lineWidth = 2;
+      g.beginPath(); g.arc(0, 0, 92, 0, TAU); g.stroke();
+      g.strokeStyle = rgba(realm.sun, 0.13); g.lineWidth = 1.5;
+      g.beginPath(); g.arc(0, 0, 124, 0, TAU); g.stroke();
+      g.strokeStyle = rgba(realm.sun, 0.2); g.lineWidth = 2;
+      for (let i = 0; i < 36; i++) {
+        const a = i / 36 * TAU, r0 = 98, r1 = i % 3 === 0 ? 116 : 106;
+        g.beginPath(); g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); g.stroke();
+      }
+      g.fillStyle = rgba(realm.sun, 0.3);
+      for (let i = 0; i < 4; i++) {
+        const a = i / 4 * TAU + Math.PI / 4, cx = Math.cos(a) * 124, cy = Math.sin(a) * 124;
+        g.beginPath(); g.moveTo(cx, cy - 9); g.lineTo(cx + 6, cy); g.lineTo(cx, cy + 9); g.lineTo(cx - 6, cy); g.closePath(); g.fill();
+      }
+      g.restore();
+      // far floating isles with hanging roots
+      const isleCol = mixHex(realm.hills[0], realm.sky[1], 0.55);
+      for (let i = 0; i < 5; i++) {
+        const ix = lerp(x0, x1, (i + 0.2 + rng() * 0.6) / 5), iy = H * (0.2 + rng() * 0.2), iw = 70 + rng() * 90;
+        if (Math.abs(ix - sx) < 170 && Math.abs(iy - sy) < 150) continue;
+        g.globalAlpha = 0.55 + rng() * 0.25;
+        g.fillStyle = isleCol;
+        g.beginPath(); g.moveTo(ix - iw / 2, iy);
+        g.quadraticCurveTo(ix, iy - iw * 0.12, ix + iw / 2, iy);
+        g.lineTo(ix + iw * 0.12, iy + iw * 0.5); g.lineTo(ix - iw * 0.08, iy + iw * 0.42); g.closePath(); g.fill();
+        g.strokeStyle = isleCol; g.lineWidth = 1.5;
+        for (let k = 0; k < 4; k++) {
+          const rx = ix - iw * 0.3 + k * iw * 0.2, rl = iw * (0.25 + rng() * 0.35);
+          g.beginPath(); g.moveTo(rx, iy + 6); g.quadraticCurveTo(rx + 6, iy + rl * 0.6, rx - 3, iy + rl); g.stroke();
+        }
+        // a tiny shrine on top
+        g.fillRect(ix - 2, iy - iw * 0.18, 4, iw * 0.12);
+        g.fillRect(ix - 9, iy - iw * 0.2, 18, 3);
+      }
+      g.globalAlpha = 1;
+    },
+    far(g, realm, x0, x1, y0, y1, ridgeY) {
+      const rng = mulberry32(realm.name.length * 977 + 3);
+      const col = mixHex(realm.hills[0], realm.hills[1], 0.55);
+      for (let x = x0 + 120 + rng() * 200; x < x1; x += 380 + rng() * 360) {
+        const gy = ridgeY(1, x) + 14, kind = rng();
+        g.fillStyle = col;
+        if (kind < 0.5) {
+          // shrine gate: two posts, an upswept top beam and a tie beam
+          const h = 120 + rng() * 80, w = h * 0.85, pw = h * 0.08;
+          g.fillRect(x - w * 0.36 - pw / 2, gy - h, pw, h);
+          g.fillRect(x + w * 0.36 - pw / 2, gy - h, pw, h);
+          g.fillRect(x - w * 0.45, gy - h * 0.78, w * 0.9, h * 0.06);
+          g.beginPath();
+          g.moveTo(x - w * 0.62, gy - h * 1.08);
+          g.quadraticCurveTo(x, gy - h * 0.98, x + w * 0.62, gy - h * 1.08);
+          g.lineTo(x + w * 0.56, gy - h * 0.95); g.quadraticCurveTo(x, gy - h * 0.89, x - w * 0.56, gy - h * 0.95);
+          g.closePath(); g.fill();
+        } else {
+          // rune stone with a softly glowing glyph
+          const h = 80 + rng() * 90, w = h * 0.32;
+          g.beginPath(); g.moveTo(x - w / 2, gy); g.lineTo(x - w * 0.38, gy - h); g.quadraticCurveTo(x, gy - h * 1.12, x + w * 0.38, gy - h); g.lineTo(x + w / 2, gy); g.closePath(); g.fill();
+          const ry = gy - h * 0.62, gl = g.createRadialGradient(x, ry, 0, x, ry, 30);
+          gl.addColorStop(0, rgba(realm.tint, 0.55)); gl.addColorStop(1, rgba(realm.tint, 0));
+          g.fillStyle = gl; g.fillRect(x - 30, ry - 30, 60, 60);
+          g.strokeStyle = rgba(realm.tint, 0.85); g.lineWidth = 2;
+          g.beginPath(); g.moveTo(x, ry - 11); g.lineTo(x, ry + 11); g.moveTo(x - 7, ry - 4); g.lineTo(x, ry + 3); g.lineTo(x + 7, ry - 4); g.stroke();
+        }
+      }
+    },
+  },
   // Winterfest: a calm, composed night. One focal point (the lit tree, dead centre), mirrored cabins,
   // pines in an even rhythm whose heights rise toward the tree, three depth values (far / mid / near)
   // and one warm accent. Nothing is scattered at random.
@@ -493,7 +578,7 @@ const Backdrop = (() => {
 
     // stars in dark realms
     const rng = mulberry32(realm.id.length * 977);
-    if (realm.id === 'void' || realm.id === 'storm') {
+    if (['void', 'storm', 'verdant', 'frost', 'citadel', 'caverns'].includes(realm.id)) {
       for (let i = 0; i < 160; i++) {
         const sx = lerp(x0, x1, rng()), sy = lerp(y0, H * 0.6, rng());
         g.globalAlpha = 0.2 + rng() * 0.6;
@@ -680,7 +765,7 @@ class Ambience {
       c.x += c.v * dt;
       if (c.x - 260 * c.s > view.x0 + view.w) c.x = view.x0 - 260 * c.s;
     }
-    const want = r.ambientN || { leaf: 26, ember: 60, snow: 110, rain: 150, mote: 70, bubble: 45, spore: 55, shard: 60, grit: 120, glimmer: 55 }[r.ambient] || 0;
+    const want = r.ambientN || { lantern: 22, leaf: 26, ember: 60, snow: 110, rain: 150, mote: 70, bubble: 45, spore: 55, shard: 60, grit: 120, glimmer: 55 }[r.ambient] || 0;
     while (this.parts.length < want) this.parts.push(this.spawn(view, true));
     for (const p of this.parts) {
       p.t += dt;
@@ -779,6 +864,18 @@ class Ambience {
         ctx.lineTo(p.x, p.y + r); ctx.lineTo(p.x - r * 0.18, p.y + r * 0.18); ctx.lineTo(p.x - r, p.y); ctx.lineTo(p.x - r * 0.18, p.y - r * 0.18); ctx.closePath(); ctx.fill();
       }
       ctx.globalCompositeOperation = 'source-over';
+    } else if (kind === 'lantern') {
+      // paper spirit lanterns drifting upward, each swaying on its own breeze
+      for (const p of this.parts) {
+        const x = p.x + Math.sin(p.t * p.f + p.ph) * 10, y = p.y, s = 5 * p.s;
+        ctx.globalCompositeOperation = 'lighter';
+        Glow.draw(ctx, '#ffb45a', x, y, 22 * p.s, 0.35 + Math.sin(p.t * 3 + p.ph) * 0.08);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = p.s > 1 ? '#ffcf86' : '#f6a65a';
+        ctx.beginPath(); ctx.roundRect(x - s, y - s * 1.3, s * 2, s * 2.6, s * 0.9); ctx.fill();
+        ctx.fillStyle = 'rgba(120,40,30,0.75)';
+        ctx.fillRect(x - s * 0.8, y - s * 1.4, s * 1.6, s * 0.35); ctx.fillRect(x - s * 0.8, y + s * 1.05, s * 1.6, s * 0.35);
+      }
     } else if (kind === 'shard') {
       // slow glinting crystal flecks drifting up through the cavern
       for (const p of this.parts) {

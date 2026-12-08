@@ -56,7 +56,7 @@ const Meta = (() => {
   }
 
   const BODIES = ['#f1ece4', '#e6e9f2', '#efe6f2', '#e9f0e6', '#f3e9e1', '#e4edf0'];
-  const DUEL_ARENAS = ['Mainland', 'Summit', 'Crossing', 'Islets', 'Drift', 'Twin Peaks'];
+  const DUEL_ARENAS = ['Shrine Step', 'Lookout', 'Four Winds', 'Lily Stones', 'Drifting Lanterns', 'Twin Horns'];
   function statsFrom(up) {
     return {
       hp: Math.round((120 + up.vitality * 20) * 1.2), dmgMul: 1 + up.might * 0.1, armor: 1 - up.ward * 0.06, cdMul: 1 - up.focus * 0.06,

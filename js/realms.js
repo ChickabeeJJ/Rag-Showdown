@@ -6,84 +6,84 @@
 
 const REALMS = [
   {
-    id: 'verdant', name: 'Verdant Vale', element: 'nature',
-    sky: ['#86cfe0', '#d9efd9', '#ffe7b8'], sun: '#fff6cf', sunPos: [0.78, 0.2], showSun: true,
-    hills: ['#a7d3b8', '#73b08f', '#4d8a6d'], fog: '#e9f6e6',
-    top: '#8fd46b', topDark: '#5fae4c', rock: '#6b5848', rockDark: '#4a3b31',
-    ambient: 'leaf', tint: '#9ae66e',
-    boss: { name: 'Thornwarden', title: 'Keeper of the Vale' },
+    id: 'verdant', name: 'Lantern Grove', element: 'nature', decor: 'spirit',
+    sky: ['#1e2a4a', '#4a5f8a', '#e7b98a'], sun: '#ffe2b0', sunPos: [0.78, 0.22], showSun: true,
+    hills: ['#3f6b6a', '#2b4d55', '#1b3340'], fog: '#b9d8c8',
+    top: '#7fd39a', topDark: '#3f9a74', rock: '#4a4a5e', rockDark: '#30303f',
+    ambient: 'lantern', tint: '#ffcf7a',
+    boss: { name: 'Old Mossback', title: 'Warden of the Lanterns' },
   },
   {
-    id: 'ember', name: 'Ember Wastes', element: 'fire',
-    sky: ['#2b1030', '#8a2e3b', '#ff9a52'], sun: '#ffcf7a', sunPos: [0.25, 0.32],
-    hills: ['#9c3d3a', '#64232c', '#3b1520'], fog: '#ff8a5a',
-    top: '#4a302c', topDark: '#33201f', rock: '#5c3b37', rockDark: '#3b2427',
-    ambient: 'ember', tint: '#ff8a3d', glowTop: true,
-    boss: { name: 'Cinder Tyrant', title: 'Lord of Ash' },
+    id: 'ember', name: 'Pyre Steppes', element: 'fire', decor: 'spirit',
+    sky: ['#1a0a14', '#6b1f2a', '#e8743a'], sun: '#ffd08a', sunPos: [0.3, 0.34], glowTop: true,
+    hills: ['#7a2a2a', '#4d1a22', '#2a0e16'], fog: '#ff7a4a',
+    top: '#3a2424', topDark: '#261616', rock: '#4d2e2e', rockDark: '#2e1a1c',
+    ambient: 'ember', tint: '#ff8a3d',
+    boss: { name: 'The Ash Matron', title: 'Mother of Cinders' },
   },
   {
-    id: 'reef', name: 'Tidal Reef', element: 'water',
-    sky: ['#0f4c6e', '#3f95b8', '#a8e2ea'], sun: '#e8fbff', sunPos: [0.72, 0.18],
-    hills: ['#5fb3c4', '#2f8399', '#1d5a70'], fog: '#c9f1f5',
-    top: '#bcecff', topDark: '#86cde8', rock: '#2f7d8c', rockDark: '#1f5a67',
+    id: 'reef', name: 'Sunken Shrine', element: 'water', decor: 'spirit',
+    sky: ['#06243a', '#13587a', '#5fc1c9'], sun: '#dffcff', sunPos: [0.7, 0.16],
+    hills: ['#2a7f8f', '#175a6d', '#0c3a4d'], fog: '#9ce6e6',
+    top: '#9ee8d8', topDark: '#4fb8aa', rock: '#25606e', rockDark: '#163f4c',
     ambient: 'bubble', tint: '#7cc8ff',
-    boss: { name: 'Tidecaller', title: 'Voice of the Deep' },
+    boss: { name: 'Brinejaw', title: 'Keeper of the Drowned Bells' },
   },
   {
-    id: 'frost', name: 'Frostpeak', element: 'frost',
-    sky: ['#2b4f8a', '#7fa9d6', '#e3f1fa'], sun: '#ffffff', sunPos: [0.7, 0.16], clouds: true,
-    hills: ['#c0d8ec', '#8fb2d4', '#5f84ad'], fog: '#eef7ff',
-    top: '#f3fbff', topDark: '#bfe0f2', rock: '#5c6f88', rockDark: '#3e4d63',
+    id: 'frost', name: 'Howling Tundra', element: 'frost', decor: 'spirit',
+    sky: ['#141c3a', '#3d5a96', '#b9d4f0'], sun: '#ffffff', sunPos: [0.68, 0.18], clouds: true,
+    hills: ['#9fbadb', '#6b8cb8', '#405f8c'], fog: '#dde9ff',
+    top: '#eef6ff', topDark: '#a9c8e8', rock: '#4f5f7c', rockDark: '#343f57',
     ambient: 'snow', tint: '#9fe6ff',
-    boss: { name: 'Rimeheart', title: 'The Frozen Sovereign' },
+    boss: { name: 'Wintermaw', title: 'The White Hunger' },
   },
   {
-    id: 'storm', name: 'Stormspire', element: 'lightning',
-    sky: ['#14162e', '#2d3266', '#6b6aa8'], sun: '#d7d2ff', sunPos: [0.32, 0.14],
-    hills: ['#454a86', '#30335f', '#1f2141'], fog: '#8d8ccc',
-    top: '#8a8fe0', topDark: '#5b5fb0', rock: '#41447a', rockDark: '#2b2d55',
-    ambient: 'rain', tint: '#fff27a', flashes: true,
-    boss: { name: 'Storm Herald', title: 'Voice of the Tempest' },
+    id: 'storm', name: 'Thunder Roost', element: 'lightning', decor: 'spirit',
+    sky: ['#0c0d22', '#262a5c', '#5a4f96'], sun: '#d7d2ff', sunPos: [0.32, 0.14], flashes: true,
+    hills: ['#3d3f7a', '#282a55', '#181938'], fog: '#8078c4',
+    top: '#9a8fe8', topDark: '#6158b8', rock: '#3a3870', rockDark: '#25234d',
+    ambient: 'rain', tint: '#fff27a',
+    boss: { name: 'Skyrender', title: 'Lord of the Roost' },
   },
   {
-    id: 'mire', name: 'Toxic Mire', element: 'venom',
-    sky: ['#1d2a17', '#4a5e2b', '#a3b85a'], sun: '#e9ff9e', sunPos: [0.3, 0.22],
-    hills: ['#5b7333', '#3d5122', '#263515'], fog: '#c6dd84',
-    top: '#9fcf4a', topDark: '#6c9a2a', rock: '#4a4434', rockDark: '#2f2b20',
+    id: 'mire', name: 'Blight Fen', element: 'venom', decor: 'spirit',
+    sky: ['#12180f', '#3a4a22', '#8fa04a'], sun: '#e9ff9e', sunPos: [0.3, 0.22],
+    hills: ['#4a5f2a', '#30421c', '#1c2a10'], fog: '#b8d070',
+    top: '#94c44a', topDark: '#5f8f28', rock: '#3f3a2a', rockDark: '#29251a',
     ambient: 'spore', tint: '#a6e35b',
-    boss: { name: 'Plaguebinder', title: 'Heart of the Rot' },
+    boss: { name: 'Rotmother', title: 'Queen of the Fen' },
   },
   {
-    id: 'void', name: 'The Void Rift', element: 'void',
-    sky: ['#05030c', '#1f0f38', '#4d2370'], sun: '#e0b8ff', sunPos: [0.62, 0.28],
-    hills: ['#2e1b4d', '#1e1236', '#120a22'], fog: '#5b2b8a',
-    top: '#b98bff', topDark: '#6d3fc0', rock: '#3b2a5e', rockDark: '#251a40',
-    ambient: 'mote', tint: '#c08bff', glowTop: true,
-    boss: { name: 'The Starless Regent', title: 'End of All Light' },
+    id: 'void', name: 'The Hollow Dark', element: 'void', decor: 'spirit',
+    sky: ['#030208', '#160a2a', '#3a1a5c'], sun: '#e0b8ff', sunPos: [0.62, 0.26], glowTop: true,
+    hills: ['#26163f', '#180e2c', '#0d0718'], fog: '#4f2580',
+    top: '#c49bff', topDark: '#7a48cc', rock: '#33244f', rockDark: '#201636',
+    ambient: 'mote', tint: '#c08bff',
+    boss: { name: 'The Pale Shepherd', title: 'Herder of Lost Souls' },
   },
   {
-    id: 'caverns', name: 'Crystal Caverns', element: 'crystal',
-    sky: ['#0b1f2e', '#14455a', '#3f8f99'], sun: '#c9fff7', sunPos: [0.7, 0.2],
-    hills: ['#2a6b78', '#1b4b57', '#10323b'], fog: '#7fe0d6',
-    top: '#9ff0e8', topDark: '#4fbcb2', rock: '#2f5560', rockDark: '#1d3942',
+    id: 'caverns', name: 'Glimmer Deeps', element: 'crystal', decor: 'spirit',
+    sky: ['#06141f', '#0f3a4a', '#2f7f88'], sun: '#c9fff7', sunPos: [0.7, 0.2],
+    hills: ['#225f6a', '#16414c', '#0b2a32'], fog: '#6fd6cc',
+    top: '#a8f5ec', topDark: '#52c2b6', rock: '#2a4c58', rockDark: '#18323b',
     ambient: 'shard', tint: '#9ff0e8',
-    boss: { name: 'The Shardmother', title: 'Heart of the Geode' },
+    boss: { name: 'The Gem Colossus', title: 'Heart of the Deeps' },
   },
   {
-    id: 'dunes', name: 'Sunscorch Dunes', element: 'sand',
-    sky: ['#e9a24a', '#f6cf86', '#fff1c9'], sun: '#fff8dc', sunPos: [0.66, 0.18], showSun: true,
-    hills: ['#e2b06b', '#c48946', '#99642e'], fog: '#f7deaa',
-    top: '#f0cf8a', topDark: '#d2a55c', rock: '#a8733f', rockDark: '#7a4f2a',
+    id: 'dunes', name: 'Bone Dunes', element: 'sand', decor: 'spirit',
+    sky: ['#3a1e3a', '#c46a4a', '#f6c27a'], sun: '#fff2c8', sunPos: [0.66, 0.24], showSun: true,
+    hills: ['#c98a5a', '#9a6040', '#6a3e2a'], fog: '#f2c890',
+    top: '#ecc88a', topDark: '#c89a58', rock: '#9a6a40', rockDark: '#6c4628',
     ambient: 'grit', tint: '#f2c46b',
-    boss: { name: 'Dunemaw', title: 'Devourer of Caravans' },
+    boss: { name: 'Ossuan', title: 'The Buried King' },
   },
   {
-    id: 'citadel', name: 'Radiant Citadel', element: 'light',
-    sky: ['#3b2a6e', '#b36fa8', '#ffd59a'], sun: '#fff6d6', sunPos: [0.5, 0.24], showSun: true, sunAlpha: 0.72,
-    hills: ['#e7c58c', '#c39a62', '#8d6a45'], fog: '#ffe8b8',
-    top: '#fff0c2', topDark: '#e8c477', rock: '#c9a46a', rockDark: '#94723f',
-    ambient: 'glimmer', tint: '#fff3b0', glowTop: true, decor: 'citadel',
-    boss: { name: 'Solaris Ascendant', title: 'The Final Radiance' },
+    id: 'citadel', name: 'Sky Sanctum', element: 'light', decor: 'spirit',
+    sky: ['#1c1446', '#6a4aa8', '#f0b8c8'], sun: '#fff3d6', sunPos: [0.5, 0.26], showSun: true, sunAlpha: 0.7, glowTop: true,
+    hills: ['#9a86c8', '#6f5c9e', '#4a3a72'], fog: '#f4d8ff',
+    top: '#fff0d0', topDark: '#e2c08a', rock: '#7a6aa0', rockDark: '#52467a',
+    ambient: 'glimmer', tint: '#fff3b0',
+    boss: { name: 'The Eclipse Sovereign', title: 'Last Light of the Spirits' },
   },
 ];
 // the first seven realms keep the difficulty curve they launched with
@@ -95,34 +95,34 @@ const TOTAL_STAGES = REALMS.length * STAGES_PER_REALM;
    The first island is where the hero spawns. A floating island sits at least ~240 above any island it
    overhangs (and floating islands are built thinner), so there is always room to stand and fight beneath. */
 const ARENAS = [
-  { name: 'Mainland', isl: [[800, 680, 1040]] },
-  { name: 'Summit', isl: [[800, 690, 880], [800, 430, 280]] },
-  { name: 'Crossing', isl: [[800, 700, 760], [240, 560, 240], [1360, 560, 240], [800, 430, 280]] },
-  { name: 'Twin Peaks', isl: [[460, 690, 520], [1140, 690, 520], [800, 470, 240]] },
-  { name: 'Stairway', isl: [[640, 710, 680], [1220, 590, 280], [1460, 440, 240], [190, 580, 240], [860, 450, 240]] },
-  { name: 'Islets', isl: [[800, 700, 480], [300, 640, 320], [1300, 640, 320], [540, 440, 200], [1060, 440, 200]] },
-  { name: 'Drift', isl: [[800, 705, 640], [270, 580, 240, { ax: 0, ay: 60, speed: 0.9, phase: 0 }], [1330, 580, 240, { ax: 0, ay: 60, speed: 0.9, phase: 3 }], [800, 440, 240, { ax: 120, ay: 0, speed: 0.6, phase: 1 }]] },
-  { name: 'Pillars', isl: [[800, 690, 440], [330, 610, 200], [1270, 610, 200], [800, 430, 200]] },
-  { name: 'Causeway', isl: [[800, 700, 920], [230, 560, 160], [1370, 560, 160], [800, 440, 200]] },   // side islands sit just past the main island's ends
-  { name: 'Terraces', isl: [[580, 720, 560], [1080, 640, 360, null, { rows: 4 }], [1380, 520, 200], [260, 460, 200]] },
-  { name: 'Spire', isl: [[800, 700, 640], [800, 400, 240, null, { rows: 3 }], [330, 600, 200], [1270, 600, 200]] },
-  { name: 'Archipelago', isl: [[700, 700, 440], [1200, 700, 280], [290, 620, 200], [1010, 470, 200], [520, 440, 200]] },
+  { name: 'Shrine Step', isl: [[800, 680, 1040]] },
+  { name: 'Lookout', isl: [[800, 690, 880], [800, 430, 280]] },
+  { name: 'Four Winds', isl: [[800, 700, 760], [240, 560, 240], [1360, 560, 240], [800, 430, 280]] },
+  { name: 'Twin Horns', isl: [[460, 690, 520], [1140, 690, 520], [800, 470, 240]] },
+  { name: 'Spirit Stair', isl: [[640, 710, 680], [1220, 590, 280], [1460, 440, 240], [190, 580, 240], [860, 450, 240]] },
+  { name: 'Lily Stones', isl: [[800, 700, 480], [300, 640, 320], [1300, 640, 320], [540, 440, 200], [1060, 440, 200]] },
+  { name: 'Drifting Lanterns', isl: [[800, 705, 640], [270, 580, 240, { ax: 0, ay: 60, speed: 0.9, phase: 0 }], [1330, 580, 240, { ax: 0, ay: 60, speed: 0.9, phase: 3 }], [800, 440, 240, { ax: 120, ay: 0, speed: 0.6, phase: 1 }]] },
+  { name: 'Totems', isl: [[800, 690, 440], [330, 610, 200], [1270, 610, 200], [800, 430, 200]] },
+  { name: 'Old Bridge', isl: [[800, 700, 920], [230, 560, 160], [1370, 560, 160], [800, 440, 200]] },   // side islands sit just past the main island's ends
+  { name: 'Rice Steps', isl: [[580, 720, 560], [1080, 640, 360, null, { rows: 4 }], [1380, 520, 200], [260, 460, 200]] },
+  { name: 'Roost', isl: [[800, 700, 640], [800, 400, 240, null, { rows: 3 }], [330, 600, 200], [1270, 600, 200]] },
+  { name: 'Scattered Isles', isl: [[700, 700, 440], [1200, 700, 280], [290, 620, 200], [1010, 470, 200], [520, 440, 200]] },
 ];
 // arenas a twist can't use (Tight trims every island, so it skips the ones that are already small)
-const TWIST_ARENA_SKIP = { tight: ['Islets', 'Archipelago', 'Pillars'] };
+const TWIST_ARENA_SKIP = { tight: ['Lily Stones', 'Scattered Isles', 'Totems'] };
 
 /* Twists (special rules for a stage). Only Winterfest stages use them now: campaign
    stages are classic fights, with their variety coming from arenas and foe mixes. */
 const TWISTS = {
-  none:    { name: 'Classic', desc: 'A straight fight.', icon: 'swords' },
-  swarm:   { name: 'Swarm', desc: 'More foes, each a little frailer.', icon: 'skull' },
-  elite:   { name: 'Elite', desc: 'One foe is an Elite: bigger, tougher and glowing.', icon: 'crown' },
-  gale:    { name: 'Gale Force', desc: 'Gusts sweep the arena every few seconds. Watch the arrows.', icon: 'cyclone' },
-  lowgrav: { name: 'Low Gravity', desc: 'Everyone floats: higher jumps, longer flights.', icon: 'antigrav' },
-  drift:   { name: 'Drifting Isles', desc: 'The side islands move.', icon: 'map' },
-  frenzy:  { name: 'Frenzy', desc: 'Foes move and attack faster.', icon: 'burst' },
-  night:   { name: 'Nightfall', desc: 'Darkness falls: only the area around you is lit.', icon: 'moondisc' },
-  tight:   { name: 'Tight Quarters', desc: 'Every island is narrower.', icon: 'crush' },
+  none:    { name: 'Plain Rite', desc: 'A straight fight.', icon: 'swords' },
+  swarm:   { name: 'Hollow Swarm', desc: 'More foes, each a little frailer.', icon: 'skull' },
+  elite:   { name: 'Elite', desc: 'One foe is an Elite Hollow: bigger, tougher and glowing.', icon: 'crown' },
+  gale:    { name: 'Spirit Gale', desc: 'Gusts sweep the arena every few seconds. Watch the arrows.', icon: 'cyclone' },
+  lowgrav: { name: 'Weightless Veil', desc: 'Everyone floats: higher jumps, longer flights.', icon: 'antigrav' },
+  drift:   { name: 'Drifting Shrines', desc: 'The side islands move.', icon: 'map' },
+  frenzy:  { name: 'Blood Frenzy', desc: 'Foes move and attack faster.', icon: 'burst' },
+  night:   { name: 'Lanterns Out', desc: 'The lanterns go dark: only the area around you is lit.', icon: 'moondisc' },
+  tight:   { name: 'Narrow Path', desc: 'Every island is narrower.', icon: 'crush' },
 };
 function stageTwist() { return 'none'; }   // campaign stages have no twists
 
@@ -132,14 +132,14 @@ function twistArena(a, twist) {
   if (twist === 'tight') return { name: a.name, isl: a.isl.map(d => [d[0], d[1], Math.max(200, Math.round(d[2] * 0.72 / 40) * 40), d[3]]) };
   return a;
 }
-const BOSS_ARENA = { name: 'Throne', isl: [[800, 705, 960], [230, 520, 240], [1370, 520, 240]] };
+const BOSS_ARENA = { name: 'Spirit Altar', isl: [[800, 705, 960], [230, 520, 240], [1370, 520, 240]] };
 
 const ENEMY_TYPES = {
-  grunt:  { hp: 1, dmg: 1, cd: 1, scale: 1, weight: 1, speed: 250, label: 'Warrior' },
-  caster: { hp: 0.8, dmg: 1.1, cd: 0.9, scale: 0.95, weight: 0.85, speed: 230, label: 'Caster' },
-  brute:  { hp: 2.3, dmg: 1.5, cd: 1.3, scale: 1.25, weight: 2, speed: 190, label: 'Brute' },
-  boss:   { hp: 1, dmg: 1, cd: 1.25, scale: 1.75, weight: 3.2, speed: 200, label: 'Boss' },
-  rival:  { hp: 1, dmg: 1, cd: 1, scale: 1.05, weight: 1, speed: 380, label: 'Rival' },   // Arena opponent: built like a player
+  grunt:  { hp: 1, dmg: 1, cd: 1, scale: 1, weight: 1, speed: 250, label: 'Hollow' },
+  caster: { hp: 0.8, dmg: 1.1, cd: 0.9, scale: 0.95, weight: 0.85, speed: 230, label: 'Wisp Caller' },
+  brute:  { hp: 2.3, dmg: 1.5, cd: 1.3, scale: 1.25, weight: 2, speed: 190, label: 'Golem' },
+  boss:   { hp: 1, dmg: 1, cd: 1.25, scale: 1.75, weight: 3.2, speed: 200, label: 'Great Spirit' },
+  rival:  { hp: 1, dmg: 1, cd: 1, scale: 1.05, weight: 1, speed: 380, label: 'Rival Tamer' },   // Arena opponent: built like a player
 };
 
 /* stat curve shared by campaign and endless; d runs 0..1 (and past 1 in endless) */
@@ -228,7 +228,7 @@ function buildStage(r, s) {
   }
   const twist = stageTwist(r, s);
   let ai = (g * 3 + r) % ARENAS.length;
-  while ((TWIST_ARENA_SKIP[twist] || []).includes(ARENAS[ai].name) || (twist === 'drift' && ARENAS[ai].name === 'Drift')) ai = (ai + 1) % ARENAS.length;
+  while ((TWIST_ARENA_SKIP[twist] || []).includes(ARENAS[ai].name) || (twist === 'drift' && ARENAS[ai].name === 'Drifting Lanterns')) ai = (ai + 1) % ARENAS.length;
   const arena = twistArena(ARENAS[ai], twist);
   // at most three waves; early stages are short and gentle
   // at most three waves of at most three foes; individual foes carry the difficulty
@@ -255,7 +255,7 @@ function endlessWave(kills, waveNo) {
   const r = Math.floor(kills / 10) % REALMS.length;
   const realm = REALMS[r];
   if (waveNo > 0 && waveNo % 8 === 0) {
-    return { realm: r, d, wave: [{ type: 'boss', element: realm.element, d, boss: { name: 'Elder ' + realm.boss.name.split(' ').pop(), title: 'Endless Champion' }, hpMul: 6 + d * 5, scale: 1.5 }] };
+    return { realm: r, d, wave: [{ type: 'boss', element: realm.element, d, boss: { name: 'Elder ' + realm.boss.name.split(' ').pop(), title: 'Spirit of the Long Night' }, hpMul: 6 + d * 5, scale: 1.5 }] };
   }
   const conc = kills < 4 ? 1 : kills < 14 ? 2 : 3;
   const n = 1 + Math.floor(Math.random() * conc);
