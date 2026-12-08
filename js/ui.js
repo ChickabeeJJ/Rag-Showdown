@@ -43,12 +43,12 @@ const UI = (() => {
   }
   const TIPS = [
     'Knock foes off the islands for an instant ring-out. Hurt foes fly further.',
-    'Hitting an elemental weakness deals 160% damage.',
+    'Hitting a spirit\'s weakness deals 160% damage.',
     'A "!" over an enemy means an attack is coming. Jump or dash away.',
     'Careful near edges: falling into the void ends the run.',
-    'Frozen foes shatter under Stone and Ice Lance.',
-    'Soak foes with Tide, then hit them with Storm.',
-    'Swap elements mid-fight with 1, 2 and 3 to chain powers.',
+    'Frozen foes shatter under the Behemoth and Ice Lance.',
+    'Drench foes with the Kraken, then hit them with the Thunderbird.',
+    'Swap spirits mid-fight with 1, 2 and 3 to chain their spells.',
     'Upgrades are permanent. Spend gems between stages.',
   ];
 
@@ -84,7 +84,7 @@ const UI = (() => {
     $('homeStars').textContent = Save.totalStars() + '/' + TOTAL_STAGES * 3;
     const cheapest = Math.min(...UPGRADES.map(u => Save.upgradeCost(u.id) ?? Infinity));
     $('homeForge').classList.toggle('hidden', !(cheapest <= Save.data.essence));
-    $('homeLoadout').innerHTML = `<span class="lbl">YOUR ELEMENTS${Save.trial ? ` · <em class="trial-lbl">+ ${NAME(Save.trial)} TRIAL</em>` : ''}</span><div class="row">${(Save.trial ? [Save.trial] : []).concat(Save.loadout()).slice(0, 3).map(id => hex(id)).join('')}<button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
+    $('homeLoadout').innerHTML = `<span class="lbl">YOUR SPIRITS${Save.trial ? ` · <em class="trial-lbl">+ ${NAME(Save.trial)} TRIAL</em>` : ''}</span><div class="row">${(Save.trial ? [Save.trial] : []).concat(Save.loadout()).slice(0, 3).map(id => hex(id)).join('')}<button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
     $('homeChange').onclick = () => { Sfx.ensure(); Sfx.click(); openLoadout(); };
     refreshUser();
     setTimeout(() => { if (current === 'home' && !modalOpen() && !maybeSeasonSummary(maybeStreak)) maybeStreak(); }, 400);
@@ -193,7 +193,7 @@ const UI = (() => {
     const stats = [
       ['sword', 'FOES DEFEATED', fmt(d.stats.kills)], ['burst', 'RING OUTS', fmt(d.stats.ringouts)], ['crown', 'BOSSES BEATEN', fmt(d.stats.bosses)],
       ['map', 'STAGES CLEARED', `${cleared}/${TOTAL_STAGES}`], ['star', 'CAMPAIGN STARS', `${Save.totalStars()}/${TOTAL_STAGES * 3}`], ['infinity', 'ENDLESS BEST', fmt(d.endlessBest)],
-      ['swirl', 'ELEMENTS', `${Save.unlockedElements().length}/${ELEMENTS.length}`], ['gift', 'COSMETICS', fmt(cos)], ['snow', 'WINTERFEST', `${winterCleared}/${WINTER_COUNT}`],
+      ['paw', 'SPIRITS', `${Save.unlockedElements().length}/${ELEMENTS.length}`], ['gift', 'COSMETICS', fmt(cos)], ['snow', 'WINTERFEST', `${winterCleared}/${WINTER_COUNT}`],
     ];
     const hist = (a.history || []).slice(-3).reverse();
     modal(`<div class="pf-head" style="--tc:${now.color}">
@@ -624,7 +624,7 @@ const UI = (() => {
       <div class="chips tail"><button type="button" class="chip${f.type !== 'all' ? ' on' : ''}" data-type title="Main attack: tap to cycle">${ic(f.type === 'melee' ? 'fist' : f.type === 'ranged' ? 'fireball' : 'swirl')}${TYPES.find(t => t[0] === f.type)[1]}</button><button type="button" class="chip" data-sort title="Sort order: tap to switch">${ic('ranks')}${f.sort === 'name' ? 'A–Z' : 'PRICE'}</button></div>`;
   }
   function mountTools(root, f, onChange) {
-    root.innerHTML = `<label class="search">${ic('search')}<input type="search" placeholder="Search elements or moves" value="${esc(f.q)}" autocomplete="off" spellcheck="false" maxlength="24" aria-label="Search elements"><button type="button" class="clear${f.q ? '' : ' hidden'}" aria-label="Clear search">${ic('close')}</button></label><div class="tool-chips"></div>`;
+    root.innerHTML = `<label class="search">${ic('search')}<input type="search" placeholder="Search spirits or spells" value="${esc(f.q)}" autocomplete="off" spellcheck="false" maxlength="24" aria-label="Search elements"><button type="button" class="clear${f.q ? '' : ' hidden'}" aria-label="Clear search">${ic('close')}</button></label><div class="tool-chips"></div>`;
     const inp = root.querySelector('input'), clr = root.querySelector('.clear'), chips = root.querySelector('.tool-chips');
     const drawChips = () => {
       chips.innerHTML = chipsHtml(f);
@@ -646,7 +646,7 @@ const UI = (() => {
       ? `<i class="et-cost ev">${ic('token')}${e.tokenPrice}</i>`
       : `<i class="et-cost">${ic('gem', 'gem')}${fmt(e.price)}</i>`;
     return `<button type="button" class="et${on ? ' on' : ''}${open ? '' : ' locked'}${e.event ? ' event' : ''}" data-el="${e.id}" style="--c:${e.color}" title="${e.name}" aria-label="${e.name}${open ? '' : ', locked'}${slot ? ', equipped in slot ' + slot : ''}">
-      ${hex(e.id, open ? '' : 'locked')}<b>${e.name.toUpperCase()}</b>${cost}${slot ? `<i class="et-slot">${slot}</i>` : ''}${open ? '' : `<span class="et-lock">${ic('lock')}</span>`}${e.event ? '<i class="et-ev" aria-hidden="true"></i>' : ''}</button>`;
+      ${hex(e.id, open ? '' : 'locked')}<b${e.name.length > 9 ? ' class="long"' : ''}>${e.name.toUpperCase()}</b>${cost}${slot ? `<i class="et-slot">${slot}</i>` : ''}${open ? '' : `<span class="et-lock">${ic('lock')}</span>`}${e.event ? '<i class="et-ev" aria-hidden="true"></i>' : ''}</button>`;
   }
   const emptyHtml = f => `<div class="et-empty">${ic('search')}<b>NO MATCHES</b><small>${f.q ? `Nothing called "${esc(f.q)}"` : 'Nothing fits these filters'}</small></div>`;
 
@@ -659,7 +659,7 @@ const UI = (() => {
     modal(`
       <div class="lo-head">
         <button type="button" class="round sheet-back" id="loBack" aria-label="Back">${ic('back')}</button>
-        <h2>YOUR ELEMENTS</h2>
+        <h2>YOUR SPIRITS</h2>
         <div class="lo-slots" id="loSlots"></div>
       </div>
       <div class="el-tools compact" id="loTools"></div>
@@ -680,12 +680,12 @@ const UI = (() => {
         const own = list.filter(e => Save.elementOpen(e.id)), locked = list.filter(e => !Save.elementOpen(e.id));
         grid.innerHTML = !list.length ? emptyHtml(loFilter)
           : own.map(e => tileHtml(e, { on: sel.includes(e.id), slot: sel.indexOf(e.id) + 1 })).join('')
-            + (locked.length ? `<div class="et-divider"><span>${ic('lock')}LOCKED · ${locked.length}</span><small>${inFight ? 'Unlock them from the Elements menu' : 'Tap one to see how to unlock it'}</small></div>${locked.map(e => tileHtml(e)).join('')}` : '');
+            + (locked.length ? `<div class="et-divider"><span>${ic('lock')}LOCKED · ${locked.length}</span><small>${inFight ? 'Unlock them from the Spirits menu' : 'Tap one to see how to unlock it'}</small></div>${locked.map(e => tileHtml(e)).join('')}` : '');
         Icons.hydrate(grid);
         grid.querySelectorAll('.et').forEach(b => b.onclick = () => {
           const id = b.dataset.el;
           if (!Save.elementOpen(id)) {
-            if (inFight) { Sfx.denied(); toast('UNLOCK IT FROM THE ELEMENTS MENU'); return; }
+            if (inFight) { Sfx.denied(); toast('UNLOCK IT FROM THE SPIRITS MENU'); return; }
             Sfx.click(); closeModal(); codexSel = id; openCodex(); return;
           }
           Sfx.click();
@@ -708,7 +708,7 @@ const UI = (() => {
         back ? back() : (after ? after() : closeModal());
       };
       sh.querySelector('#loDone').onclick = () => {
-        if (!sel.length) { Sfx.denied(); toast('EQUIP AT LEAST ONE ELEMENT'); return; }
+        if (!sel.length) { Sfx.denied(); toast('BOND WITH AT LEAST ONE SPIRIT'); return; }
         Sfx.click(); Save.setLoadout(sel);
         applyAccentTheme();
         if (current === 'home') refreshHome();
@@ -871,7 +871,7 @@ const UI = (() => {
       <div class="sd-body">
         <small class="kicker">${def && def.event ? `${ic('snow')}WINTERFEST EXCLUSIVE` : kind === 'hat' ? 'ACCESSORY' : 'CHARACTER COLOUR'}</small>
         <h3>${def ? def.name.toUpperCase() : 'NO HAT'}</h3>
-        <p>${def && def.event ? `Exclusive to Winterfest (every December). ${how}` : kind === 'hat' ? (def ? 'Worn on your hero in every fight.' : 'Go bare-headed: just your element band.') : 'Your hero\'s body colour in every fight.'}</p>
+        <p>${def && def.event ? `Exclusive to Winterfest (every December). ${how}` : kind === 'hat' ? (def ? 'Worn on your hero in every fight.' : 'Go bare-headed: just your spirit band.') : 'Your hero\'s body colour in every fight.'}</p>
         <div class="sd-btns">${btns}</div>
       </div>`;
     Icons.hydrate(det);
@@ -934,7 +934,7 @@ const UI = (() => {
       <div class="moves">${e.moves.map((mv, i) => `
         <div class="move"${open ? '' : ' style="opacity:.55"'}>
           <div class="move-top"><span class="move-ic" style="--c:${e.color};--d:${e.deep}">${ic(mv.icon)}</span>
-            <div><h4>${mv.name.toUpperCase()}</h4><div class="tags"><span>${i === 0 ? 'MAIN' : 'POWER ' + i}</span>${mv.type === 'melee' ? '<span class="melee">MELEE</span>' : mv.type === 'ranged' ? '<span class="ranged">RANGED</span>' : ''}</div></div></div>
+            <div><h4>${mv.name.toUpperCase()}</h4><div class="tags"><span>${i === 0 ? 'MAIN' : 'SPELL ' + i}</span>${mv.type === 'melee' ? '<span class="melee">MELEE</span>' : mv.type === 'ranged' ? '<span class="ranged">RANGED</span>' : ''}</div></div></div>
           <p>${mv.desc}</p>
           <div class="meta">${mv.dmg ? `<span>${mv.dmg}${mv.count ? '×' + mv.count : ''} DMG</span>` : ''}<span>${mv.cd}S</span><kbd>${KEYS[i]}</kbd></div>
         </div>`).join('')}</div>
@@ -957,7 +957,7 @@ const UI = (() => {
     if (eq) eq.onclick = () => {
       let l = Save.loadout();
       if (l.includes(e.id)) {
-        if (l.length <= 1) { Sfx.denied(); toast('KEEP AT LEAST ONE ELEMENT EQUIPPED'); return; }
+        if (l.length <= 1) { Sfx.denied(); toast('KEEP AT LEAST ONE SPIRIT BONDED'); return; }
         l = l.filter(x => x !== e.id);
       } else { if (l.length >= 3) l.shift(); l.push(e.id); }
       Sfx.click(); Save.setLoadout(l); applyAccentTheme(); renderCodex();
@@ -989,7 +989,7 @@ const UI = (() => {
     const bar = $('previewBar');
     bar.style.setProperty('--c', e.color);
     bar.innerHTML = `<div class="pv-head">${hex(e.id)}<div><small>PREVIEW</small><b>${e.name.toUpperCase()}</b></div></div>
-      <div class="pv-moves">${e.moves.map((mv, i) => `<div class="pv-move" data-i="${i}"><span class="move-ic" style="--c:${e.color};--d:${e.deep}">${Icons.svg(mv.icon)}</span><div><b>${mv.name.toUpperCase()}</b><small>${i === 0 ? 'MAIN ATTACK' : 'POWER ' + i}</small></div></div>`).join('')}</div>
+      <div class="pv-moves">${e.moves.map((mv, i) => `<div class="pv-move" data-i="${i}"><span class="move-ic" style="--c:${e.color};--d:${e.deep}">${Icons.svg(mv.icon)}</span><div><b>${mv.name.toUpperCase()}</b><small>${i === 0 ? 'MAIN ATTACK' : 'SPELL ' + i}</small></div></div>`).join('')}</div>
       <button class="btn primary small" id="pvBack"><b>BACK</b></button>`;
     Icons.hydrate(bar);
     document.body.classList.add('previewing');
@@ -1073,7 +1073,7 @@ const UI = (() => {
           <span class="kicker"><i class="live-dot"></i>LIVE EVENT · ENDS IN ${until(ev.end)}</span>
           <h3>${ev.name.toUpperCase()}</h3>
           <p class="ev-tag">${ev.tagline}</p>
-          <div class="ev-el"><small>EXCLUSIVE ELEMENT</small><b>${NAME(el.id)}</b><div class="ev-moves">${el.moves.map((mv, i) => `<span class="ev-move" title="${mv.name}"><span class="move-ic" style="--c:${el.color};--d:${el.deep}">${ic(mv.icon)}</span><small>${i ? 'POWER ' + i : 'MAIN'}</small><b>${mv.name.toUpperCase()}</b></span>`).join('')}</div></div>
+          <div class="ev-el"><small>EXCLUSIVE SPIRIT</small><b>${NAME(el.id)}</b><div class="ev-moves">${el.moves.map((mv, i) => `<span class="ev-move" title="${mv.name}"><span class="move-ic" style="--c:${el.color};--d:${el.deep}">${ic(mv.icon)}</span><small>${i ? 'SPELL ' + i : 'MAIN'}</small><b>${mv.name.toUpperCase()}</b></span>`).join('')}</div></div>
           <div class="ev-progress" data-part="evprog">
             <div class="tok-line"><span class="tok-bal">${ic('token')}<b>${fmt(st.tokens)}</b><small>/ ${st.price} TOKENS</small></span>${st.owned ? `<span class="owned">${ic('check')}OWNED</span>` : ''}</div>
             <div class="bar-track"><i style="width:${st.owned ? 100 : pct}%"></i></div>
@@ -1090,7 +1090,7 @@ const UI = (() => {
         <div class="card panel">
           <div class="panel-head"><h4>${ic('shop')}TOKEN SHOP</h4></div>
           <div class="shop-row" data-part="shop"><span class="q-ic gemc">${ic('gem')}</span><div><b>GEM CACHE</b><small>+${st.cache.gems} gems · buy as often as you like</small></div><button class="btn small${st.tokens >= st.cache.cost ? ' primary' : ''}" id="evCache">${ic('token')}<b>${st.cache.cost}</b></button></div>
-          <p class="fine">Tokens come only from daily event quests. They expire when the event ends. Unlock the element before then: it's only available during this event, and it's yours to keep.</p>
+          <p class="fine">Tokens come only from daily event quests. They expire when the event ends. Bond with the spirit before then: it's only available during this event, and it's yours to keep.</p>
         </div>
       </div>
     </div>`;
@@ -1165,7 +1165,7 @@ const UI = (() => {
       ['trophy', 'PEAK TROPHIES', fmt(a.peak)], ['infinity', 'ENDLESS BEST', fmt(Save.data.endlessBest)],
       ['star', 'STARS', `${Save.totalStars()}/${TOTAL_STAGES * 3}`], ['crown', 'BOSSES BEATEN', fmt(Save.data.stats.bosses)],
       ['sword', 'FOES DEFEATED', fmt(Save.data.stats.kills)], ['burst', 'RING OUTS', fmt(Save.data.stats.ringouts)],
-      ['swirl', 'ELEMENTS', `${Save.unlockedElements().length}/${ELEMENTS.length}`], ['bolt', 'BEST STREAK', fmt(a.bestStreak)],
+      ['paw', 'SPIRITS', `${Save.unlockedElements().length}/${ELEMENTS.length}`], ['bolt', 'BEST STREAK', fmt(a.bestStreak)],
     ];
     const strip = Meta.TIERS.map(T => {
       const tt = Meta.tierOf(T.min), here = tt.i === t.i, reached = T.min <= a.peak;
@@ -1343,7 +1343,7 @@ const UI = (() => {
       <div class="mm-card" style="--tc:${t.color}">
         ${tierBadge(t, 'lg')}
         <div class="mm-rank"><small>YOUR RANK</small><b>${t.label}</b><span>${ic('trophy')}${fmt(a.trophies)} TROPHIES</span></div>
-        <div class="mm-lo"><small>YOUR ELEMENTS</small><div>${Save.loadout().map(id => hex(id)).join('')}<button class="btn small" id="mmLo"><b>CHANGE</b></button></div></div>
+        <div class="mm-lo"><small>YOUR SPIRITS</small><div>${Save.loadout().map(id => hex(id)).join('')}<button class="btn small" id="mmLo"><b>CHANGE</b></button></div></div>
       </div>
       <div class="mm-stakes">
         <div class="win"><small>WIN</small><b>${ic('trophy')}+30</b><b>${ic('gem', 'gem')}+${30 + t.i * 8}</b></div>
@@ -1482,8 +1482,8 @@ const UI = (() => {
         <span><kbd>${key('KeyA')}</kbd><kbd>${key('KeyD')}</kbd></span><span>Move, <kbd>${key('KeyS')}</kbd> to drop through</span>
         <span><kbd>${key('KeyW')}</kbd><kbd>SPACE</kbd></span><span>Jump, again in the air</span>
         <span><kbd>CLICK</kbd></span><span>Main attack toward the cursor</span>
-        <span><kbd>${KEYS[1]}</kbd><kbd>${KEYS[2]}</kbd></span><span>Element powers</span>
-        <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Swap element</span>
+        <span><kbd>${KEYS[1]}</kbd><kbd>${KEYS[2]}</kbd></span><span>Spells</span>
+        <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Swap spirit</span>
         <span><kbd>${key('KeyP')}</kbd></span><span>Pause</span>
       </div>`}
       ${Platform.hasSdk ? '<button class="link-btn" id="setPrivacy">Privacy &amp; Terms</button>' : ''}
@@ -1502,7 +1502,7 @@ const UI = (() => {
   }
 
   function confirmReset(fromPause) {
-    modal(`<h2 class="lose">RESET PROGRESS?</h2><p class="tip">Stars, gems, upgrades and elements will be erased.</p>
+    modal(`<h2 class="lose">RESET PROGRESS?</h2><p class="tip">Stars, gems, upgrades and spirits will be erased.</p>
       <div class="actions"><button class="btn" id="rsNo"><b>CANCEL</b></button><button class="btn danger" id="rsYes"><b>ERASE</b></button></div>`, s => {
       s.querySelector('#rsNo').onclick = () => openSettings(fromPause);
       s.querySelector('#rsYes').onclick = () => { Save.reset(); applySettings(); closeModal(); Game.idleScene(0); show('home'); toast('PROGRESS RESET'); };
@@ -1540,13 +1540,13 @@ const UI = (() => {
       <div class="pause-stack">
         <button class="btn primary" id="pResume"><b>RESUME</b></button>
         <button class="btn" id="pRestart"><b>RESTART</b></button>
-        <button class="btn" id="pLoadout"><b>CHANGE ELEMENTS</b></button>
+        <button class="btn" id="pLoadout"><b>CHANGE SPIRITS</b></button>
         <button class="btn" id="pSettings"><b>SETTINGS</b></button>
         <button class="btn danger" id="pQuit"><b>QUIT TO MENU</b></button>
       </div>`, s => {
       s.querySelector('#pResume').onclick = resume;
       s.querySelector('#pRestart').onclick = () => { Sfx.click(); closeModal(); Game.quit(); relaunch(); };
-      s.querySelector('#pLoadout').onclick = () => { Sfx.click(); openLoadout(() => { closeModal(); Game.quit(); relaunch(); toast('RESTARTED WITH NEW ELEMENTS'); }, openPause); };
+      s.querySelector('#pLoadout').onclick = () => { Sfx.click(); openLoadout(() => { closeModal(); Game.quit(); relaunch(); toast('RESTARTED WITH NEW SPIRITS'); }, openPause); };
       s.querySelector('#pSettings').onclick = () => openSettings(true);
       s.querySelector('#pQuit').onclick = () => {
         Sfx.click(); closeModal();
@@ -1634,7 +1634,7 @@ const UI = (() => {
           <div class="big-stars">${[1, 2, 3].map(k => `<span class="ic${k <= res.stars ? ' on' : ''}" data-icon="star"></span>`).join('')}</div>
           <p class="sub">${REALMS[r].name.toUpperCase()} · STAGE ${stageLabel(r, s)}</p>
           ${tiles}${reward}${adRow}
-          ${u ? `<div class="unlock" style="--c:${u.color}">${hex(u.id)}<div><small>NEW ELEMENT UNLOCKED</small><b>${u.name.toUpperCase()}</b><p>${u.blurb}</p></div></div>` : ''}
+          ${u ? `<div class="unlock" style="--c:${u.color}">${hex(u.id)}<div><small>NEW SPIRIT BONDED</small><b>${u.name.toUpperCase()}</b><p>${u.blurb}</p></div></div>` : ''}
           ${boss && res.firstClear && hasNext ? `<p class="sub">${REALMS[nextR].name.toUpperCase()} IS NOW OPEN</p>` : ''}
         </div>
         ${hasNext
@@ -1736,7 +1736,7 @@ const UI = (() => {
     { label: 'MOVE', key: () => cap(key('KeyA')) + cap(key('KeyD')), touchKey: () => JOY, focus: '.joy', done: t => t.moved > 0 },
     { label: 'DOUBLE JUMP', key: () => cap('SPACE') + cap('SPACE'), focus: '.orb-jump', icon: 'up', done: t => t.jumped >= 2 },
     { label: 'HIT THE DUMMY', key: () => MOUSE, focus: '.orb-main', icon: 'palm', count: t => `${Math.min(3, t.hits)}/3`, done: t => t.hits >= 3 },
-    { label: 'USE A POWER', key: () => cap(KEYS[1]) + cap(KEYS[2]), focus: '.orb-p1, .orb-p2', icon: 'burst', done: t => t.powers >= 1 },
+    { label: 'CAST A SPELL', key: () => cap(KEYS[1]) + cap(KEYS[2]), focus: '.orb-p1, .orb-p2', icon: 'burst', done: t => t.powers >= 1 },
     { label: 'KNOCK THE DUMMY OFF', key: () => GOAL, touchKey: () => GOAL, done: t => (t.ringouts || 0) >= 1 },
   ];
   let tutIdx = 0, tutLast = 0, tutWait = 0;
@@ -1808,7 +1808,7 @@ const UI = (() => {
     hudCache = {};
     buildHud();
     setChip('wind', 'TESTING');
-    $('waveDots').innerHTML = ''; $('chipSub').textContent = 'TRY YOUR ELEMENTS';
+    $('waveDots').innerHTML = ''; $('chipSub').textContent = 'TRY YOUR SPIRITS';
     $('tut').classList.add('hidden');
   }
 
@@ -1950,8 +1950,8 @@ const UI = (() => {
     if (Save.data.seenHelp) { c.classList.add('hidden'); return; }
     const touch = document.body.classList.contains('touch');
     const steps = touch
-      ? ['DRAG ON THE LEFT TO MOVE · TAP THE BIG ORB TO ATTACK', 'THE SMALL ORBS ARE YOUR ELEMENT POWERS', 'KNOCK FOES OFF THE ISLANDS · DON\'T FALL YOURSELF!']
-      : ['A / D MOVE · SPACE JUMP · CLICK TO ATTACK', 'Q / E POWERS · 1 2 3 SWAP ELEMENT', 'KNOCK FOES OFF THE ISLANDS · DON\'T FALL YOURSELF!'];
+      ? ['DRAG ON THE LEFT TO MOVE · TAP THE BIG ORB TO ATTACK', 'THE SMALL ORBS ARE YOUR SPELLS', 'KNOCK FOES OFF THE ISLANDS · DON\'T FALL YOURSELF!']
+      : ['A / D MOVE · SPACE JUMP · CLICK TO ATTACK', 'Q / E SPELLS · 1 2 3 SWAP SPIRIT', 'KNOCK FOES OFF THE ISLANDS · DON\'T FALL YOURSELF!'];
     coachStep = 0;
     const next = () => {
       if (coachStep >= steps.length) { c.classList.add('hidden'); Save.data.seenHelp = true; Save.save(); return; }
@@ -2145,7 +2145,7 @@ const UI = (() => {
     modal(`
       <h2>PRIVACY &amp; TERMS</h2>
       <div class="legal">
-        <p>Element Rag saves your progress (stars, gems, unlocked elements, upgrades and settings) so you can continue later. On CrazyGames it is stored with the CrazyGames SDK, linked to your CrazyGames account if you are logged in; elsewhere it stays in this browser.</p>
+        <p>Rag Showdown saves your progress (stars, gems, bonded spirits, upgrades and settings) so you can continue later. On CrazyGames it is stored with the CrazyGames SDK, linked to your CrazyGames account if you are logged in; elsewhere it stays in this browser.</p>
         <p>Quests, events and Arena trophies are part of that same save. There is no chat, and nothing about you is shown to other players.</p>
         <p>If the CrazyGames leaderboard is active and you are logged in, your Arena trophy count (one number) is sent to it and shown with your CrazyGames username. Nothing else is sent.</p>
         <p>On CrazyGames the game shows ads served by CrazyGames: a short ad now and then before a match or stage and optional ads you can choose to watch for a bonus. The game itself does not ask for or collect any other personal information and has no purchases.</p>

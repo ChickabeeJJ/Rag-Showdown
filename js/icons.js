@@ -9,6 +9,8 @@ const Icons = (() => {
   const F = 'fill="currentColor"';
   const P = {
     // ui
+    // a paw print: the spirits you bond with
+    paw: `<ellipse cx="12" cy="16" rx="5" ry="4.2" ${F}/><ellipse cx="5.2" cy="10.5" rx="2" ry="2.6" ${F}/><ellipse cx="9.2" cy="6.2" rx="2" ry="2.7" ${F}/><ellipse cx="14.8" cy="6.2" rx="2" ry="2.7" ${F}/><ellipse cx="18.8" cy="10.5" rx="2" ry="2.6" ${F}/>`,
     heart: `<path d="M12 20.5S3.5 15 3.5 9A4.5 4.5 0 0 1 12 6.6 4.5 4.5 0 0 1 20.5 9c0 6-8.5 11.5-8.5 11.5z" ${F}/>`,
     gem: `<path d="M6.5 3.5h11l4 5.2L12 21 2.5 8.7z" ${F}/><path d="M2.5 8.7h19M9 3.5 7.8 8.7 12 21l4.2-12.3L15 3.5" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1.3"/>`,
     star: `<path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" ${F}/>`,

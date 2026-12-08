@@ -7,8 +7,8 @@
 
 const ELEMENTS = [
   {
-    id: 'wind', name: 'Gale', color: '#bdf3e4', deep: '#2fb58f', price: 0,
-    blurb: 'Fast palms and wild air currents that toss foes off the islands.',
+    id: 'wind', name: 'Gryphon', color: '#bdf3e4', deep: '#2fb58f', price: 0,
+    blurb: 'The Gryphon\'s sky spells: gusting palm strikes, an updraft that flings foes skyward and a cyclone that drags them off the islands.',
     moves: [
       { slot: 'main', id: 'gust_palm', name: 'Gust Palm', type: 'melee', icon: 'palm', kind: 'melee', pose: 'punch',
         desc: 'Quick palm strike that blasts foes back.', cd: 0.36, windup: 0.06, active: 0.1, recover: 0.12,
@@ -23,8 +23,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'fire', name: 'Ember', color: '#ffb347', deep: '#ff5a1f', price: 60,
-    blurb: 'Fireballs, blazing dashes and pillars of flame that march across the ground.',
+    id: 'fire', name: 'Phoenix', color: '#ffb347', deep: '#ff5a1f', price: 60,
+    blurb: 'Pyromancy of the undying bird: fireballs, a blazing dash and pillars of flame that march across the ground. Its curse, Scorch, burns foes over time.',
     moves: [
       { slot: 'main', id: 'fireball', name: 'Fireball', type: 'ranged', icon: 'fireball', kind: 'projectile', pose: 'cast',
         desc: 'Throw a fireball that bursts and burns.', cd: 0.5, windup: 0.08, active: 0.05, recover: 0.16,
@@ -39,8 +39,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'water', name: 'Tide', color: '#7cc8ff', deep: '#2f7fe0', price: 90,
-    blurb: 'Long-reaching whips and waves that wash foes over the edge.',
+    id: 'water', name: 'Kraken', color: '#7cc8ff', deep: '#2f7fe0', price: 90,
+    blurb: 'Spells from the deep: bubble beams, a tidal wave that sweeps foes over the edge and a bubble shield. Its curse, Drench, leaves foes open to lightning.',
     moves: [
       { slot: 'main', id: 'water_whip', name: 'Bubble Beam', type: 'ranged', icon: 'bubble', kind: 'projectile', pose: 'cast',
         desc: 'Fire a tight, focused stream of water bubbles toward your aim.', cd: 0.48, windup: 0.06, active: 0.05, recover: 0.14,
@@ -54,8 +54,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'earth', name: 'Stone', color: '#e0b98f', deep: '#8a5a33', price: 130,
-    blurb: 'Slow, crushing fists, hurled boulders and quakes that floor everyone.',
+    id: 'earth', name: 'Behemoth', color: '#e0b98f', deep: '#8a5a33', price: 130,
+    blurb: 'The mountain beast lends crushing fists, hurled boulders and quakes that floor everyone.',
     moves: [
       { slot: 'main', id: 'stone_fist', name: 'Stone Fist', type: 'melee', icon: 'fist', kind: 'melee', pose: 'heavy',
         desc: 'A heavy rock-clad punch with huge knockback.', cd: 0.75, windup: 0.18, active: 0.1, recover: 0.2,
@@ -69,8 +69,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'frost', name: 'Rime', color: '#c9f2ff', deep: '#4fb6e0', price: 170,
-    blurb: 'Shards that chill, a freezing nova and lances that shatter ice.',
+    id: 'frost', name: 'Frost Wolf', color: '#c9f2ff', deep: '#4fb6e0', price: 170,
+    blurb: 'Winter howls: shards that chill, a freezing nova and lances that shatter ice. Its curse, Frostbite, slows foes and freezes them solid.',
     moves: [
       { slot: 'main', id: 'ice_shards', name: 'Ice Shards', type: 'ranged', icon: 'shards', kind: 'projectile', pose: 'cast',
         desc: 'Fire three fast shards that chill and slow.', cd: 0.55, windup: 0.07, active: 0.05, recover: 0.16,
@@ -84,8 +84,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'lightning', name: 'Storm', color: '#fff27a', deep: '#a77bff', price: 220,
-    blurb: 'Instant bolts, teleport strikes and a sky full of thunder.',
+    id: 'lightning', name: 'Thunderbird', color: '#fff27a', deep: '#a77bff', price: 220,
+    blurb: 'Instant bolts, teleport strikes and a sky full of thunder. Its curse, Jolt, stuns foes and jumps between them.',
     moves: [
       { slot: 'main', id: 'shock_bolt', name: 'Shock Bolt', type: 'ranged', icon: 'bolt', kind: 'projectile', pose: 'cast',
         desc: 'A near-instant bolt that arcs to a second foe.', cd: 0.45, windup: 0.05, active: 0.05, recover: 0.14,
@@ -99,8 +99,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'nature', name: 'Thorn', color: '#9ae66e', deep: '#3f9b3a', price: 270,
-    blurb: 'Vines that root and drain, snares of thorns and healing blooms.',
+    id: 'nature', name: 'Stag', color: '#9ae66e', deep: '#3f9b3a', price: 270,
+    blurb: 'The forest stag\'s vines root and drain, its thorns snare and its blooms heal. Its curse, Bind, roots foes where they stand.',
     moves: [
       { slot: 'main', id: 'vine_lash', name: 'Vine Swing', type: 'ranged', icon: 'vine', kind: 'projectile', pose: 'cast',
         desc: 'Hold to cast a flexible vine. It flops between your hand and its hook point; moving away pulls hooked enemies.', cd: 0.18, windup: 0.05, active: 0.1, recover: 0.08,
@@ -115,8 +115,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'steel', name: 'Steel', color: '#cfd6e0', deep: '#6d7a8c', price: 320,
-    blurb: 'Wide blade arcs, a magnet that drags foes in and buzzing saw discs.',
+    id: 'steel', name: 'Mantis', color: '#cfd6e0', deep: '#6d7a8c', price: 320,
+    blurb: 'Scything blade arcs, a magnet hex that drags foes in and buzzing saw discs.',
     moves: [
       { slot: 'main', id: 'blade_arc', name: 'Blade Arc', type: 'melee', icon: 'blade', kind: 'melee', pose: 'swing',
         desc: 'A wide, heavy sweep that cuts everything in front of you.', cd: 0.55, windup: 0.1, active: 0.14, recover: 0.18,
@@ -130,8 +130,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'venom', name: 'Venom', color: '#a6e35b', deep: '#4f8a23', price: 380,
-    blurb: 'Poison spit, choking clouds and a swarm of plague flies.',
+    id: 'venom', name: 'Viper', color: '#a6e35b', deep: '#4f8a23', price: 380,
+    blurb: 'Poison spit, choking clouds and a swarm of plague flies. Its curse, Blight, eats away at foes.',
     moves: [
       { slot: 'main', id: 'venom_spit', name: 'Venom Spit', type: 'ranged', icon: 'spit', kind: 'projectile', pose: 'cast',
         desc: 'Spit a glob of venom that poisons whoever it hits.', cd: 0.5, windup: 0.07, active: 0.05, recover: 0.16,
@@ -145,8 +145,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'arcane', name: 'Arcane', color: '#ff8ad8', deep: '#b0369a', price: 520,
-    blurb: 'Homing star bolts, stars that orbit you and meteors from the sky.',
+    id: 'arcane', name: 'Kitsune', color: '#ff8ad8', deep: '#b0369a', price: 520,
+    blurb: 'The fox spirit\'s star magic: homing star bolts, stars that orbit you and meteors from the sky.',
     moves: [
       { slot: 'main', id: 'star_bolt', name: 'Star Bolts', type: 'ranged', icon: 'star', kind: 'projectile', pose: 'cast',
         desc: 'Two quick star bolts that curve toward the nearest foe.', cd: 0.5, windup: 0.06, active: 0.05, recover: 0.15,
@@ -160,8 +160,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'void', name: 'Void', color: '#c08bff', deep: '#6a35d0', price: 450,
-    blurb: 'Seeking orbs, rifts that swallow the battlefield and shadow steps.',
+    id: 'void', name: 'Raven', color: '#c08bff', deep: '#6a35d0', price: 450,
+    blurb: 'The raven of the void: seeking orbs, rifts that swallow the battlefield and shadow steps. Its hits leave foes drained.',
     moves: [
       { slot: 'main', id: 'void_orb', name: 'Void Orb', type: 'ranged', icon: 'orb', kind: 'projectile', pose: 'cast',
         desc: 'A slow orb that seeks out the nearest foe.', cd: 0.6, windup: 0.1, active: 0.05, recover: 0.16,
@@ -175,8 +175,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'light', name: 'Radiance', color: '#fff3b0', deep: '#f2b41c', price: 600,
-    blurb: 'Blinding blade combos, a searing beam and a halo that returns to your hand.',
+    id: 'light', name: 'Sun Lion', color: '#fff3b0', deep: '#f2b41c', price: 600,
+    blurb: 'Blinding blade combos, a searing sunbeam and a halo that returns to your paw. Its hits leave foes dazzled.',
     moves: [
       { slot: 'main', id: 'radiant_blade', name: 'Radiant Blade', type: 'melee', icon: 'sunblade', kind: 'melee', pose: 'swing',
         desc: 'Fast blade combo. Every third slash hits much harder.', cd: 0.3, windup: 0.05, active: 0.1, recover: 0.1,
@@ -190,8 +190,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'crystal', name: 'Crystal', color: '#9ff0e8', deep: '#2fb0a8', price: 680,
-    blurb: 'Ricocheting shards, a prism wall that turns shots around and hidden geode mines.',
+    id: 'crystal', name: 'Tortoise', color: '#9ff0e8', deep: '#2fb0a8', price: 680,
+    blurb: 'The geode tortoise: ricocheting shards, a prism shell that turns shots around and hidden geode mines. Its hits leave foes glinting.',
     moves: [
       { slot: 'main', id: 'crystal_shot', name: 'Crystal Shot', type: 'ranged', icon: 'crystal', kind: 'projectile', pose: 'cast',
         desc: 'A shard that ricochets off islands up to twice.', cd: 0.42, windup: 0.06, active: 0.05, recover: 0.12,
@@ -205,8 +205,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'gravity', name: 'Gravity', color: '#b9a6ff', deep: '#5b45c9', price: 760,
-    blurb: 'Hook foes in, float them helplessly, then crush them into the ground.',
+    id: 'gravity', name: 'Sky Whale', color: '#b9a6ff', deep: '#5b45c9', price: 760,
+    blurb: 'The sky whale\'s pull: hook foes in, float them helplessly, then crush them into the ground.',
     moves: [
       { slot: 'main', id: 'grav_hook', name: 'Gravity Hook', type: 'ranged', icon: 'hook', kind: 'projectile', pose: 'cast',
         desc: 'Fire a hook that drags the foe it catches back to you.', cd: 0.75, windup: 0.08, active: 0.05, recover: 0.15,
@@ -220,8 +220,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'echo', name: 'Echo', color: '#ffc6a8', deep: '#e0734a', price: 840,
-    blurb: 'Sound that passes through everything, resonance that stuns and time that rewinds.',
+    id: 'echo', name: 'Bat', color: '#ffc6a8', deep: '#e0734a', price: 840,
+    blurb: 'Sonic claps that pass through everything, resonance that stuns and a rewind of time.',
     moves: [
       { slot: 'main', id: 'sonic', name: 'Sonic Clap', type: 'ranged', icon: 'sonic', kind: 'projectile', pose: 'punch',
         desc: 'A widening sound wave that passes through foes and walls.', cd: 0.55, windup: 0.06, active: 0.05, recover: 0.14,
@@ -251,8 +251,8 @@ const ELEMENTS = [
   },
   /* ------------------------------------------------ twenty newer elements */
   {
-    id: 'sand', name: 'Sand', color: '#f2d28b', deep: '#c2902f', price: 110,
-    blurb: 'Gritty blasts, a burrow under the island and quicksand that swallows foes then spits them skyward.',
+    id: 'sand', name: 'Scorpion', color: '#f2d28b', deep: '#c2902f', price: 110,
+    blurb: 'Gritty blasts, a burrow under the island and quicksand that swallows foes, then spits them skyward. Its curse, Sink, drags foes down.',
     moves: [
       { slot: 'main', id: 'sand_blast', name: 'Sand Blast', type: 'ranged', icon: 'grit', kind: 'projectile', pose: 'cast',
         desc: 'Fling a spray of grit that slows what it hits.', cd: 0.5, windup: 0.07, active: 0.05, recover: 0.15,
@@ -266,8 +266,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'smoke', name: 'Smoke', color: '#c9c3d8', deep: '#5d566e', price: 290,
-    blurb: 'Quick jabs from the haze, smoke bombs and a vanishing dash.',
+    id: 'smoke', name: 'Chameleon', color: '#c9c3d8', deep: '#5d566e', price: 290,
+    blurb: 'Quick jabs from the haze, smoke bombs that leave foes lost and a vanishing backstab. Its curse, Confuse, sends foes wandering.',
     moves: [
       { slot: 'main', id: 'smoke_jab', name: 'Smoke Jab', type: 'melee', icon: 'jab', kind: 'melee', pose: 'punch',
         desc: 'Lightning-fast jabs.', cd: 0.28, windup: 0.04, active: 0.08, recover: 0.1,
@@ -281,8 +281,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'spirit', name: 'Spirit', color: '#b8f5ff', deep: '#4aa9c9', price: 350,
-    blurb: 'Seeking wisps, a link that shares pain between foes, and a second life when you need it.',
+    id: 'spirit', name: 'Moth', color: '#b8f5ff', deep: '#4aa9c9', price: 350,
+    blurb: 'The ghost moth: seeking wisps, a link that shares pain between foes, and a second life when you need it.',
     moves: [
       { slot: 'main', id: 'wisp', name: 'Wisp', type: 'ranged', icon: 'wisp', kind: 'projectile', pose: 'cast',
         desc: 'Release a wisp that homes in on the nearest foe.', cd: 0.5, windup: 0.08, active: 0.05, recover: 0.14,
@@ -296,8 +296,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'crimson', name: 'Crimson', color: '#ff6f86', deep: '#a3173a', price: 400,
-    blurb: 'A life-stealing whip, a transfusion that drains every foe nearby, and a blood pact for raw power.',
+    id: 'crimson', name: 'Bloodhound', color: '#ff6f86', deep: '#a3173a', price: 400,
+    blurb: 'A life-stealing lash, a transfusion that drains every foe nearby and a blood pact for raw power.',
     moves: [
       { slot: 'main', id: 'crimson_lash', name: 'Crimson Lash', type: 'melee', icon: 'lash', kind: 'melee', pose: 'swing',
         desc: 'A long lash that heals you for a slice of the damage.', cd: 0.46, windup: 0.08, active: 0.12, recover: 0.14,
@@ -311,8 +311,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'moon', name: 'Moon', color: '#dfe1ff', deep: '#6b6fd6', price: 580,
-    blurb: 'Crescent blades, a swap that trades places with a foe, and moon phases that hide, heal or blast.',
+    id: 'moon', name: 'Moon Hare', color: '#dfe1ff', deep: '#6b6fd6', price: 580,
+    blurb: 'Crescent cuts, a swap that trades places with a foe, and moon phases that hide, heal or blast.',
     moves: [
       { slot: 'main', id: 'crescent_cut', name: 'Crescent Cut', type: 'melee', icon: 'crescent', kind: 'melee', pose: 'swing',
         desc: 'A sweeping crescent slash.', cd: 0.42, windup: 0.07, active: 0.12, recover: 0.14,
@@ -326,8 +326,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'tempo', name: 'Tempo', color: '#b9a8ff', deep: '#ff3d9a', price: 2500,
-    blurb: 'Shoot sound waves, drop a grand piano on foes and play a rhythm game to unleash a song.',
+    id: 'tempo', name: 'Nightingale', color: '#b9a8ff', deep: '#ff3d9a', price: 2500,
+    blurb: 'Songs as spells: sound waves, a grand piano dropped on foes and an encore you play as a rhythm game to unleash a song.',
     moves: [
       { slot: 'main', id: 'sound_wave', name: 'Sound Wave', type: 'ranged', icon: 'soundwave', kind: 'projectile', pose: 'cast',
         desc: 'Blast a ringing sound wave that passes through foes and staggers them.', cd: 0.45, windup: 0.06, active: 0.05, recover: 0.13,
@@ -341,8 +341,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'slime', name: 'Slime', color: '#8dfc9a', deep: '#1f9e5a', price: 360,
-    blurb: 'Splitting goo, bounce pads that fling foes sky-high and a bubble that swallows them whole.',
+    id: 'slime', name: 'Frog', color: '#8dfc9a', deep: '#1f9e5a', price: 360,
+    blurb: 'The bog frog: splitting goo, bounce pads that fling foes sky-high and a bubble that swallows them whole.',
     moves: [
       { slot: 'main', id: 'slime_ball', name: 'Slime Ball', type: 'ranged', icon: 'slimeball', kind: 'projectile', pose: 'cast',
         desc: 'Lob a ball of goo that splits into two blobs on impact. Slows what it hits.', cd: 0.55, windup: 0.08, active: 0.05, recover: 0.15,
@@ -357,8 +357,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'shadow', name: 'Shadow', color: '#9b8cc4', deep: '#2b2140', price: 620,
-    blurb: 'Draining claws, hands that rise from the dark to pin foes, and a nightmare that sends them running.',
+    id: 'shadow', name: 'Panther', color: '#9b8cc4', deep: '#2b2140', price: 620,
+    blurb: 'Draining claws, hands that rise from the dark to pin foes, and a nightmare that sends them running. Its curse, Fear, makes foes flee.',
     moves: [
       { slot: 'main', id: 'shadow_claw', name: 'Shadow Claw', type: 'melee', icon: 'claw', kind: 'melee', pose: 'swing',
         desc: 'A raking claw that leaves foes drained.', cd: 0.4, windup: 0.06, active: 0.1, recover: 0.12,
@@ -372,8 +372,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'midas', name: 'Midas', color: '#ffd34d', deep: '#b07a10', price: 900,
-    blurb: 'Gilded fists, a touch that turns foes to gold and a rain of heavy coins. Golden foes drop extra gems.',
+    id: 'midas', name: 'Scarab', color: '#ffd34d', deep: '#b07a10', price: 900,
+    blurb: 'Gilded fists, a touch that turns foes to gold and a rain of heavy coins. Its curse, Gild, makes golden foes drop extra gems.',
     moves: [
       { slot: 'main', id: 'gilded_fist', name: 'Gilded Fist', type: 'melee', icon: 'goldfist', kind: 'melee', pose: 'heavy',
         desc: 'A heavy golden punch.', cd: 0.55, windup: 0.1, active: 0.1, recover: 0.18,
@@ -387,8 +387,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'time', name: 'Chrono', color: '#ffe9a8', deep: '#8a6a2a', price: 1150,
-    blurb: 'Clock-hand strikes, a burst of haste and Time Stop: frozen foes soak up every hit and take it all at once.',
+    id: 'time', name: 'Owl', color: '#ffe9a8', deep: '#8a6a2a', price: 1150,
+    blurb: 'The clockwork owl: clock-hand strikes, a burst of haste and Time Stop: frozen foes soak up every hit and take it all at once.',
     moves: [
       { slot: 'main', id: 'clock_hand', name: 'Clock Hand', type: 'melee', icon: 'clockhand', kind: 'melee', pose: 'swing',
         desc: 'A precise strike with the hand of a clock that slows foes.', cd: 0.4, windup: 0.06, active: 0.1, recover: 0.12,
@@ -402,7 +402,7 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'rubber', name: 'Rubber', color: '#ffb3c7', deep: '#d1495b', price: 540,
+    id: 'rubber', name: 'Octopus', color: '#ffb3c7', deep: '#d1495b', price: 540,
     blurb: 'Stretchy arms that punch from across the island, a slingshot launch and a bouncy body that sends attackers flying.',
     moves: [
       { slot: 'main', id: 'stretch_punch', name: 'Stretch Punch', type: 'melee', icon: 'stretch', kind: 'melee', pose: 'punch',
@@ -417,8 +417,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'joker', name: 'Joker', color: '#ff5c8a', deep: '#3a2d8f', price: 777,
-    blurb: 'Lucky cards, a roll of the dice and a slot machine jackpot. Every fight is a gamble.',
+    id: 'joker', name: 'Lucky Cat', color: '#ff5c8a', deep: '#3a2d8f', price: 777,
+    blurb: 'Fortune cards, a roll of the dice and a slot machine jackpot. Every fight is a gamble.',
     moves: [
       { slot: 'main', id: 'card_toss', name: 'Card Toss', type: 'ranged', icon: 'cards', kind: 'projectile', pose: 'cast',
         desc: 'Flick three cards. Each one is a random suit: hearts and diamonds hit twice as hard.', cd: 0.5, windup: 0.06, active: 0.05, recover: 0.14,
@@ -430,8 +430,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'puppet', name: 'Puppet', color: '#f0d2a8', deep: '#8a4f2a', price: 1100,
-    blurb: 'Stitching needles, strings that turn a foe into your puppet, and a tether that keeps you on the island.',
+    id: 'puppet', name: 'Spider', color: '#f0d2a8', deep: '#8a4f2a', price: 1100,
+    blurb: 'Stitching needles, silk strings that turn a foe into your puppet, and a tether that keeps you on the island.',
     moves: [
       { slot: 'main', id: 'needles', name: 'Needles', type: 'ranged', icon: 'needles', kind: 'projectile', pose: 'cast',
         desc: 'Throw two needles. Every third stitch on the same foe sews its feet to the ground.', cd: 0.42, windup: 0.05, active: 0.05, recover: 0.12,
@@ -445,8 +445,8 @@ const ELEMENTS = [
     ],
   },
   {
-    id: 'gadget', name: 'Gadget', color: '#9fd4ff', deep: '#3d5a80', price: 1300,
-    blurb: 'A rapid-fire nail gun, a grappling hook that zips you anywhere and a jetpack for endless jumps.',
+    id: 'gadget', name: 'Beetle', color: '#9fd4ff', deep: '#3d5a80', price: 1300,
+    blurb: 'The clockwork beetle: a rapid-fire nail gun, a grappling hook that zips you anywhere and a jetpack for endless jumps.',
     moves: [
       { slot: 'main', id: 'nail_gun', name: 'Nail Gun', type: 'ranged', icon: 'nailgun', kind: 'projectile', pose: 'cast',
         desc: 'Hold to spray nails very fast. Each nail is weak but they add up, and they jolt foes.', cd: 0.12, windup: 0.02, active: 0.03, recover: 0.04,
@@ -464,8 +464,8 @@ const ELEMENTS = [
 /* Event-exclusive elements: earned with event tokens while their event is live
    (see EVENTS in js/meta.js). They are only obtainable during their event. */
 ELEMENTS.push({
-  id: 'glitch', name: 'Glitch', color: '#ff4fe1', deep: '#19d3ff', price: 0, event: 'syserror', tokenPrice: 600,
-  blurb: 'A fighter who broke out of the game\'s code. Corrupt foes until they crash, cut and paste them anywhere (even off the map) and throw fatal errors. Error (Halloween) Event Exclusive.',
+  id: 'glitch', name: 'Wyrm', color: '#ff4fe1', deep: '#19d3ff', price: 0, event: 'syserror', tokenPrice: 600,
+  blurb: 'The pixel wyrm, a spirit that broke out of the game\'s code. Its curse, Corruption, crashes foes; it cuts and pastes them anywhere (even off the map) and throws fatal errors. Error (Halloween) Event Exclusive.',
   moves: [
     { slot: 'main', id: 'bit_burst', name: 'Bit Burst', type: 'ranged', icon: 'bitburst', kind: 'projectile', pose: 'cast',
       desc: 'A packet of corrupted pixels that skips through space. Each hit adds Corruption; at 3 the foe CRASHES: frozen, then blasted.', cd: 0.42, windup: 0.05, active: 0.05, recover: 0.13,
@@ -536,69 +536,69 @@ const AFFINITY = {
   sand:      { weak: ['water', 'wind'], resist: ['sand', 'fire', 'lightning'] },
   light:     { weak: ['void', 'shadow'], resist: ['light', 'arcane', 'fire'] },
 };
-/* element combos: set a foe up with one element, then hit it with the partner.
-   a: element(s) that apply the setup status; b: element that cashes it in. */
+/* curse chains: one spirit lays a curse (or a mark) on a foe, then its partner
+   cashes it in. a: spirit(s) that lay the curse; b: the spirit that cashes it in. */
 const COMBOS = [
   { id: 'shatter', name: 'Shatter', a: ['frost', 'midas'], b: 'earth', mul: 2, clear: 'freeze',
-    desc: 'Freeze a foe with Rime (or gild it with Midas), then smash it with Stone for double damage.', when: (st, el) => el === 'earth' && st.freeze > 0 },
+    desc: 'Frostbite a foe with the Frost Wolf (or gild it with the Scarab), then smash it with the Behemoth for double damage.', when: (st, el) => el === 'earth' && st.freeze > 0 },
   { id: 'overload', name: 'Overload', a: ['water'], b: 'lightning', mul: 1.6,
-    desc: 'Soak foes with Tide and every Storm hit deals +60%.', when: (st, el) => el === 'lightning' && st.soak > 0 },
+    desc: 'Drench foes with the Kraken and every Thunderbird hit deals +60%.', when: (st, el) => el === 'lightning' && st.soak > 0 },
   { id: 'wildfire', name: 'Wildfire', a: ['nature'], b: 'fire', mul: 1.5,
-    desc: 'Foes tangled in Thorn roots go up in flames: Ember deals +50%.', when: (st, el) => el === 'fire' && st.root > 0 },
+    desc: 'Foes bound by the Stag go up in flames: Phoenix deals +50%.', when: (st, el) => el === 'fire' && st.root > 0 },
   { id: 'ignite', name: 'Ignite', a: ['venom'], b: 'fire', mul: 1.5,
-    desc: 'Poisoned foes catch fire easily: Ember deals +50%.', when: (st, el) => el === 'fire' && st.poison > 0 },
+    desc: 'Blighted foes catch fire easily: Phoenix deals +50%.', when: (st, el) => el === 'fire' && st.poison > 0 },
   { id: 'firestorm', name: 'Firestorm', a: ['fire', 'dragon'], b: 'wind', mul: 1.4, knock: 1.3,
-    desc: 'Gale fans the flames: burning foes take +40% and fly further.', when: (st, el) => el === 'wind' && st.burn > 0 },
+    desc: 'The Gryphon fans the flames: scorched foes take +40% and fly further.', when: (st, el) => el === 'wind' && st.burn > 0 },
   { id: 'resonate', name: 'Resonate', a: ['lightning', 'echo', 'gadget', 'tempo'], b: 'steel', mul: 1.5,
-    desc: 'Foes stunned by Storm or Echo ring like a bell: Steel deals +50%.', when: (st, el) => el === 'steel' && st.shock > 0 },
+    desc: 'Foes jolted by the Thunderbird or the Bat ring like a bell: Mantis deals +50%.', when: (st, el) => el === 'steel' && st.shock > 0 },
   { id: 'starfall', name: 'Starfall', a: ['gravity', 'rubber', 'wind'], b: 'arcane', mul: 1.5,
-    desc: 'Foes floating or flung by Gravity are easy targets: Arcane deals +50%.', when: (st, el, t) => el === 'arcane' && t && (!t.root.grounded || t.mode !== 'active') },
+    desc: 'Foes floating or flung by the Sky Whale are easy targets: Kitsune deals +50%.', when: (st, el, t) => el === 'arcane' && t && (!t.root.grounded || t.mode !== 'active') },
   { id: 'prismatic', name: 'Prismatic', a: ['crystal'], b: 'light', mul: 1.6,
-    desc: 'Crystal leaves foes glinting: Radiance refracts through them for +60%.', when: (st, el) => el === 'light' && st.glint > 0 },
+    desc: 'The Tortoise leaves foes glinting: Sun Lion refracts through them for +60%.', when: (st, el) => el === 'light' && st.glint > 0 },
   { id: 'eclipse', name: 'Eclipse', a: ['light', 'arcane'], b: 'void', mul: 1.6,
-    desc: 'Foes dazzled by Radiance are swallowed by Void: +60%.', when: (st, el) => el === 'void' && st.dazzle > 0 },
+    desc: 'Foes dazzled by the Sun Lion are swallowed by the Raven: +60%.', when: (st, el) => el === 'void' && st.dazzle > 0 },
   { id: 'singularity', name: 'Singularity', a: ['void', 'spirit', 'shadow'], b: 'gravity', mul: 1.6,
-    desc: 'Foes drained by Void or Spirit collapse under Gravity: +60%.', when: (st, el) => el === 'gravity' && st.drain > 0 },
+    desc: 'Foes drained by the Raven or the Moth collapse under the Sky Whale: +60%.', when: (st, el) => el === 'gravity' && st.drain > 0 },
   { id: 'inferno', name: 'Inferno', a: ['fire'], b: 'dragon', mul: 1.5,
-    desc: 'Burning foes feed the Dragon: every Dragon hit deals +50%.', when: (st, el) => el === 'dragon' && st.burn > 0 },
+    desc: 'Scorched foes feed the Dragon: every Dragon hit deals +50%.', when: (st, el) => el === 'dragon' && st.burn > 0 },
   { id: 'thunderwing', name: 'Thunderwing', a: ['lightning', 'echo', 'gadget', 'steel'], b: 'dragon', mul: 1.5,
-    desc: 'Stunned foes cannot dodge the Dragon: +50%.', when: (st, el) => el === 'dragon' && st.shock > 0 },
+    desc: 'Jolted foes cannot dodge the Dragon: +50%.', when: (st, el) => el === 'dragon' && st.shock > 0 },
   { id: 'mudslide', name: 'Mudslide', a: ['water'], b: 'sand', mul: 1.5,
-    desc: 'Soaked foes turn to mud: every Sand hit deals +50%.', when: (st, el) => el === 'sand' && st.soak > 0 },
+    desc: 'Drenched foes turn to mud: every Scorpion hit deals +50%.', when: (st, el) => el === 'sand' && st.soak > 0 },
   { id: 'harmony', name: 'Harmony', a: ['echo', 'gadget', 'lightning'], b: 'tempo', mul: 1.5,
-    desc: 'Stunned foes are in tune with Tempo: +50%.', when: (st, el) => el === 'tempo' && st.shock > 0 },
+    desc: 'Jolted foes are in tune with the Nightingale: +50%.', when: (st, el) => el === 'tempo' && st.shock > 0 },
   { id: 'smokescreen', name: 'Smokescreen', a: ['light', 'arcane'], b: 'smoke', mul: 1.6,
-    desc: 'Foes dazzled by Radiance or Arcane never see Smoke coming: +60%.', when: (st, el) => el === 'smoke' && (st.dazzle > 0 || st.confuse > 0) },
+    desc: 'Foes dazzled by the Sun Lion or the Kitsune never see Chameleon coming: +60%.', when: (st, el) => el === 'smoke' && (st.dazzle > 0 || st.confuse > 0) },
   { id: 'haunt', name: 'Haunt', a: ['moon', 'sand', 'frost', 'slime', 'time'], b: 'spirit', mul: 1.5,
-    desc: 'Slowed or chilled foes are haunted: Spirit deals +50%.', when: (st, el) => el === 'spirit' && (st.chill > 0 || st.sink > 0) },
+    desc: 'Slowed or chilled foes are haunted: Moth deals +50%.', when: (st, el) => el === 'spirit' && (st.chill > 0 || st.sink > 0) },
   { id: 'bloodlust', name: 'Bloodlust', a: ['nature', 'sand', 'puppet'], b: 'crimson', mul: 1.5,
-    desc: 'Rooted or sinking foes cannot escape the lash: Crimson deals +50%.', when: (st, el) => el === 'crimson' && (st.root > 0 || st.sink > 0) },
+    desc: 'Bound or sinking foes cannot escape the lash: Bloodhound deals +50%.', when: (st, el) => el === 'crimson' && (st.root > 0 || st.sink > 0) },
   { id: 'bloodmoon', name: 'Blood Moon', a: ['crimson', 'venom'], b: 'moon', mul: 1.5,
-    desc: 'Bleeding foes fall under the Moon: +50%.', when: (st, el) => el === 'moon' && st.poison > 0 },
+    desc: 'Blighted or bleeding foes fall under the Moon Hare: +50%.', when: (st, el) => el === 'moon' && st.poison > 0 },
   { id: 'landslide', name: 'Landslide', a: ['sand', 'smoke', 'slime', 'time'], b: 'earth', mul: 1.4,
-    desc: 'Slowed foes cannot dodge the rockfall: Stone deals +40%.', when: (st, el) => el === 'earth' && (st.chill > 0 || st.sink > 0) },
+    desc: 'Slowed foes cannot dodge the rockfall: Behemoth deals +40%.', when: (st, el) => el === 'earth' && (st.chill > 0 || st.sink > 0) },
   { id: 'frostbite', name: 'Frostbite', a: ['frost', 'midas'], b: 'crystal', mul: 1.5, clear: 'freeze',
-    desc: 'Frozen foes crystallise and crack: Crystal deals +50%.', when: (st, el) => el === 'crystal' && st.freeze > 0 },
+    desc: 'Frozen foes crystallise and crack: Tortoise deals +50%.', when: (st, el) => el === 'crystal' && st.freeze > 0 },
   { id: 'overclock', name: 'Overclock', a: ['lightning', 'echo', 'tempo'], b: 'gadget', mul: 1.5,
-    desc: 'Stunned foes short-circuit: every Gadget hit deals +50%.', when: (st, el) => el === 'gadget' && st.shock > 0 },
+    desc: 'Jolted foes short-circuit: every Beetle hit deals +50%.', when: (st, el) => el === 'gadget' && st.shock > 0 },
   { id: 'wildcard', name: 'Wild Card', a: ['venom', 'frost', 'fire'], b: 'joker', mul: 1.6,
-    desc: 'Foes suffering two or more effects at once are a sure bet: Joker deals +60%.', when: (st, el) => el === 'joker' && ['burn', 'poison', 'chill', 'soak', 'root', 'shock', 'freeze'].filter(k => st[k] > 0).length >= 2 },
+    desc: 'Foes suffering two or more effects at once are a sure bet: Lucky Cat deals +60%.', when: (st, el) => el === 'joker' && ['burn', 'poison', 'chill', 'soak', 'root', 'shock', 'freeze'].filter(k => st[k] > 0).length >= 2 },
   { id: 'cutstrings', name: 'Cut the Strings', a: ['nature', 'sand', 'shadow'], b: 'puppet', mul: 1.5,
-    desc: 'Pinned foes are easy to string up: Puppet deals +50%.', when: (st, el) => el === 'puppet' && (st.root > 0 || st.sink > 0) },
+    desc: 'Pinned foes are easy to string up: Spider deals +50%.', when: (st, el) => el === 'puppet' && (st.root > 0 || st.sink > 0) },
   { id: 'snapback', name: 'Snapback', a: ['wind', 'gravity', 'slime'], b: 'rubber', mul: 1.5,
-    desc: 'Foes flung into the air snap right back into a Rubber punch: +50%.', when: (st, el, t) => el === 'rubber' && t && (!t.root.grounded || t.mode !== 'active') },
+    desc: 'Foes flung into the air snap right back into an Octopus punch: +50%.', when: (st, el, t) => el === 'rubber' && t && (!t.root.grounded || t.mode !== 'active') },
   { id: 'sticky', name: 'Sticky Situation', a: ['nature', 'sand', 'puppet'], b: 'slime', mul: 1.5,
-    desc: 'Rooted foes cannot wriggle free of the goo: Slime deals +50%.', when: (st, el) => el === 'slime' && (st.root > 0 || st.sink > 0) },
+    desc: 'Bound foes cannot wriggle free of the goo: Frog deals +50%.', when: (st, el) => el === 'slime' && (st.root > 0 || st.sink > 0) },
   { id: 'ambush', name: 'Ambush', a: ['smoke', 'shadow'], b: 'shadow', mul: 1.6,
-    desc: 'Confused or terrified foes never see the claw coming: Shadow deals +60%.', when: (st, el) => el === 'shadow' && (st.confuse > 0 || st.fear > 0) },
+    desc: 'Confused or terrified foes never see the claw coming: Panther deals +60%.', when: (st, el) => el === 'shadow' && (st.confuse > 0 || st.fear > 0) },
   { id: 'goldrush', name: 'Gold Rush', a: ['crystal', 'light', 'joker'], b: 'midas', mul: 1.5,
-    desc: 'Glinting or dazzled foes are worth their weight in gold: Midas deals +50%.', when: (st, el) => el === 'midas' && (st.glint > 0 || st.dazzle > 0) },
+    desc: 'Glinting or dazzled foes are worth their weight in gold: Scarab deals +50%.', when: (st, el) => el === 'midas' && (st.glint > 0 || st.dazzle > 0) },
   { id: 'paradox', name: 'Paradox', a: ['echo', 'gadget', 'tempo'], b: 'time', mul: 1.5,
-    desc: 'Stunned foes are stuck between moments: Chrono deals +50%.', when: (st, el) => el === 'time' && st.shock > 0 },
+    desc: 'Jolted foes are stuck between moments: Owl deals +50%.', when: (st, el) => el === 'time' && st.shock > 0 },
   { id: 'exploit', name: 'Exploit', a: ['glitch'], b: 'gadget', mul: 1.5,
-    desc: 'Corrupted foes are full of holes: Gadget deals +50% to them.', when: (st, el, t) => el === 'gadget' && t && t.glitch && t.glitch.n > 0 },
+    desc: 'Corrupted foes are full of holes: Beetle deals +50% to them.', when: (st, el, t) => el === 'gadget' && t && t.glitch && t.glitch.n > 0 },
   { id: 'systemshock', name: 'System Shock', a: ['lightning', 'gadget', 'echo'], b: 'glitch', mul: 1.5,
-    desc: 'Stunned foes short out: Glitch deals +50%.', when: (st, el) => el === 'glitch' && st.shock > 0 },
+    desc: 'Jolted foes short out: Wyrm deals +50%.', when: (st, el) => el === 'glitch' && st.shock > 0 },
 ];
 // hitting with these elements leaves a short mark that their combo partner cashes in
 const COMBO_MARKS = { crystal: 'glint', joker: 'dazzle', spirit: 'drain', shadow: 'drain', light: 'dazzle', arcane: 'dazzle', void: 'drain' };
@@ -622,39 +622,39 @@ for (const e of ELEMENTS) if (!AURA[e.id]) AURA[e.id] = e.color;
 
 function elementOf(id) { return ELEMENT_BY_ID[id] || NEUTRAL; }
 
-/* 24x24 element emblems. currentColor so they tint with CSS. */
-const ICON_PATHS = {
-  wind: '<path d="M3 8.5h10.5a3 3 0 1 0-3-3M3 12.5h14.5a3 3 0 1 1-3 3M3 16.5h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
-  fire: '<path d="M12.6 2.2c.7 3.6 5.4 5.9 5.4 11.3a6 6 0 0 1-12 0c0-3.2 1.9-4.7 2.6-7.4 1.6 1.2 2.4 3 2.3 5 1.6-1.5 2.3-4.9 1.7-8.9z" fill="currentColor"/>',
-  water: '<path d="M12 2.6C9.2 7 6 10.4 6 14.3a6 6 0 0 0 12 0c0-3.9-3.2-7.3-6-11.7z" fill="currentColor"/><path d="M9.3 14.5a2.8 2.8 0 0 0 2.4 2.8" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6" stroke-linecap="round"/>',
-  earth: '<path d="M2.5 19.5 8.4 9.7l3.6 4.8 3.2-4.4 6.3 9.4z" fill="currentColor"/><path d="M8.4 9.7l1.6 6.3M15.2 10.1l-.9 5.4" stroke="rgba(0,0,0,.3)" stroke-width="1.4"/>',
-  frost: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6"/><path d="M9.6 3.8 12 6.2l2.4-2.4M9.6 20.2 12 17.8l2.4 2.4M4.2 10.4l3.3-.9-.9-3.3M19.8 13.6l-3.3.9.9 3.3M4.2 13.6l3.3.9-.9 3.3M19.8 10.4l-3.3-.9.9-3.3"/></g>',
-  lightning: '<path d="M13.4 2 4.6 13.6h6.2L9.6 22l9.8-12.4h-6.3z" fill="currentColor"/>',
-  nature: '<path d="M20.5 3.5C10.8 3.4 4.2 8.3 4.2 15.6c0 1.5.3 2.9.9 4.1 1.4-5.2 5.1-8.9 10.4-11.2-4.4 3.1-7.2 6.9-8.4 11.6 8.5.6 13.6-5.6 13.4-16.6z" fill="currentColor"/>',
-  void: '<path d="M12 12.2m-2 0a2 2 0 1 1 4 0a4 4 0 1 1-8 0a6 6 0 1 1 12 0a8 8 0 1 1-16 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>',
-  light: '<circle cx="12" cy="12" r="4.3" fill="currentColor"/><g stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 2.2v2.6M12 19.2v2.6M2.2 12h2.6M19.2 12h2.6M5 5l1.9 1.9M17.1 17.1 19 19M5 19l1.9-1.9M17.1 6.9 19 5"/></g>',
-  steel: '<path d="M12 2.5 19 6v6c0 4.6-3 8-7 9.5C8 20 5 16.6 5 12V6z" fill="currentColor"/><path d="M12 6v12M8.5 9.5h7" stroke="rgba(0,0,0,.35)" stroke-width="1.8"/>',
-  venom: '<path d="M12 2.5C9 7 6.5 10.3 6.5 14a5.5 5.5 0 0 0 11 0c0-3.7-2.5-7-5.5-11.5z" fill="currentColor"/><circle cx="10" cy="14.5" r="1.6" fill="rgba(0,0,0,.35)"/><circle cx="13.6" cy="16.6" r="1.1" fill="rgba(0,0,0,.35)"/>',
-  arcane: '<path d="m12 2 2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z" fill="currentColor"/>',
-  crystal: '<path d="M12 2 18.5 8 12 22 5.5 8z" fill="currentColor"/><path d="M5.5 8h13M12 2 9.5 8 12 22l2.5-14L12 2" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="1.3"/>',
-  gravity: '<circle cx="12" cy="12" r="4.2" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="4" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-25 12 12)"/>',
-  echo: '<path d="M4 9.5v5M8 7v10M12 4.5v15M16 7v10M20 9.5v5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+/* 24x24 spirit beast emblems. currentColor so they tint with CSS. */
+const ICON_PATHS = {   // one emblem per spirit beast (keyed by the kit's id)
+  wind: '<path d="M4 20c0-7 3.5-12.5 9.5-13.5l1.5-3 1 3.2c2.6.6 4.6 2.4 5.5 4.8l-4 1.2c.4 1.3.2 2.6-.6 3.6L13.5 14c-1.5 1.5-2.2 3.5-2 6z" fill="currentColor"/><circle cx="15.2" cy="9.6" r="1.1" fill="rgba(0,0,0,.4)"/><path d="M7 12c1.5-1 3-1.4 4.5-1.3" stroke="rgba(0,0,0,.35)" stroke-width="1.4" fill="none" stroke-linecap="round"/>',
+  fire: '<path d="M12 6.5a2 2 0 1 1 0 .1zM12 9c1.2 0 2 1 2 2.6V16l2.2 5.5L12 19l-4.2 2.5L10 16v-4.4C10 10 10.8 9 12 9z" fill="currentColor"/><path d="M10.5 11C8 10.5 5.5 8 4.5 3.5c2 2 4 2.3 4.5 1 .5 2 1.4 3.4 2.5 4.2zM13.5 11c2.5-.5 5-3 6-7.5-2 2-4 2.3-4.5 1-.5 2-1.4 3.4-2.5 4.2z" fill="currentColor"/>',
+  water: '<path d="M12 2c3 2.4 4.6 5.3 4.6 8.6V13H7.4v-2.4C7.4 7.3 9 4.4 12 2z" fill="currentColor"/><circle cx="12" cy="9.6" r="1.6" fill="rgba(0,0,0,.4)"/><path d="M8 13c-.5 3-2.5 4.5-4 6.5M10.2 13c0 3.5-.8 6-2 8.5M13.8 13c0 3.5.8 6 2 8.5M16 13c.5 3 2.5 4.5 4 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  earth: '<path d="M6.5 8.5h11l-.8 7.5c-.3 3-2.4 5.5-4.7 5.5s-4.4-2.5-4.7-5.5z" fill="currentColor"/><path d="M6.5 9C4 8.5 2.5 6.5 2.5 3.5c1.2 1.8 2.8 2.6 4.8 2.6M17.5 9c2.5-.5 4-2.5 4-5.5-1.2 1.8-2.8 2.6-4.8 2.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"/><circle cx="9.6" cy="12.4" r="1.1" fill="rgba(0,0,0,.4)"/><circle cx="14.4" cy="12.4" r="1.1" fill="rgba(0,0,0,.4)"/><ellipse cx="12" cy="18" rx="2.6" ry="1.6" fill="rgba(0,0,0,.4)"/>',
+  frost: '<path d="M5 21.5c.5-5 1.5-8.5 3.5-11L8 4.5l3 3.2c1.8-.6 3.4-.6 4.6.2l4.9-4.4-1.3 5.6c.3 1.5-.2 3-1.4 4l-3.2 2.4c-1.6 1.2-2.4 3.3-2.3 6z" fill="currentColor"/><circle cx="14.3" cy="9.6" r="1" fill="rgba(0,0,0,.4)"/><path d="M3 4l1 1M4.5 2l.3 1.4M2 6.5l1.4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>',
+  lightning: '<path d="M12 4.5a1.8 1.8 0 1 1 0 .1z" fill="currentColor"/><path d="M11 7.5h3l-1.4 4.5h2.6L11 21.5l1.2-6.5H9.6z" fill="currentColor"/><path d="M10.4 9.5C7 9.5 4 7 2.5 3c2.2 1.6 4.4 2 6 1.3M13.8 9.5c3.4 0 6.4-2.5 7.9-6.5-2.2 1.6-4.4 2-6 1.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1"/>',
+  nature: '<path d="M9.2 11.5h5.6l-.6 5.6c-.2 2.4-1 4.2-2.2 4.4-1.2-.2-2-2-2.2-4.4z" fill="currentColor"/><path d="M9.5 11.5C7 10 5.5 7.5 5.5 4.5M5.5 7.5 3 6M7.2 9.4 5 10M14.5 11.5c2.5-1.5 4-4 4-7M18.5 7.5 21 6M16.8 9.4 19 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/><path d="M9 12.5 6.5 11.5M15 12.5l2.5-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/>',
+  void: '<path d="M2 13.5 8 9.5l3 1.5 1.5-3.5c1.5-1 3.4-1 4.6.3l3.4-.6-2.4 2.4c0 3.6-2.4 6.6-6.1 7.4l-2.5 4.5-.6-4.4-3.9 2 1.3-3.6z" fill="currentColor"/><circle cx="15.8" cy="9.2" r=".9" fill="rgba(0,0,0,.4)"/>',
+  light: '<path d="M12 1.5l1.8 2.6 3-1 .4 3.2 3.1 1-1.5 2.8 1.9 2.4-2.9 1.4.4 3.2-3.2-.2-1.2 3-2.3-2.2-2.3 2.2-1.2-3-3.2.2.4-3.2-2.9-1.4 1.9-2.4L4 7.3l3.1-1 .4-3.2 3 1z" fill="currentColor" opacity=".55"/><circle cx="12" cy="12" r="5.2" fill="currentColor"/><circle cx="10.2" cy="11" r=".9" fill="rgba(0,0,0,.4)"/><circle cx="13.8" cy="11" r=".9" fill="rgba(0,0,0,.4)"/><path d="M11 13.8h2l-1 1.1z" fill="rgba(0,0,0,.4)"/>',
+  steel: '<path d="M7 5.5h10l-5 7.5z" fill="currentColor"/><circle cx="8.8" cy="6.6" r="1.4" fill="rgba(0,0,0,.4)"/><circle cx="15.2" cy="6.6" r="1.4" fill="rgba(0,0,0,.4)"/><path d="M11 13h2v8.5h-2z" fill="currentColor"/><path d="M11 14.5 6 12.5 3.5 16.5l2-.6M13 14.5l5-2 2.5 4-2-.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>',
+  venom: '<path d="M6 21.5c-1.5-3.5 1-6 4.5-6.5 3-.4 4.2-2 3.6-4.2l-1.2-1.6c-1.3-.4-2.4-1.6-2.4-3.1 0-2.2 2-3.6 4.5-3.6 3 0 5 2 5 4.8 0 1.2-.5 2.3-1.3 3.1.9 4-1.1 7.4-5.5 8.3-2.8.6-4.2 1.4-3.4 2.8z" fill="currentColor"/><circle cx="16" cy="5.6" r="1" fill="rgba(0,0,0,.4)"/><path d="M11 6.5l-1.5 1.8M12.4 7.6l-1 1.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>',
+  arcane: '<path d="M3 20c1-3 3-5 5.5-5.5M2 15.5c2-1 4-1 6 .3M3.5 10.5c2 .2 3.6 1.2 4.6 2.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" opacity=".7"/><path d="M8 4l3.3 4h3.4L18 4l1 7.5-6 8.5-6-8.5z" fill="currentColor"/><circle cx="11" cy="12" r="1" fill="rgba(0,0,0,.4)"/><circle cx="15" cy="12" r="1" fill="rgba(0,0,0,.4)"/><path d="M13 16.6l-.7 1h1.4z" fill="rgba(0,0,0,.4)"/>',
+  crystal: '<path d="M4 15.5c0-4.5 3.6-8 8-8s8 3.5 8 8z" fill="currentColor"/><path d="M8 15.5l1.6-4.2 2.4-1.8 2.4 1.8 1.6 4.2M9.6 11.3 6.5 12.5M14.4 11.3l3.1 1.2" stroke="rgba(0,0,0,.35)" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M20 15.5h1.2a1.8 1.8 0 0 0 0-3.6H19.5" fill="currentColor"/><path d="M6 15.5v3M10 15.5v3M14 15.5v3M18 15.5v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>',
+  gravity: '<path d="M2.5 12.5c0-3.5 3.5-5.5 8-5.5 4 0 7 1.8 8.6 4.6l2.9-3.1-.4 4.4 1.9 2.6-3.8-.5c-1.8 2.8-5 4.5-9 4.5-4.6 0-8.2-2.8-8.2-7z" fill="currentColor"/><circle cx="6.8" cy="11.2" r="1" fill="rgba(0,0,0,.4)"/><path d="M4 14.5c2.5 1.3 6 1.5 9 .5" stroke="rgba(0,0,0,.35)" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M10 4.5l-.5-2M12.5 4.6l.5-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>',
+  echo: '<path d="M12 8.5l1-1.8.5 1.8a3 3 0 0 1 1.5 2.6l3-2.6 5 1.5c-2.5.8-3.4 2.4-3 4.5-1.6-1.2-3-1.2-4.2.3-.6-1.4-1.6-2-2.8-2s-2.2.6-2.8 2c-1.2-1.5-2.6-1.5-4.2-.3.4-2.1-.5-3.7-3-4.5l5-1.5 3 2.6a3 3 0 0 1 1.5-2.6l.5-1.8z" fill="currentColor"/><circle cx="11" cy="10.6" r=".6" fill="rgba(0,0,0,.4)"/><circle cx="13" cy="10.6" r=".6" fill="rgba(0,0,0,.4)"/>',
   dragon: '<path d="M3 13c2.5-1 4-3.5 4.5-6.5 1.5 1.8 2.6 2.4 4.5 2.3 2.4 0 4.5-1.5 6-3.8.4 2.6 0 5-1.3 7l3.3 1.5-3.8 1.4c-1.4 3.6-4.7 6.1-8.7 6.1-2.3 0-3.9-.6-5.5-1.8l2.7-.9z" fill="currentColor"/><circle cx="15.2" cy="11.2" r="1.2" fill="rgba(0,0,0,.4)"/>',
-  sand: '<path d="M2 17c3-3 6-3 9 0s6 3 11 0v4H2z" fill="currentColor"/><path d="M4 11c2.5-2 5-2 7.5 0s5 2 8.5 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="7" cy="5.5" r="1.4" fill="currentColor"/><circle cx="13" cy="4" r="1.1" fill="currentColor"/><circle cx="17.5" cy="6.5" r="1.3" fill="currentColor"/>',
-  smoke: '<path d="M3.5 16.5A3.8 3.8 0 0 1 7.5 12.6a5 5 0 0 1 9.6.9 3.3 3.3 0 0 1-.4 6.5H7a3.5 3.5 0 0 1-3.5-3.5z" fill="currentColor"/><path d="M8.5 9.5c-1.2-1.6.8-2.6-.3-4.8M13 9c-1.2-1.6.8-2.6-.3-4.8M17 10c-.9-1.2.6-2-.2-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
-  spirit: '<path d="M12 2.5c4 0 7 3 7 7.5v10.5l-2.3-1.6-2.3 1.6-2.4-1.6-2.4 1.6-2.3-1.6L5 20.5V10c0-4.5 3-7.5 7-7.5z" fill="currentColor"/><circle cx="9.5" cy="10" r="1.4" fill="rgba(0,0,0,.4)"/><circle cx="14.5" cy="10" r="1.4" fill="rgba(0,0,0,.4)"/>',
-  crimson: '<path d="M12 3c-3.4 4.7-6 8-6 11.2a6 6 0 0 0 12 0C18 11 15.4 7.7 12 3z" fill="currentColor"/><path d="M9 4.5 5 2.5M15 4.5l4-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9.3 14.5a2.8 2.8 0 0 0 2.4 2.8" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6" stroke-linecap="round"/>',
-  moon: '<path d="M15.5 3a9 9 0 1 0 5.5 14.5A7.5 7.5 0 0 1 15.5 3z" fill="currentColor"/>',
-  tempo: '<path d="M9 18V5.5l11-2.5v12.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><ellipse cx="6.3" cy="18" rx="3.3" ry="2.6" fill="currentColor"/><ellipse cx="17.3" cy="15.5" rx="3.3" ry="2.6" fill="currentColor"/><path d="M9 9l11-2.5" stroke="currentColor" stroke-width="2.2"/>',
-  slime: '<path d="M4 19c-1.5 0-2-1.2-1-2.6C4.8 13.8 5.5 6 12 6s7.2 7.8 9 10.4c1 1.4.5 2.6-1 2.6z" fill="currentColor"/><circle cx="9.3" cy="13" r="1.4" fill="rgba(0,0,0,.4)"/><circle cx="14.7" cy="13" r="1.4" fill="rgba(0,0,0,.4)"/><path d="M8.5 9.5c.8-1.2 2-1.8 3.5-1.8" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.4" stroke-linecap="round"/>',
-  shadow: '<path d="M12 2.5c3 2.5 7 4 7 10.5 0 4.5-3.2 8.5-7 8.5s-7-4-7-8.5C5 6.5 9 5 12 2.5z" fill="currentColor"/><path d="M8.5 12.5l2.3 1.2M15.5 12.5l-2.3 1.2" stroke="rgba(255,255,255,.75)" stroke-width="1.8" stroke-linecap="round"/>',
-  midas: '<path d="M3.5 18.5h17l1-10-5 3.6L12 5l-4.5 7.1-5-3.6z" fill="currentColor"/><circle cx="12" cy="14.5" r="1.8" fill="rgba(0,0,0,.25)"/><path d="M3.5 21h17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  time: '<path d="M6.5 2.5h11M6.5 21.5h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7.5 3c0 4.5 4.5 6.5 4.5 9s-4.5 4.5-4.5 9h9c0-4.5-4.5-6.5-4.5-9s4.5-4.5 4.5-9z" fill="currentColor"/><path d="M9.5 19.5h5l-2.5-3z" fill="rgba(0,0,0,.3)"/>',
-  rubber: '<path d="M4 15c0-5 3-8 6-8 2 0 3 1.5 3 3s-1 2.5-3 2.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="17" cy="12" r="4.5" fill="currentColor"/><path d="M13 12.5c-1 0-2 .5-3 0" fill="none" stroke="currentColor" stroke-width="2.4"/>',
-  joker: '<rect x="5" y="3" width="11" height="15" rx="2" fill="currentColor" opacity=".55" transform="rotate(-12 10 10)"/><rect x="8" y="5" width="11" height="15" rx="2" fill="currentColor"/><path d="M13.5 9.5c-1-1.5-3-.8-3 .8 0 1.6 3 3.6 3 3.6s3-2 3-3.6c0-1.6-2-2.3-3-.8z" fill="rgba(0,0,0,.4)"/>',
-  puppet: '<path d="M5 2.5v6M12 2.5v4.5M19 2.5v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M4 8.5h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="10.5" r="2.3" fill="currentColor"/><path d="M12 12.8v5M12 14l-4-3.5M12 14l4-3.5M12 17.8l-2.5 3.7M12 17.8l2.5 3.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  gadget: '<path d="M12 3.5 14 4l.6 2.1 2 1 2-.9 1.4 1.4-.9 2 1 2 2.1.6v2l-2.1.6-1 2 .9 2-1.4 1.4-2-.9-2 1-.6 2.1h-2l-.6-2.1-2-1-2 .9-1.4-1.4.9-2-1-2L2 14v-2l2.1-.6 1-2-.9-2 1.4-1.4 2 .9 2-1L10 4z" fill="currentColor"/><circle cx="12" cy="13" r="3.2" fill="rgba(0,0,0,.35)"/>',
-  glitch: '<path d="M3 3h8v4H7v4H3z" fill="currentColor"/><path d="M13 3h8v8h-4V7h-4z" fill="currentColor" opacity=".7"/><path d="M3 13h4v4h4v4H3z" fill="currentColor" opacity=".7"/><path d="M15 13h6v8h-8v-4h2z" fill="currentColor"/><path d="M1 11.5h9M14 11.5h9" stroke="currentColor" stroke-width="1.6"/>',
+  sand: '<ellipse cx="12" cy="15" rx="3.2" ry="4.5" fill="currentColor"/><path d="M12 10.5c0-3 .6-5.5 2.6-6.8 1.6-1 3.4-.3 3.6 1.4l-1.8.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"/><path d="M9.5 13 5 10.5l-1.5-3M5 10.5 3 11.5M14.5 13l4.5-2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/><path d="M9 16H5.5M9 18.5l-3 1.5M15 16h3.5M15 18.5l3 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>',
+  smoke: '<path d="M3 11.5c0-2.6 2.1-4.5 5-4.5 3.5 0 6.5 1.6 8 4.5.6 1.2.5 2.6-.4 3.6l-1.6-.6c.5 2.4 2.3 3 3.6 2.2 1.3-.8 1.3-2.7-.2-3.2" fill="currentColor"/><path d="M3 11.5c0 1.8 1.6 3.4 4 3.6l6 .4" fill="currentColor"/><circle cx="6.5" cy="10" r="1.6" fill="rgba(0,0,0,.4)"/><path d="M2 19h20M8 15.5 7 19M12 15.7 13 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>',
+  spirit: '<path d="M12 7.5c1 0 1.6 1 1.6 2.5v8c0 1.6-.7 3-1.6 3s-1.6-1.4-1.6-3v-8c0-1.5.6-2.5 1.6-2.5z" fill="currentColor"/><path d="M10.4 10C7 6 3 5.5 2 8c-.8 2.2 1.6 4.6 5.2 4.8-2.6 1.6-3.2 4.2-1.6 5.4 1.5 1.1 3.6-.6 4.8-3.6zM13.6 10C17 6 21 5.5 22 8c.8 2.2-1.6 4.6-5.2 4.8 2.6 1.6 3.2 4.2 1.6 5.4-1.5 1.1-3.6-.6-4.8-3.6z" fill="currentColor" opacity=".8"/><path d="M11.4 7.6 9.5 3.5M12.6 7.6l1.9-4.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4"/>',
+  crimson: '<path d="M6 7c1.6-2.4 4.4-3.5 7.2-3.2 2.5.3 4.4 2 5.4 4.2l2.9 2.4-.5 2.6c-1 .9-2.4 1.1-3.6.6-.8 3.4-3.3 5.9-6.4 6.9L10 21.5l-2.5-3.2C5 16 4.6 10.5 6 7z" fill="currentColor"/><path d="M8.5 6.5C6 7.5 5 10.5 6 14.5c1.6-1 2.6-3.5 2.5-8z" fill="rgba(0,0,0,.3)"/><circle cx="14.6" cy="8.4" r="1" fill="rgba(0,0,0,.4)"/><circle cx="20.6" cy="10.8" r="1" fill="rgba(0,0,0,.4)"/>',
+  moon: '<path d="M17.5 3.5a8.5 8.5 0 1 0 3 14.5A7 7 0 0 1 17.5 3.5z" fill="currentColor" opacity=".45"/><path d="M8.5 13c-1.5-1.5-2.5-5-2-9 1.5.8 2.6 3.6 3.3 7.2.2-3.8 1-6.6 2.4-7.5.6 3.6-.1 7.5-1.7 9.6 2 .8 3.2 2.7 3.2 4.7 0 2.6-2 4.5-4.6 4.5S4.5 20.6 4.5 18c0-2.3 1.6-4.3 4-5z" fill="currentColor"/><circle cx="7.8" cy="16.8" r=".9" fill="rgba(0,0,0,.4)"/>',
+  tempo: '<path d="M3 15.5c1.2-3.6 3.5-6 6.4-6.6.8-1.6 2.4-2.6 4.1-2.4 1.4.2 2.4 1.1 2.8 2.4l2.2.9-2.1.9c-.2 4-3 7.2-7.2 7.8L5.5 22l1.3-4.7z" fill="currentColor"/><circle cx="13.4" cy="8.6" r=".9" fill="rgba(0,0,0,.4)"/><path d="M18.5 2.5v5.5" stroke="currentColor" stroke-width="1.6"/><ellipse cx="17.3" cy="8.2" rx="1.6" ry="1.2" fill="currentColor"/><path d="M18.5 2.5l3 1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  slime: '<path d="M4 18c-1 0-1.5-1-.8-1.8L5 14c-.4-3.6 2.8-6.6 7-6.6s7.4 3 7 6.6l1.8 2.2c.7.8.2 1.8-.8 1.8z" fill="currentColor"/><circle cx="7.8" cy="7.8" r="2.8" fill="currentColor"/><circle cx="16.2" cy="7.8" r="2.8" fill="currentColor"/><circle cx="7.8" cy="7.6" r="1.2" fill="rgba(0,0,0,.4)"/><circle cx="16.2" cy="7.6" r="1.2" fill="rgba(0,0,0,.4)"/><path d="M8 13.6c2.6 1.2 5.4 1.2 8 0" stroke="rgba(0,0,0,.35)" stroke-width="1.4" fill="none" stroke-linecap="round"/>',
+  shadow: '<path d="M5 4.5l3.5 3a8 8 0 0 1 7 0l3.5-3 .5 6.5c.4 4.6-2.8 9.5-7.5 9.5S4.1 15.6 4.5 11z" fill="currentColor"/><path d="M8 11.5l2.4.8M16 11.5l-2.4.8" stroke="rgba(255,255,255,.85)" stroke-width="1.6" stroke-linecap="round"/><path d="M10.6 15.2h2.8L12 16.8z" fill="rgba(0,0,0,.4)"/>',
+  midas: '<circle cx="12" cy="4.5" r="2.6" fill="currentColor" opacity=".7"/><path d="M12 8.5c3.6 0 6 3 6 6.6 0 3.6-2.6 6.4-6 6.4s-6-2.8-6-6.4c0-3.6 2.4-6.6 6-6.6z" fill="currentColor"/><path d="M12 11v10.5M7.5 12.5 4 10.5M16.5 12.5l3.5-2M6.5 16H3M17.5 16H21M7.5 19.5l-2.5 2M16.5 19.5l2.5 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12 11v10.5" stroke="rgba(0,0,0,.35)" stroke-width="1.4" fill="none" stroke-linecap="round"/>',
+  time: '<path d="M5 5l3 2.5a8 8 0 0 1 8 0L19 5l.5 8c0 4.6-3.4 8.5-7.5 8.5S4.5 17.6 4.5 13z" fill="currentColor"/><circle cx="9" cy="12" r="3" fill="rgba(0,0,0,.35)"/><circle cx="15" cy="12" r="3" fill="rgba(0,0,0,.35)"/><path d="M15 10.4V12l1.2.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none"/><circle cx="9" cy="12" r="1.1" fill="currentColor"/><path d="M11.2 15.2h1.6L12 16.6z" fill="rgba(0,0,0,.4)"/>',
+  rubber: '<path d="M12 3c3.8 0 6.5 2.8 6.5 6.4 0 2-.8 3.6-2 4.6H7.5c-1.2-1-2-2.6-2-4.6C5.5 5.8 8.2 3 12 3z" fill="currentColor"/><circle cx="9.6" cy="10" r="1.1" fill="rgba(0,0,0,.4)"/><circle cx="14.4" cy="10" r="1.1" fill="rgba(0,0,0,.4)"/><path d="M7.5 14c-1 2.5-3.5 3-4.5 1.5M10 14.5c0 3-1 5.5-3 6.2-1.2.4-2-.8-1-1.6M14 14.5c0 3 1 5.5 3 6.2 1.2.4 2-.8 1-1.6M16.5 14c1 2.5 3.5 3 4.5 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>',
+  joker: '<path d="M7 9.5 6.5 4l3.3 2.5a7 7 0 0 1 4.4 0L17.5 4 17 9.5c1 1.2 1.5 2.6 1.5 4.2 0 4.2-2.9 7.8-6.5 7.8s-6.5-3.6-6.5-7.8c0-1.6.5-3 1.5-4.2z" fill="currentColor"/><path d="M18 11.5c1.6-.4 2.6-2 2.4-3.8l-.3-2.2c-.2-1.2-1.8-1.2-2 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"/><circle cx="9.8" cy="11.4" r=".9" fill="rgba(0,0,0,.4)"/><circle cx="14.2" cy="11.4" r=".9" fill="rgba(0,0,0,.4)"/><circle cx="12" cy="17.6" r="2" fill="rgba(0,0,0,.3)"/>',
+  puppet: '<path d="M12 1v7" stroke="currentColor" stroke-width="1.3"/><circle cx="12" cy="10" r="2.4" fill="currentColor"/><ellipse cx="12" cy="15.5" rx="3.4" ry="4" fill="currentColor"/><path d="M9.8 11.5 5.5 9 3.5 11M9.5 13.5 4.5 13l-1.5 3M9.5 15.5l-4 2.5L5 21.5M10 17.5l-2.5 3.5M14.2 11.5 18.5 9l2 2M14.5 13.5l5-.5 1.5 3M14.5 15.5l4 2.5.5 3.5M14 17.5l2.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4"/>',
+  gadget: '<path d="M3 15c0-4 3.2-7 7.5-7 3 0 5.3 1.4 6.5 3.6l2.5-5.6 1.5 1-2.2 6.8c.2.4.2.8.2 1.2 0 3.6-3.4 6.5-8.2 6.5S3 18.6 3 15z" fill="currentColor"/><circle cx="9.5" cy="14.5" r="2.6" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6" stroke-dasharray="1.4 1.1"/><path d="M5 19l-1.5 2.5M9 20.5l-.5 2M13.5 20.2l.8 2.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/>',
+  glitch: '<g fill="currentColor"><rect x="15" y="3" width="5" height="4"/><rect x="11" y="5" width="4" height="4" opacity=".85"/><rect x="7" y="8" width="4" height="4"/><rect x="9" y="12" width="4" height="4" opacity=".85"/><rect x="13" y="14" width="4" height="4"/><rect x="9" y="18" width="4" height="3.5" opacity=".7"/><rect x="5" y="18" width="4" height="2.5" opacity=".5"/></g><rect x="17.5" y="4" width="1.4" height="1.4" fill="rgba(0,0,0,.4)"/>',
   none: '<path d="M7 10.5V7a1.5 1.5 0 0 1 3 0v3M10 10V5.5a1.5 1.5 0 0 1 3 0V10M13 10V6.5a1.5 1.5 0 0 1 3 0v5M7 10.5a1.5 1.5 0 0 0-3 0V13a7 7 0 0 0 7 7h1a6 6 0 0 0 6-6v-2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
 

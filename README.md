@@ -1,75 +1,81 @@
-# Element Rag
+# Rag Showdown
 
-A ragdoll brawler set on floating islands. Every fighter is an **active ragdoll**: a verlet skeleton held upright by muscle springs, so bodies wobble, flinch and get flung around. Big hits make them go limp and tumble, and they pick themselves back up once they land. Knock a foe off the islands for an instant **ring-out**, but careful: if you fall into the void yourself, the run is over.
+A ragdoll brawler set on floating islands, where you fight with **spirit beasts**. Every fighter is an **active ragdoll**: a verlet skeleton held upright by muscle springs, so bodies wobble, flinch and get flung around. Big hits make them go limp and tumble, and they pick themselves back up once they land. Knock a foe off the islands for an instant **ring-out**, but careful: if you fall into the void yourself, the run is over.
 
-You don't use a bow. You fight with **elements**: each one has a **main attack** (melee or ranged) plus **two element powers**. There are **31 elements**: 30 are unlocked with **gems** earned in battle, and **Glitch** is an event exclusive earned with event tokens. The campaign has **64 stages** across eight realms. Your loadout of up to three elements is saved. **Play** drops you straight into your next stage, and **Stage Select** lets you replay any cleared one. Change your loadout from the home screen, the map or the pause menu, and swap between the three mid-combo. There's also an **Endless** mode, an **Arena** (1v1 PvP with trophies), **daily quests**, weekly **events** and a **Ranks** page, plus a short, skippable tutorial on first launch.
+**The core idea: bond with spirit beasts, cast their spells, lay their curses.** Each of the **31 spirits** (Gryphon, Phoenix, Kraken, Thunderbird, Kitsune, Sky Whale, Lucky Cat and more) grants a **main attack** (melee or ranged) and **two spells**. Many also lay a **curse** on the foes they hit: the Phoenix's **Scorch** burns, the Kraken's **Drench** soaks, the Frost Wolf's **Frostbite** slows and freezes, the Thunderbird's **Jolt** stuns and jumps between foes, the Viper's **Blight** poisons, the Stag's **Bind** roots, the Scorpion's **Sink** drags foes down, the Chameleon's **Confuse** sends them wandering, the Panther's **Fear** makes them flee and the Scarab's **Gild** turns them to gold. Curse a foe with one spirit, then cash it in with its partner for a **curse chain**.
 
-It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art is drawn procedurally and every sound is synthesized.
+Thirty spirits are bonded with **gems** earned in battle, and the **Pixel Wyrm** is an event exclusive earned with event tokens. The campaign has **64 stages** across eight realms. Your bond of up to three spirits is saved. **Play** drops you straight into your next stage, and **Stage Select** lets you replay any cleared one. Change your spirits from the home screen, the map or the pause menu, and swap between the three mid-combo. There's also an **Endless** mode, an **Arena** (1v1 duels with trophies), **daily quests**, **events** and a **Ranks** page, plus a short, skippable tutorial on first launch.
+
+**No ads.** Rag Showdown never shows or requests an ad of any kind: the CrazyGames SDK is used only for loading and gameplay events, saves, settings and the player's account.
+
+It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art is drawn procedurally (every spirit has its own beast emblem) and every sound is synthesized. Built on the code of Element Rag, re-themed from elements to spirit beasts.
 
 To play, serve the folder (for example `python3 -m http.server`) and open `index.html`.
 
-## Elements
+## Spirits
 
-| Element | Main attack | Power 1 | Power 2 | Gems |
+| Spirit | Main attack | Spell 1 | Spell 2 | Bond |
 | --- | --- | --- | --- | --- |
-| Gale (wind) | Gust Palm (melee, big knockback) | Updraft: launch up and fling foes | Cyclone: travelling tornado that drags foes | free |
-| Ember (fire) | Fireball (ranged, burns) | Flame Dash | Fire Pillars: four flame pillars march forward along the ground | 60 |
-| Tide (water) | Water Whip (long melee, soaks) | Tidal Wave: sweeps foes off edges | Bubble Shield | 90 |
-| Stone (earth) | Stone Fist (heavy melee) | Boulder | Quake: ground slam / air plunge that stuns | 130 |
-| Rime (frost) | Ice Shards (3 ranged shards, chill) | Frost Nova: freeze everything near | Ice Lance: pierces and shatters frozen foes | 170 |
-| Storm (lightning) | Shock Bolt (instant ranged, chains) | Blink Strike: teleport + discharge | Thunderstorm: lightning on 4 foes | 220 |
-| Thorn (nature) | Vine Lash (melee, roots, lifesteal) | Thorn Snare: rooting thorn patch | Bloom: heal and cleanse | 270 |
-| Steel | Blade Arc (wide melee) | Magnetize: yanks nearby foes toward you | Saw Disc: piercing spinning blade | 320 |
-| Venom | Venom Spit (ranged, poisons) | Toxic Cloud: lingering poison zone | Plague Swarm: five flies hunt separate foes | 380 |
-| Void | Void Orb (homing ranged) | Rift: black hole that pulls foes and eats projectiles | Shadow Step: untouchable dash | 450 |
-| Arcane | Star Bolts (2 homing bolts) | Orbiting Stars: three stars circle you and strike | Meteor Fall: meteors on marked foes | 520 |
-| Radiance (light) | Radiant Blade (fast melee combo) | Sunbeam: channelled beam | Halo: a ring of light that returns to you | 600 |
-| Crystal | Crystal Shot (ricochets off islands) | Prism Wall: reflects enemy shots | Geode Mines: proximity mines | 680 |
-| Gravity | Gravity Hook (reels a foe in) | Anti-Grav Field: foes float helplessly | Collapse: slams airborne foes down, stuns the rest | 760 |
-| Echo | Sonic Clap (widening wave through everything) | Resonance: tag foes, then stun them | Rewind: snap back 1.5s, even out of a fall | 840 |
-| Dragon | Dragonfire (roaring flame burst) | Dragon Dive: leap and crash down in flame | Summon Dragon: a great golden dragon sweeps the arena | 1500 |
-| Sand | Sand Blast (3 slowing grit shots) | Burrow: tunnel through the island untouchable, then erupt under foes | Quicksand: foes sink, then a geyser launches them | 110 |
-| Smoke | Smoke Jab (fast melee) | Smoke Bomb: foes inside lose track of you and wander | Backstab: appear behind a foe for a critical hit | 290 |
-| Spirit | Wisp (homing) | Spirit Link: chain 3 foes, damage to one is shared | Second Life: if you die or fall within 8s you come back with 35% health | 350 |
-| Crimson | Crimson Lash (life-steal whip) | Transfusion: rip 15% health out of 3 foes into you | Blood Pact: spend health for +50% damage and life steal | 400 |
-| Moon | Crescent Cut (melee) | Lunar Swap: trade places with a foe | Moon Phases: cycles New Moon (invisible), Half Moon (heal), Full Moon (burst) | 580 |
-| Slime | Slime Ball (splits into two blobs, slows) | Bounce Pad: flings foes sky-high, you can bounce too | Engulf: traps a foe in a floating bubble | 360 |
-| Shadow | Shadow Claw (drains) | Umbral Grasp: hands pin up to 3 foes | Nightmare: foes flee in terror | 620 |
-| Midas | Gilded Fist (heavy melee) | Golden Touch: turns a foe to gold (+5 gems if defeated golden) | Coin Rain: coins pour over an area | 900 |
-| Chrono | Clock Hand (melee, slows) | Haste: faster movement, cooldowns run 2x | Time Stop: nearby foes turn grey and store every hit for 1.9s, then take it all at once, +25% | 1150 |
-| Rubber | Stretch Punch (an elastic arm that stretches 3x further, overshoots and snaps back) | Slingshot: fire yourself in an arc through foes | Bounce Back: half damage, attackers are flung away | 540 |
-| Joker | Card Toss (hearts and diamonds hit double) | Roll the Dice: one of six random effects | Jackpot: a slot machine; two or three of a kind pay out | 777 |
-| Puppet | Needles (every 3rd stitch pins a foe) | Puppet Strings: a foe fights for you for 5s | Strings Attached: knockback aimed at you goes to a tied foe | 1100 |
-| Gadget | Nail Gun (hold for rapid fire) | Grapple: zip yourself to an island or foe | Jetpack: endless jumps, exhaust scorches foes below | 1300 |
-| Glitch (event) | Bit Burst (skipping pixel shots; 3 hits of Corruption make a foe CRASH) | Cut & Paste: select a foe and paste it where you aim, even over the void | Fatal Error: error windows trap up to 4 foes, then crash and launch them | 600 tokens |
-| Tempo | Sound Wave (piercing, staggers) | Grand Piano: drops a piano on your aim | Encore: time stops for a 15s four-lane rhythm game with tap and hold notes (keys 5 6 7 8 or tap; stray taps count against you); your hit rate becomes a sound blast on every foe | 2500 |
+| **Gryphon** | Gust Palm (melee) | Updraft | Cyclone | free |
+| **Phoenix** | Fireball (ranged) | Flame Dash | Fire Pillars | 60 gems |
+| **Kraken** | Bubble Beam (ranged) | Tidal Wave | Bubble Shield | 90 gems |
+| **Scorpion** | Sand Blast (ranged) | Burrow | Quicksand | 110 gems |
+| **Behemoth** | Stone Fist (melee) | Boulder | Quake | 130 gems |
+| **Frost Wolf** | Ice Shards (ranged) | Frost Nova | Ice Lance | 170 gems |
+| **Thunderbird** | Shock Bolt (ranged) | Blink Strike | Thunderstorm | 220 gems |
+| **Stag** | Vine Swing (ranged) | Thorn Snare | Bloom | 270 gems |
+| **Chameleon** | Smoke Jab (melee) | Smoke Bomb | Backstab | 290 gems |
+| **Mantis** | Blade Arc (melee) | Magnetize | Saw Disc | 320 gems |
+| **Moth** | Wisp (ranged) | Spirit Link | Second Life | 350 gems |
+| **Frog** | Slime Ball (ranged) | Bounce Pad | Engulf | 360 gems |
+| **Viper** | Venom Spit (ranged) | Toxic Cloud | Plague Swarm | 380 gems |
+| **Bloodhound** | Crimson Lash (melee) | Transfusion | Blood Pact | 400 gems |
+| **Raven** | Void Orb (ranged) | Rift | Shadow Step | 450 gems |
+| **Kitsune** | Star Bolts (ranged) | Orbiting Stars | Meteor Fall | 520 gems |
+| **Octopus** | Stretch Punch (melee) | Slingshot | Bounce Back | 540 gems |
+| **Moon Hare** | Crescent Cut (melee) | Lunar Swap | Moon Phases | 580 gems |
+| **Sun Lion** | Radiant Blade (melee) | Sunbeam | Halo | 600 gems |
+| **Panther** | Shadow Claw (melee) | Umbral Grasp | Nightmare | 620 gems |
+| **Tortoise** | Crystal Shot (ranged) | Prism Wall | Geode Mines | 680 gems |
+| **Sky Whale** | Gravity Hook (ranged) | Anti-Grav Field | Collapse | 760 gems |
+| **Lucky Cat** | Card Toss (ranged) | Roll the Dice | Jackpot | 777 gems |
+| **Bat** | Sonic Clap (ranged) | Resonance | Rewind | 840 gems |
+| **Scarab** | Gilded Fist (melee) | Golden Touch | Coin Rain | 900 gems |
+| **Spider** | Needles (ranged) | Puppet Strings | Strings Attached | 1100 gems |
+| **Owl** | Clock Hand (melee) | Haste | Time Stop | 1150 gems |
+| **Beetle** | Nail Gun (ranged) | Grapple | Jetpack | 1300 gems |
+| **Dragon** | Dragonfire (ranged) | Dragon Dive | Summon Dragon | 1500 gems |
+| **Nightingale** | Sound Wave (ranged) | Grand Piano | Encore | 2500 gems |
+| **Wyrm** | Bit Burst (ranged) | Cut & Paste | Fatal Error | 600 event tokens |
 
-Each realm's warriors share an element. Hitting their weakness deals 160% damage and resisted hits deal 55%. The battle-prep screen marks which of your elements are **strong** against the stage. Elements combo (each element's combos are shown in the Elements menu): **Shatter** (Rime → Stone), **Overload** (Tide → Storm), **Wildfire** (Thorn → Ember), **Ignite** (Venom → Ember), **Firestorm** (Ember/Dragon → Gale), **Resonate** (Storm/Echo → Steel), **Starfall** (Gravity → Arcane), **Prismatic** (Crystal → Radiance), **Eclipse** (Radiance → Void), **Singularity** (Void → Gravity), **Inferno** (Ember → Dragon), **Thunderwing** (Storm/Echo → Dragon), plus **Mudslide** (Tide → Sand), **Harmony** (Echo/Gadget/Storm → Tempo), **Smokescreen** (Radiance/Arcane, or any confused foe → Smoke), **Haunt** (Moon/Sand/Rime → Spirit), **Bloodlust** (Thorn/Sand → Crimson), **Blood Moon** (Crimson/Venom → Moon), **Landslide** (Sand/Smoke → Stone), **Frostbite** (Rime → Crystal), **Sticky Situation** (Thorn/Sand → Slime), **Ambush** (Smoke/Shadow → Shadow), **Gold Rush** (Crystal/Radiance → Midas), **Paradox** (Echo/Gadget/Tempo → Chrono), **Overclock** (Storm/Echo/Tempo → Gadget), **Wild Card** (any foe with two effects → Joker), **Cut the Strings** (Thorn/Sand/Shadow → Puppet) and **Snapback** (airborne foes → Rubber). Every element is part of at least two combos, and each element has a **Preview** in the Elements menu that plays its whole kit. Crystal, Radiance and Void hits leave a short mark (glint, dazzle, drain) that their partner cashes in.
+Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deals 160% damage and resisted hits deal 55%. The battle-prep screen marks which of your spirits are **strong** against the stage.
+
+**Curse chains** (each spirit's chains are shown in the Spirits menu): **Shatter** (Frost Wolf → Behemoth), **Overload** (Kraken → Thunderbird), **Wildfire** (Stag → Phoenix), **Ignite** (Viper → Phoenix), **Firestorm** (Phoenix/Dragon → Gryphon), **Resonate** (Thunderbird/Bat → Mantis), **Starfall** (Sky Whale → Kitsune), **Prismatic** (Tortoise → Sun Lion), **Eclipse** (Sun Lion → Raven), **Singularity** (Raven → Sky Whale), **Inferno** (Phoenix → Dragon), **Thunderwing** (Thunderbird/Bat → Dragon), **Mudslide** (Kraken → Scorpion), **Harmony** (Bat/Beetle/Thunderbird → Nightingale), **Smokescreen** (Sun Lion/Kitsune, or any confused foe → Chameleon), **Haunt** (Moon Hare/Scorpion/Frost Wolf → Moth), **Bloodlust** (Stag/Scorpion → Bloodhound), **Blood Moon** (Bloodhound/Viper → Moon Hare), **Landslide** (Scorpion/Chameleon → Behemoth), **Frostbite** (Frost Wolf → Tortoise), **Sticky Situation** (Stag/Scorpion → Frog), **Ambush** (Chameleon/Panther → Panther), **Gold Rush** (Tortoise/Sun Lion → Scarab), **Paradox** (Bat/Beetle/Nightingale → Owl), **Overclock** (Thunderbird/Bat/Nightingale → Beetle), **Wild Card** (any foe with two curses → Lucky Cat), **Cut the Strings** (Stag/Scorpion/Panther → Spider) and **Snapback** (airborne foes → Octopus). Every spirit is part of at least two chains, and each spirit has a **Preview** in the Spirits menu that plays its whole kit. The Tortoise, Sun Lion and Raven leave a short mark (glint, dazzle, drain) that their partner cashes in.
 
 ## Campaign and progression
 
-- Verdant Vale also has **stage 0**: the tutorial the first time, then a **Testing** ground with a dummy that respawns, to try elements freely (no rewards).
-- Ten realms with eight stages each: Verdant Vale, Ember Wastes, Tidal Reef, Frostpeak, Stormspire, Toxic Mire, The Void Rift, Crystal Caverns, Sunscorch Dunes and Radiant Citadel. Each realm has its own arena layouts, and some have moving islands. Stage 8 is a boss: Thornwarden, Cinder Tyrant, Tidecaller, Rimeheart, Storm Herald, Plaguebinder, The Starless Regent, The Shardmother, Dunemaw or Solaris Ascendant. Bosses use their element's full kit and summon reinforcements.
+- Verdant Vale also has **stage 0**: the tutorial the first time, then a **Testing** ground with a dummy that respawns, to try spirits freely (no rewards).
+- Ten realms with eight stages each: Verdant Vale, Ember Wastes, Tidal Reef, Frostpeak, Stormspire, Toxic Mire, The Void Rift, Crystal Caverns, Sunscorch Dunes and Radiant Citadel. Each realm has its own arena layouts, and some have moving islands. Stage 8 is a boss: Thornwarden, Cinder Tyrant, Tidecaller, Rimeheart, Storm Herald, Plaguebinder, The Starless Regent, The Shardmother, Dunemaw or Solaris Ascendant. Bosses use their spirit's full kit and summon reinforcements.
 - Enemy types are Warriors, Casters (keep their distance and cast), Brutes (heavy, hard to knock away, carry a power) and Bosses. Hurt enemies fly further when hit.
-- Stages have at most three waves; when a boss falls, its reinforcements fall with it. Stars come from the health you have left (3 stars also needs no falls). Gems come from kills, ring-outs, pickups and clears. They unlock new elements and buy permanent upgrades: Vitality, Might, Ward, Focus, Swiftness and Anchor.
+- Stages have at most three waves; when a boss falls, its reinforcements fall with it. Stars come from the health you have left (3 stars also needs no falls). Gems come from kills, ring-outs, pickups and clears. They unlock new spirits and buy permanent upgrades: Vitality, Might, Ward, Focus, Swiftness and Anchor.
 - Every campaign stage has a fixed twist so neighbouring stages never play alike (boss stages and the first two stages are classic): Swarm (more, frailer foes), Elite (a big glowing brute), Gale Force (telegraphed gusts), Low Gravity, Drifting Isles, Frenzy (faster foes), Nightfall (only the area around you is lit) and Tight Quarters (narrower islands). Twists show as a badge on the stage card and are announced when the stage starts. There are 12 arena layouts.
-- The Shop (formerly Elements) has four tabs: Elements, Items (one-run boosts bought with gems: Health Tonic, Power Charm, Lucky Clover, Swift Boots, Guardian Feather; arm up to two, used up when the next stage, Endless run or Winterfest stage starts, never in the Arena), Accessories (hats worn on your hero) and Colours (your hero's body colour). Winterfest exclusives can't be bought with gems.
-- Winterfest runs every year from 1 to 31 December (UTC). Stages gets a WINTERFEST button for its 20-stage chapter with its own modes: Gift Rush (grab the presents while Kramplings keep coming; gold arrows point to off-screen presents), Snowman Defence (keep the snowman standing until the timer runs out; raiders go for it), Brawl, and bosses Gloomgrump (stage 10) and Frostbeard (stage 20). Campaign twists layer on top. Stages 5/10/15/20 award exclusive hats (Elf Cap, Reindeer Antlers, Frosty Top Hat, Festive Hat). Daily Winterfest quests pay Snowflakes for its token shop (Holly Red, Evergreen, Gingerbread and Frostbite colours, the Pom Beanie, gem caches). The first time a player ever plays it, stage 1 is a guided how-to (never again, even next year). Stars in the chapter carry over between years; Snowflakes reset each year. The Glitch event (November 2026) does not return.
+- The Shop (formerly Spirits) has four tabs: Spirits, Items (one-run boosts bought with gems: Health Tonic, Power Charm, Lucky Clover, Swift Boots, Guardian Feather; arm up to two, used up when the next stage, Endless run or Winterfest stage starts, never in the Arena), Accessories (hats worn on your hero) and Colours (your hero's body colour). Winterfest exclusives can't be bought with gems.
+- Winterfest runs every year from 1 to 31 December (UTC). Stages gets a WINTERFEST button for its 20-stage chapter with its own modes: Gift Rush (grab the presents while Kramplings keep coming; gold arrows point to off-screen presents), Snowman Defence (keep the snowman standing until the timer runs out; raiders go for it), Brawl, and bosses Gloomgrump (stage 10) and Frostbeard (stage 20). Campaign twists layer on top. Stages 5/10/15/20 award exclusive hats (Elf Cap, Reindeer Antlers, Frosty Top Hat, Festive Hat). Daily Winterfest quests pay Snowflakes for its token shop (Holly Red, Evergreen, Gingerbread and Frostbite colours, the Pom Beanie, gem caches). The first time a player ever plays it, stage 1 is a guided how-to (never again, even next year). Stars in the chapter carry over between years; Snowflakes reset each year. The Pixel Wyrm event (November 2026) does not return.
 - Arena seasons follow the calendar quarters (UTC; October-December 2026 is Season 1). When a season ends, trophies are halved, the season's best tier pays gems (40 Bronze up to 800 Legend), tier rewards can be earned again, and a season summary is shown on the next visit. The season and its countdown show in the Arena and on the Ranks tab.
 - On CrazyGames, the profile chip opens the player's profile: avatar and name, current rank and season, best Arena rating (all-time peak trophies) with record, win rate and best streak, past seasons, and lifetime stats. It shows only the player's own data.
 - During Winterfest about a third of regular foes (and many bosses) wear festive hats. Winterfest stars are kept separately and never count towards campaign stars.
-- Falling into the void ends a stage. Ads (CrazyGames only, `ADS_ENABLED` in `js/platform.js`) are set for a Full Launch. Following the CrazyGames review, midgames are requested from the buttons that start play: Play, Endless, Arena FIGHT, picking a stage in Stages, and NEXT / RETRY / AGAIN on result screens. None is launched on its own (not at the end of a boss stage), there is no "preparing ad" screen, and the CrazyGames SDK applies its own limits. Rewarded ads are opt-in and use the same button as their alternative, marked with a video-camera icon. A result screen shows at most one offer, on the top row beside the main action (RETRY / NEXT / AGAIN), with the menu buttons on the row below. Offers: revive (offered at most once per 4 minutes), double gems, double the daily chest, +60 gems when you are short (5 a day), and TRY ONCE on a locked element in the Elements shop (in the EQUIP button's place; the element leads your loadout for the next stage, Arena match or Endless run; one trial at a time, 5 a day; unlocking with gems is the non-ad alternative). Banner ads are switched off (`BANNERS_ENABLED = false` in `js/platform.js`); the banner code follows the CrazyGames review rules if it is ever turned back on. gameplayStart is only sent when a run actually starts (a new player's tutorial starts from Play, not after loading). Set `ADS_ENABLED = false` for a Basic Launch upload.
+- Falling into the void ends a stage. There are **no ads**: `ADS_ENABLED` in `js/platform.js` is `false`, so no midgame, rewarded or banner ad is ever requested, and every offer that used to need one (revive, double gems, double chest, gems when short, trying a locked spirit) simply isn't shown. gameplayStart is only sent when a run actually starts (a new player's tutorial starts from Play, not after loading).
 - **Endless** sends waves forever. Realms and arenas rotate every 10 kills, and an elder champion appears every 8th wave.
 
-## Elements menu
+## Spirits menu
 
-The Elements screen and the loadout picker share one browser built for a long roster. It has a search box (it matches element and move names), filter chips with live counts (All, Owned, Locked, Event), a main-attack filter (Any, Melee, Ranged) and a Price / A-Z sort. Elements show as a dense grid of tiles that scrolls inside its own panel, so the details and DONE button never move. Each tile shows the element's slot number when equipped, a lock and price when locked, and a star when it's an event exclusive. In the picker, owned elements come first and locked ones sit under a divider.
+The Spirits screen and the loadout picker share one browser built for a long roster. It has a search box (it matches spirit and spell names), filter chips with live counts (All, Owned, Locked, Event), a main-attack filter (Any, Melee, Ranged) and a Price / A-Z sort. Spirits show as a dense grid of tiles that scrolls inside its own panel, so the details and DONE button never move. Each tile shows the spirit's slot number when equipped, a lock and price when locked, and a star when it's an event exclusive. In the picker, owned spirits come first and locked ones sit under a divider.
 
 ## Arena, quests, events and ranks
 
-- **Arena**: a best-of-three 1v1 duel (knock out or ring out the opponent). Pressing FIGHT goes straight into the match: no search and no waiting. The opponent is a computer fighter built like a player at your rank: a player-style name, rank-scaled upgrades, three elements it swaps between, and AI that plays better the higher the rank. Matches move trophies through seven tiers (Bronze to Legend), the first promotion to each tier pays gems, and leaving a match is a forfeit. Pausing a duel pauses it like any other mode. (Live matchmaking is kept on the `multiplayer` branch.)
+- **Arena**: a best-of-three 1v1 duel (knock out or ring out the opponent). Pressing FIGHT goes straight into the match: no search and no waiting. The opponent is a computer fighter built like a player at your rank: a player-style name, rank-scaled upgrades, three spirits it swaps between, and AI that plays better the higher the rank. Matches move trophies through seven tiers (Bronze to Legend), the first promotion to each tier pays gems, and leaving a match is a forfeit. Pausing a duel pauses it like any other mode. (Live matchmaking is kept on the `multiplayer` branch.)
 - **Daily quests**: three per day, resetting at 00:00 UTC, paid in gems, plus a daily chest for claiming all three. Training and Testing don't count.
-- **Events**: added by hand in `EVENTS` in `js/meta.js`. Each has an id, its exclusive element and start and end dates (UTC, about a month). The first is **System Error** (Glitch), from 2026-11-01 to 2026-12-01. The Event tab has three **daily event quests** (new each day at 00:00 UTC, 100-120 tokens in total), so the 600-token element takes several days. Event tokens come only from event quests; spare tokens buy gem caches. The element can only be unlocked while its event is live, and tokens expire when the event ends. With no live event, the Event tab shows an empty state and the home card is hidden.
+- **Events**: added by hand in `EVENTS` in `js/meta.js`. Each has an id, its exclusive spirit and start and end dates (UTC, about a month). The first is **System Error** (Pixel Wyrm), from 2026-11-01 to 2026-12-01. The Event tab has three **daily event quests** (new each day at 00:00 UTC, 100-120 tokens in total), so the 600-token spirit takes several days. Event tokens come only from event quests; spare tokens buy gem caches. The spirit can only be unlocked while its event is live, and tokens expire when the event ends. With no live event, the Event tab shows an empty state and the home card is hidden.
 - **Ranks**: your Arena rank card, a tier strip and personal records. A top-10 leaderboard appears only on CrazyGames and only with real entries from `Platform.fetchLeaderboard()`. The CrazyGames SDK documents score submission but no way to read entries, so the panel stays hidden until such a source exists. A small row in the bottom-right corner of the home screen shows the live event, quest progress and your rank, with a small dot in your theme colour when something can be claimed.
 
 ## Controls
@@ -80,12 +86,12 @@ The Elements screen and the loadout picker share one browser built for a long ro
 | `W` / `Space` | Jump (double jump in the air) |
 | `S` | Drop through an island |
 | Mouse + left click (or `J`) | Main attack toward the cursor |
-| `Q` / right click (or `K`) | Power 1 |
-| `E` / middle click (or `L`) | Power 2 |
-| `1` `2` `3`, `Tab`, wheel | Swap element |
+| `Q` / right click (or `K`) | Spell 1 |
+| `E` / middle click (or `L`) | Spell 2 |
+| `1` `2` `3`, `Tab`, wheel | Swap spirit |
 | `P` (or `Esc`) | Pause |
 
-On touch screens, a floating joystick on the left handles movement (pull down to drop through). On the right, the attack, power and jump buttons sit in a thumb arc around a big attack button and scale with the screen. Attacks auto-aim at the nearest foe, or you can drag off a button to aim it yourself. On small screens the camera zooms in and follows you, and edge arrows point to foes off screen.
+On touch screens, a floating joystick on the left handles movement (pull down to drop through). On the right, the attack, spell and jump buttons sit in a thumb arc around a big attack button and scale with the screen. Attacks auto-aim at the nearest foe, or you can drag off a button to aim it yourself. On small screens the camera zooms in and follows you, and edge arrows point to foes off screen.
 
 Key labels follow the player's keyboard layout (for example, AZERTY shows Z Q S D), and `P` pauses so `Esc` can stay free for leaving fullscreen.
 
@@ -93,14 +99,14 @@ Key labels follow the player's keyboard layout (for example, AZERTY shows Z Q S 
 
 ```
 index.html
-css/style.css     UI: ink panels with cut corners, square element tiles, skill badges, touch orbs
+css/style.css     UI: ink panels with cut corners, square spirit tiles, skill badges, touch orbs
 js/util.js        math, seeded RNG, glow sprite cache
-js/platform.js    CrazyGames SDK v3 wrapper: events, ads, banners, accounts, data
+js/platform.js    CrazyGames SDK v3 wrapper: events, accounts, data (ads switched off)
 js/cosmetics.js   Shop catalogue: colours, hats (and how they're drawn), one-run items
 js/winterfest.js  Winterfest: the yearly December event chapter (modes, stages, rewards)
 js/titlefx.js     the animated title card on the home screen
 js/audio.js       synthesized SFX + generative per-realm music
-js/elements.js    element kits (moves as data), affinities, emblems
+js/spirits.js    spirit kits (spells as data), weaknesses, curse chains, beast emblems
 js/realms.js      realm themes, arenas, enemy archetypes, stages, endless waves
 js/progress.js    save data, unlocks, loadout, upgrades
 js/meta.js        Arena trophies and tiers, bots, daily quests, hand-scheduled events
@@ -109,13 +115,12 @@ js/world.js       one-way floating islands (blocky tile pyramids), backdrop, wea
 js/fx.js          particles, rings, arcs, beams, combat text
 js/game.js        moves runtime, hits/knockback/ring-outs, enemy AI, waves, rendering
 js/icons.js       UI and move icons
-js/ui.js          home, stage select, element browser, forge, live hub, arena, pause, tutorial, HUD, touch
+js/ui.js          home, stage select, spirit browser, forge, live hub, arena, pause, tutorial, HUD, touch
 js/main.js        boot, loop, keyboard/mouse
 assets/fonts/     Rubik (SIL Open Font License)
-crazygames/       listing text (CRAZYGAMES_LISTING.md), 3 covers, 2 preview videos
 ```
 
-The CrazyGames SDK v3 script is always included. Every call is guarded, so the game also runs offline or on other hosts, and progress falls back to `localStorage`. See `crazygames/CRAZYGAMES_LISTING.md` for the full list of SDK features used.
+The CrazyGames SDK v3 script is always included. Every call is guarded, so the game also runs offline or on other hosts, and progress falls back to `localStorage`. 
 
 **Leaderboard:** CrazyGames leaderboards are invite-only. Once your game is invited, put the encryption key from the developer portal in `LEADERBOARD_KEY` in `js/platform.js`. First check the payload format against the [leaderboard docs](https://docs.crazygames.com/sdk/leaderboards/). The game then submits Arena trophies (one number, logged-in players only) after each match. While the key is empty, nothing is sent.
 

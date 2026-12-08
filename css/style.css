@@ -1174,6 +1174,8 @@ input { font: inherit; color: inherit; user-select: text; -webkit-user-select: t
 .et:active { transform: scale(0.97); }
 .et .hex { width: 44px; height: 44px; border-radius: 9px; }
 .et b { max-width: 100%; font-weight: 800; font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+/* the longer spirit names (Thunderbird, Nightingale, Bloodhound...) fit their tile */
+.et b.long { font-size: 9px; letter-spacing: 0; }
 .et.locked b { color: var(--muted); }
 .et-cost { display: inline-flex; align-items: center; gap: 3px; margin-top: -2px; font-style: normal; font-weight: 800; font-size: 10px; color: #cdf4ff; line-height: 1; }
 .et-cost .ic { width: 11px; height: 11px; }
@@ -2469,6 +2471,7 @@ body.touch #codexDetail .combo-card b { font-size: 11px; }
 body.touch #codexDetail .combo-card .pair .hex { width: 24px; height: 24px; }
 body.touch #codexDetail .combos h4 { font-size: 10.5px; }
 body.touch .codex .el-grid .et b { font-size: 10px; }
+body.touch .codex .el-grid .et b.long { font-size: 8.5px; letter-spacing: 0; }
 @media (max-height: 430px) {
   .sheet.profile { gap: 8px; }
   .pf-head { padding: 8px 12px; } .pf-ava { width: 42px; height: 42px; } .pf-ava b { font-size: 22px; } .pf-id small { display: none; } .pf-id h2 { font-size: 19px; margin: 0 0 3px; }

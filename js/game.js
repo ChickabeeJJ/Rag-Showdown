@@ -2869,7 +2869,7 @@ const Game = (() => {
     fx.ring(p.x, p.y, def.color, 70, 0.4);
     Sfx.pickup();
     if (p.type === 'heal') heal(player, player.maxHp * 0.25);
-    else if (p.type === 'power') { for (const k in player.cds) player.cds[k] = 0; fx.text(p.x, p.y - 30, 'Powers ready!', def.color, 24); }
+    else if (p.type === 'power') { for (const k in player.cds) player.cds[k] = 0; fx.text(p.x, p.y - 30, 'Spells ready!', def.color, 24); }
     else grantEssence(5, p.x, p.y - 30);
   }
 

@@ -3,8 +3,8 @@
    Platform layer: the CrazyGames HTML5 SDK v3, fully wrapped.
    - init + environment + device info
    - loading / gameplay events, happytime
-   - midgame ads (frequency handled by the SDK) and rewarded ads, ad-block detection
-   - responsive banners on menu screens (cleared during gameplay)
+   - NO ADS: the ad code is kept switched off (ADS_ENABLED = false), so no
+     midgame, rewarded or banner ad is ever requested and no ad offer is shown
    - user accounts: current user, auth prompt, auth listener
    - data module for cloud saves (localStorage when standalone)
    - game settings (muteAudio) with a change listener
@@ -26,7 +26,7 @@ const Platform = (() => {
   const BANNER_SIZE = { width: 320, height: 50 };
   let lastProgress = null;
   const authListeners = [];
-  const PREFIX = 'elementfall_';
+  const PREFIX = 'ragshowdown_spirits_';
   // Ads are for a Full Launch on CrazyGames (Basic Launch builds must not show any:
   // set this to false for a Basic Launch upload). Off CrazyGames no ad is ever requested.
   //  - midgame: requested at the breaks the CrazyGames review asked for (Play, Endless,
@@ -35,7 +35,9 @@ const Platform = (() => {
   //  - rewarded: always opt-in, for a clear bonus
   //  - banner: one 320x50 banner, first requested on the Stages / Elements / Upgrades
   //    menus, kept on the main menu, refreshed every 30 s, cleared only when gameplay starts
-  const ADS_ENABLED = true;
+  // Rag Showdown has NO ads of any kind: nothing below ever requests one. Every
+  // "watch an ad" offer in the UI checks rewardedAvailable, which stays false.
+  const ADS_ENABLED = false;
   // Banner ads are OFF: no banner is requested and no screen reserves space for one.
   // The banner code below follows the CrazyGames review rules (320x50, fixed bottom-centre /
   // top-centre on touch, kept on menus, refreshed every 30 s, cleared at gameplay): set this
@@ -303,7 +305,7 @@ const Platform = (() => {
     get leaderboardEnabled() { return leaderboardOn(); },
     get hasSdk() { return !!sdk; }, get ready() { return ready; }, get env() { return env; },
     get inGameplay() { return inGameplay; },
-    get adBlock() { return adBlock; }, get adsEnabled() { return ADS_ENABLED && !!sdk; },
+    get adBlock() { return ADS_ENABLED && adBlock; }, get adsEnabled() { return ADS_ENABLED && !!sdk; },
     get rewardedAvailable() { return ADS_ENABLED && !!sdk && !adBlock; },
     get bannerActive() { return bannerOn; }, get bannersEnabled() { return BANNERS_ENABLED && ADS_ENABLED && !!sdk; }, get user() { return user; },
     get accountsAvailable() { return !!sdk && accountsOk; },

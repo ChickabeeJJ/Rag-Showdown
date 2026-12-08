@@ -206,7 +206,7 @@ const Meta = (() => {
     {
       id: 'syserror', name: 'System Error', element: 'glitch', color: '#ff4fe1', deep: '#19d3ff',
       start: '2026-11-01T00:00:00Z', end: '2026-12-01T00:00:00Z',
-      tagline: 'Something broke out of the game\'s code. Corrupt, cut, paste and crash your way to the Glitch.',
+      tagline: 'Something broke out of the game\'s code. Corrupt, cut, paste and crash your way to the Pixel Wyrm.',
     },
   ].map(e => Object.assign({ kind: 'element' }, e, { start: Date.parse(e.start), end: Date.parse(e.end) }));
   // Winterfest comes back every year, 1-31 December (UTC). Its rewards are cosmetics:

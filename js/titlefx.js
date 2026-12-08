@@ -1,25 +1,18 @@
 'use strict';
 /* =========================================================================
-   Title card: ELEMENT RAG, animated.
+   Title card: RAG SHOWDOWN, animated.
 
-   Each of the seven letters of ELEMENT carries one element:
-       E fire · L water · E lightning · M frost · E nature · N void · T wind
-   On load the letters slam in one by one (CSS) and each lands with its own
-   element bursting off it; then the RAG tag hits with a prismatic shockwave.
+   Each letter of RAG carries one spirit beast's magic:
+       R Phoenix (fire) · A Kraken (water) · G Thunderbird (lightning)
+   On load the letters slam in one by one (CSS) and each lands with its
+   spirit's spell bursting off it; then the SHOWDOWN tag hits with a shockwave.
 
-   Then, on a loop, an ELEMENTAL SURGE: a comet of light runs along the word,
-   shifting colour as it goes. Every letter it passes flares in its element's
-   colours, hops on a spring and throws off that element:
-     fire      flame tongues and rising embers
-     water     teardrop droplets and splash rings
-     lightning branching bolts that flicker, plus sparks
-     frost     faceted ice shards and twinkling glints
-     nature    veined leaves that flutter down
-     void      dark wisps spiralling into a collapsing rift
-     wind      curling gust streaks
-   At the end the comet dives into the RAG tag: a white flash, light rays, a
-   seven-colour shockwave ring and a bit of every element at once, while the
-   tag squashes and springs back.
+   Then, on a loop, a SPIRIT SURGE: a comet of light runs along the word.
+   Every letter it passes flares in its spirit's colours, hops on a spring and
+   throws off that spirit's magic (flame tongues and embers, droplets and
+   splash rings, branching bolts and sparks). At the end the comet dives into
+   the SHOWDOWN tag: a white flash, light rays and a ring in every colour,
+   while the tag squashes and springs back.
 
    Between surges a single mote now and then drifts off a random letter so
    the logo never sits completely still. Everything is drawn on one canvas
@@ -27,14 +20,11 @@
    ========================================================================= */
 
 const TitleFx = (() => {
+  // one spirit per letter of RAG: Phoenix (fire), Kraken (water), Thunderbird (lightning)
   const EL = [
     { k: 'fire', c: '#ffb347', d: '#ff5a1f', rgb: '255,150,60' },
     { k: 'water', c: '#7cc8ff', d: '#2f7fe0', rgb: '110,190,255' },
     { k: 'lightning', c: '#fff27a', d: '#a77bff', rgb: '255,240,140' },
-    { k: 'frost', c: '#c9f2ff', d: '#4fb6e0', rgb: '190,236,255' },
-    { k: 'nature', c: '#9ae66e', d: '#3f9b3a', rgb: '150,230,110' },
-    { k: 'void', c: '#c08bff', d: '#6a35d0', rgb: '180,120,255' },
-    { k: 'wind', c: '#bdf3e4', d: '#2fb58f', rgb: '170,240,220' },
   ];
   const TAU = Math.PI * 2;
   const LOOP = 8.5;                 // seconds between surges
