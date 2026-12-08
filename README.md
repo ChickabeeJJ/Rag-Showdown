@@ -2,55 +2,60 @@
 
 A ragdoll brawler set on floating islands, where you fight with **spirit beasts**. Every fighter is an **active ragdoll**: a verlet skeleton held upright by muscle springs, so bodies wobble, flinch and get flung around. Big hits make them go limp and tumble, and they pick themselves back up once they land. Knock a foe off the islands for an instant **ring-out**, but careful: if you fall into the void yourself, the run is over.
 
-**The core idea: bond with spirit beasts, cast their spells, lay their curses.** Each of the **31 spirits** (Gryphon, Phoenix, Kraken, Thunderbird, Kitsune, Sky Whale, Lucky Cat and more) grants a **main attack** (melee or ranged) and **two spells**. Many also lay a **curse** on the foes they hit: the Phoenix's **Scorch** burns, the Kraken's **Drench** soaks, the Frost Wolf's **Frostbite** slows and freezes, the Thunderbird's **Jolt** stuns and jumps between foes, the Viper's **Blight** poisons, the Stag's **Bind** roots, the Scorpion's **Sink** drags foes down, the Chameleon's **Confuse** sends them wandering, the Panther's **Fear** makes them flee and the Scarab's **Gild** turns them to gold. Curse a foe with one spirit, then cash it in with its partner for a **curse chain**.
+**The core idea: bond with spirit beasts and fight with their kits.** Each of the **25 spirits** has its own four-move kit built from scratch: a **basic chain**, **two spells** and an **Unleash**, where the spirit itself manifests in the arena. No two abilities share an animation, an effect or an icon. A three-hit basic chain ends in a finisher, spells spend **Spirit Energy**, and **Ward** turns defence into a timing skill.
 
-Thirty spirits are bonded with **gems** earned in battle, and the **Pixel Wyrm** is an event exclusive earned with event tokens. The campaign has **64 stages** across eight realms. Your bond of up to three spirits is saved. **Play** drops you straight into your next stage, and **Stage Select** lets you replay any cleared one. Change your spirits from the home screen, the map or the pause menu, and swap between the three mid-combo. There's also an **Endless** mode, an **Arena** (1v1 duels with trophies), **daily quests**, **events** and a **Ranks** page, plus a short, skippable tutorial on first launch.
+Twenty-four spirits are bonded with **gems** earned in battle (the Gryphon is free). The campaign has **80 stages** across ten realms. Your bond of up to three spirits is saved. **Play** drops you straight into your next stage, and **Stage Select** lets you replay any cleared one. Change your spirits from the home screen, the map or the pause menu, and swap between the three mid-combo. There's also an **Endless** mode, an **Arena** (1v1 duels with trophies), **daily quests** and a **Ranks** page, plus a short, skippable tutorial on first launch. **How to fight** on the home screen explains the whole combat system on one page.
 
 **No ads.** Rag Showdown never shows or requests an ad of any kind: the CrazyGames SDK is used only for loading and gameplay events, saves, settings and the player's account.
 
-It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art is drawn procedurally (every spirit has its own beast emblem) and every sound is synthesized. Built on the code of Element Rag, re-themed from elements to spirit beasts.
+It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art is drawn procedurally (every spirit has its own beast emblem and every ability its own icon) and every sound is synthesized.
 
 To play, serve the folder (for example `python3 -m http.server`) and open `index.html`.
 
+## Combat
+
+- **Spirit Energy** (0-100): every basic hit builds energy, and it also trickles back on its own. Each spell shows its cost; the skill bar dims spells you can't afford yet.
+- **Weave**: the third hit of a basic chain is a finisher. Land it and the next spell within 1.5 s is **Woven**: half the cost and 25% stronger. The energy meter shows a WOVEN tag while the window is open.
+- **Ward**: hold to take a quarter of the damage while draining energy. Ward the instant a hit lands for a **Perfect Ward**: no damage, projectiles fly back, melee attackers stagger, and you gain energy and Bond.
+- **Break**: every foe has a Break gauge under its health bar (bosses show theirs under the boss bar). Spells and Unleashes fill it fastest. A **Broken** foe is helpless and takes 50% more damage. Defeat it while Broken to **Purify** it for bonus energy, Bond and gems.
+- **Bond & Unleash**: dealing and taking damage fills the Bond dial. When it's full, **Unleash**: your spirit manifests for a screen-wide set piece and you're untouchable while it acts.
+- **Bosses Awaken** below half health: they get faster and use their own Unleash.
+- **Statuses** come from the kits themselves: burn, poison, chill and freeze, soak, root, shock, confuse, fear, sink, gild, leech and dazzle. Many spells set up partners: **combos** fire when one spirit's status is cashed in by another.
+- The results screen grades each stage (S/A/B/C) and shows medals for Perfect Wards, Breaks, Purified foes and Unleashes.
+
 ## Spirits
 
-| Spirit | Main attack | Spell 1 | Spell 2 | Bond |
-| --- | --- | --- | --- | --- |
-| **Gryphon** | Talon Gust (melee) | Skyward Wing | Gryphon Gale | free |
-| **Phoenix** | Phoenix Ember (ranged) | Rebirth Dash | Pyre Pillars | 60 gems |
-| **Kraken** | Brine Bubbles (ranged) | Kraken Surge | Ink Shell | 90 gems |
-| **Scorpion** | Stinger Blast (ranged) | Burrow | Sinking Pit | 110 gems |
-| **Behemoth** | Horn Crush (melee) | Boulder Hurl | Behemoth Stomp | 130 gems |
-| **Frost Wolf** | Fang Shards (ranged) | Howl of Winter | Rime Spear | 170 gems |
-| **Thunderbird** | Storm Feather (ranged) | Thunderclap Dive | Stormcall | 220 gems |
-| **Stag** | Antler Vine (ranged) | Bramble Snare | Heartwood Bloom | 270 gems |
-| **Chameleon** | Tongue Jab (melee) | Fade Cloud | Camouflage Strike | 290 gems |
-| **Mantis** | Scythe Arc (melee) | Iron Lure | Whirling Scythe | 320 gems |
-| **Moth** | Moth Wisp (ranged) | Silk Link | Cocoon | 350 gems |
-| **Frog** | Bog Glob (ranged) | Lily Pad | Gulp | 360 gems |
-| **Viper** | Fang Spit (ranged) | Blight Mist | Serpent Swarm | 380 gems |
-| **Bloodhound** | Crimson Fang (melee) | Blood Scent | Pack Pact | 400 gems |
-| **Raven** | Raven Orb (ranged) | Black Feather Rift | Raven Step | 450 gems |
-| **Kitsune** | Foxfire (ranged) | Nine-Tail Orbit | Starfall Rite | 520 gems |
-| **Octopus** | Tentacle Punch (melee) | Slingshot | Suction Rebound | 540 gems |
-| **Moon Hare** | Crescent Kick (melee) | Hare Swap | Moon Phases | 580 gems |
-| **Sun Lion** | Mane Blade (melee) | Solar Roar | Sun Halo | 600 gems |
-| **Panther** | Panther Claw (melee) | Night Grasp | Nightmare | 620 gems |
-| **Tortoise** | Shell Shard (ranged) | Shell Wall | Geode Eggs | 680 gems |
-| **Sky Whale** | Whale Tether (ranged) | Skyswim Field | Breach | 760 gems |
-| **Lucky Cat** | Fortune Cards (ranged) | Roll the Dice | Jackpot | 777 gems |
-| **Bat** | Screech (ranged) | Echolocate | Echo Rewind | 840 gems |
-| **Scarab** | Scarab Fist (melee) | Golden Touch | Treasure Rain | 900 gems |
-| **Spider** | Silk Needles (ranged) | Web Strings | Strings Attached | 1100 gems |
-| **Owl** | Owl's Hour (melee) | Swift Wings | Still Hour | 1150 gems |
-| **Beetle** | Horn Darts (ranged) | Grapple | Beetle Wings | 1300 gems |
-| **Dragon** | Dragon's Breath (ranged) | Sky Dive | Call the Elder Dragon | 1500 gems |
-| **Nightingale** | Night Song (ranged) | Grand Piano | Encore | 2500 gems |
-| **Wyrm** | Bit Burst (ranged) | Cut & Paste | Fatal Error | 600 event tokens |
+| Spirit | Basic | Spell I | Spell II | Unleash | Bond |
+| --- | --- | --- | --- | --- | --- |
+| **Gryphon** | Talon Rake (melee) | Skyhook Dive | Feather Volley | Storm of Wings | free |
+| **Phoenix** | Cinder Flick (ranged) | Ember Wreath | Ashen Rebirth | Sunfall Phoenix | 60 gems |
+| **Kraken** | Tide Slap (melee) | Ink Bomb | Grasping Deep | Maelstrom | 90 gems |
+| **Scorpion** | Pincer Snap (melee) | Stinger Strike | Dune Trap | Desert Tyrant | 110 gems |
+| **Behemoth** | Horn Crush (melee) | Stone Hide | Fault Line | Titan's Wake | 130 gems |
+| **Frost Wolf** | Rime Fangs (melee) | Frozen Path | Pack Howl | Endless Winter | 170 gems |
+| **Thunderbird** | Static Talons (melee) | Thunderclap | Storm Rod | Sky Judgment | 220 gems |
+| **Stag** | Antler Sweep (melee) | Wild Growth | Briar Lance | Forest Heart | 270 gems |
+| **Chameleon** | Tongue Lash (melee) | Vanish | Color Burst | Prism Ambush | 290 gems |
+| **Mantis** | Scythe Flurry (melee) | Mantis Stance | Razor Arc | Thousand Cuts | 320 gems |
+| **Moth** | Dust Wing (ranged) | Lantern Lure | Cocoon | Soul Moon | 350 gems |
+| **Frog** | Bog Spit (ranged) | Leap Frog | Swamp Bloat | Great Toad | 360 gems |
+| **Viper** | Fang Spit (ranged) | Coil Strike | Toxic Shed | Hydra | 380 gems |
+| **Bloodhound** | Hunter's Bite (melee) | Scent Mark | Pounce | Wild Hunt | 400 gems |
+| **Raven** | Night Feathers (ranged) | Murder of Crows | Shadow Mantle | Event Horizon | 450 gems |
+| **Kitsune** | Foxfire Orbs (ranged) | Mirage Tails | Trickster Swap | Nine-Tailed Night | 520 gems |
+| **Moon Hare** | Moon Kick (melee) | Lunar Hop | Mochi Mallet | Full Moon | 580 gems |
+| **Sun Lion** | Solar Paw (melee) | Mane of Dawn | Halo Lance | High Noon | 600 gems |
+| **Panther** | Night Claw (melee) | Shadow Pounce | Shadow Pool | Eclipse Fang | 620 gems |
+| **Tortoise** | Shell Bash (melee) | Crystal Bulwark | Geode Burst | World Shell | 680 gems |
+| **Sky Whale** | Tidal Pulse (ranged) | Weightless Song | Breach | Whale Fall | 760 gems |
+| **Bat** | Sonar Ping (ranged) | Echo Burst | Screech | Colony | 840 gems |
+| **Scarab** | Golden Jab (melee) | Sun Disk | Gilded Cage | Pharaoh's Treasury | 900 gems |
+| **Owl** | Hour Hand (melee) | Rewind | Slow Field | Clockwork Owl | 1150 gems |
+| **Dragon** | Dragon Claw (melee) | Draconic Breath | Wing Burst | Elder Wyrm | 1500 gems |
 
-Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deals 160% damage and resisted hits deal 55%. The battle-prep screen marks which of your spirits are **strong** against the stage.
+Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deals 160% damage and resisted hits deal 55%. The battle-prep screen marks which of your spirits are **strong** against the stage. Every spirit has a **Preview** in the Shop that plays its whole kit, and its four ability cards show cost, cooldown and chain length.
 
-**Curse chains** (each spirit's chains are shown in the Spirits menu): **Shatter** (Frost Wolf → Behemoth), **Overload** (Kraken → Thunderbird), **Wildfire** (Stag → Phoenix), **Ignite** (Viper → Phoenix), **Firestorm** (Phoenix/Dragon → Gryphon), **Resonate** (Thunderbird/Bat → Mantis), **Starfall** (Sky Whale → Kitsune), **Prismatic** (Tortoise → Sun Lion), **Eclipse** (Sun Lion → Raven), **Singularity** (Raven → Sky Whale), **Inferno** (Phoenix → Dragon), **Thunderwing** (Thunderbird/Bat → Dragon), **Mudslide** (Kraken → Scorpion), **Harmony** (Bat/Beetle/Thunderbird → Nightingale), **Smokescreen** (Sun Lion/Kitsune, or any confused foe → Chameleon), **Haunt** (Moon Hare/Scorpion/Frost Wolf → Moth), **Bloodlust** (Stag/Scorpion → Bloodhound), **Blood Moon** (Bloodhound/Viper → Moon Hare), **Landslide** (Scorpion/Chameleon → Behemoth), **Frostbite** (Frost Wolf → Tortoise), **Sticky Situation** (Stag/Scorpion → Frog), **Ambush** (Chameleon/Panther → Panther), **Gold Rush** (Tortoise/Sun Lion → Scarab), **Paradox** (Bat/Beetle/Nightingale → Owl), **Overclock** (Thunderbird/Bat/Nightingale → Beetle), **Wild Card** (any foe with two curses → Lucky Cat), **Cut the Strings** (Stag/Scorpion/Panther → Spider) and **Snapback** (airborne foes → Octopus). Every spirit is part of at least two chains, and each spirit has a **Preview** in the Spirits menu that plays its whole kit. The Tortoise, Sun Lion and Raven leave a short mark (glint, dazzle, drain) that their partner cashes in.
+**Combos** (each spirit's combos are shown in the Shop): **Shatter** (Frost Wolf/Scarab → Behemoth), **Overload** (Kraken → Thunderbird), **Wildfire** (Stag → Phoenix), **Ignite** (Viper → Phoenix), **Firestorm** (Phoenix/Dragon → Gryphon), **Resonate** (Thunderbird/Bat → Mantis), **Starfall** (Sky Whale/Gryphon → Kitsune), **Prismatic** (Tortoise → Sun Lion), **Eclipse** (Sun Lion/Kitsune → Raven), **Singularity** (Raven/Moth/Panther → Sky Whale), **Inferno** (Phoenix → Dragon), **Thunderwing** (Thunderbird/Bat/Mantis → Dragon), **Mudslide** (Kraken → Scorpion), **Smokescreen** (Sun Lion/Kitsune → Chameleon), **Haunt** (Moon Hare/Scorpion/Frost Wolf/Frog/Owl → Moth), **Bloodlust** (Stag/Scorpion → Bloodhound), **Blood Moon** (Bloodhound/Viper → Moon Hare), **Landslide** (Scorpion/Chameleon/Frog/Owl → Behemoth), **Frostbite** (Frost Wolf/Scarab → Tortoise), **Sticky Situation** (Stag/Scorpion → Frog), **Ambush** (Chameleon/Panther → Panther), **Gold Rush** (Tortoise/Sun Lion → Scarab), **Paradox** (Bat → Owl).
 
 ## Campaign and progression
 
@@ -68,15 +73,15 @@ Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deal
 - Falling into the void ends a stage. There are **no ads**: `ADS_ENABLED` in `js/platform.js` is `false`, so no midgame, rewarded or banner ad is ever requested, and every offer that used to need one (revive, double gems, double chest, gems when short, trying a locked spirit) simply isn't shown. gameplayStart is only sent when a run actually starts (a new player's tutorial starts from Play, not after loading).
 - **Endless** sends waves forever. Realms and arenas rotate every 10 kills, and an elder champion appears every 8th wave.
 
-## Spirits menu
+## Shop
 
-The Spirits screen and the loadout picker share one browser built for a long roster. It has a search box (it matches spirit and spell names), filter chips with live counts (All, Owned, Locked, Event), a main-attack filter (Any, Melee, Ranged) and a Price / A-Z sort. Spirits show as a dense grid of tiles that scrolls inside its own panel, so the details and DONE button never move. Each tile shows the spirit's slot number when equipped, a lock and price when locked, and a star when it's an event exclusive. In the picker, owned spirits come first and locked ones sit under a divider.
+The Shop's Spirits tab and the loadout picker share one browser built for a long roster. It has a search box (it matches spirit and spell names), filter chips with live counts (All, Owned, Locked, Event), a main-attack filter (Any, Melee, Ranged) and a Price / A-Z sort. Spirits show as a dense grid of tiles that scrolls inside its own panel, so the details and DONE button never move. Each tile shows the spirit's slot number when equipped, a lock and price when locked, and a star when it's an event exclusive. In the picker, owned spirits come first and locked ones sit under a divider.
 
 ## Arena, quests, events and ranks
 
 - **Arena**: a best-of-three 1v1 duel (knock out or ring out the opponent). Pressing FIGHT goes straight into the match: no search and no waiting. The opponent is a computer fighter built like a player at your rank: a player-style name, rank-scaled upgrades, three spirits it swaps between, and AI that plays better the higher the rank. Matches move trophies through seven tiers (Bronze to Legend), the first promotion to each tier pays gems, and leaving a match is a forfeit. Pausing a duel pauses it like any other mode. (Live matchmaking is kept on the `multiplayer` branch.)
 - **Daily quests**: three per day, resetting at 00:00 UTC, paid in gems, plus a daily chest for claiming all three. Training and Testing don't count.
-- **Events**: added by hand in `EVENTS` in `js/meta.js`. Each has an id, its exclusive spirit and start and end dates (UTC, about a month). The first is **System Error** (Pixel Wyrm), from 2026-11-01 to 2026-12-01. The Event tab has three **daily event quests** (new each day at 00:00 UTC, 100-120 tokens in total), so the 600-token spirit takes several days. Event tokens come only from event quests; spare tokens buy gem caches. The spirit can only be unlocked while its event is live, and tokens expire when the event ends. With no live event, the Event tab shows an empty state and the home card is hidden.
+- **Events**: added by hand in `EVENTS` in `js/meta.js` (currently empty; the December Winterfest chapter lives in `js/winterfest.js`). Each has an id, its exclusive spirit and start and end dates (UTC, about a month). The Event tab has three **daily event quests** (new each day at 00:00 UTC, 100-120 tokens in total), so the 600-token spirit takes several days. Event tokens come only from event quests; spare tokens buy gem caches. The spirit can only be unlocked while its event is live, and tokens expire when the event ends. With no live event, the Event tab shows an empty state and the home card is hidden.
 - **Ranks**: your Arena rank card, a tier strip and personal records. A top-10 leaderboard appears only on CrazyGames and only with real entries from `Platform.fetchLeaderboard()`. The CrazyGames SDK documents score submission but no way to read entries, so the panel stays hidden until such a source exists. A small row in the bottom-right corner of the home screen shows the live event, quest progress and your rank, with a small dot in your theme colour when something can be claimed.
 
 ## Controls
@@ -86,13 +91,15 @@ The Spirits screen and the loadout picker share one browser built for a long ros
 | `A` / `D` (or arrows) | Move |
 | `W` / `Space` | Jump (double jump in the air) |
 | `S` | Drop through an island |
-| Mouse + left click (or `J`) | Main attack toward the cursor |
-| `Q` / right click (or `K`) | Spell 1 |
-| `E` / middle click (or `L`) | Spell 2 |
+| Mouse + left click (or `J`) | Basic chain toward the cursor |
+| `Q` (or `K`) | Spell I |
+| `E` (or `L`) | Spell II |
+| `R` / middle click (or `I`) | Unleash (when Bond is full) |
+| Hold `Shift` / right click (or `F`, `U`) | Ward |
 | `1` `2` `3`, `Tab`, wheel | Swap spirit |
 | `P` (or `Esc`) | Pause |
 
-On touch screens, a floating joystick on the left handles movement (pull down to drop through). On the right, the attack, spell and jump buttons sit in a thumb arc around a big attack button and scale with the screen. Attacks auto-aim at the nearest foe, or you can drag off a button to aim it yourself. On small screens the camera zooms in and follows you, and edge arrows point to foes off screen.
+On touch screens, a floating joystick on the left handles movement (pull down to drop through). On the right, the basic, spell, jump, Unleash and Ward orbs sit in a thumb arc around a big basic button and scale with the screen. Hold the shield orb to Ward. Attacks auto-aim at the nearest foe, or you can drag off a button to aim it yourself. On small screens the camera zooms in and follows you, and edge arrows point to foes off screen.
 
 Key labels follow the player's keyboard layout (for example, AZERTY shows Z Q S D), and `P` pauses so `Esc` can stay free for leaving fullscreen.
 
@@ -107,14 +114,20 @@ js/cosmetics.js   Shop catalogue: colours, hats (and how they're drawn), one-run
 js/winterfest.js  Winterfest: the yearly December event chapter (modes, stages, rewards)
 js/titlefx.js     the animated title card on the home screen
 js/audio.js       synthesized SFX + generative per-realm music
-js/spirits.js    spirit kits (spells as data), weaknesses, curse chains, beast emblems
+js/elements.js    spirit roster, weaknesses, combos, beast emblems
+js/spells.js      the spell toolkit: casts, bolts, zones, dashes, statuses, the combat kernel
+js/kits_a.js      kits: Gryphon, Phoenix, Kraken, Behemoth, Frost Wolf (+ shared art helpers)
+js/kits_b.js      kits: Thunderbird, Stag, Mantis, Viper, Kitsune
+js/kits_c.js      kits: Raven, Sun Lion, Tortoise, Sky Whale, Bat, Dragon, Scorpion
+js/kits_d.js      kits: Chameleon, Moth, Bloodhound, Moon Hare, Frog, Panther, Scarab, Owl
+js/kits_link.js   attaches each kit to its spirit
 js/realms.js      realm themes, arenas, enemy archetypes, stages, endless waves
 js/progress.js    save data, unlocks, loadout, upgrades
 js/meta.js        Arena trophies and tiers, bots, daily quests, hand-scheduled events
 js/ragdoll.js     Fighter: active ragdoll, poses, tumble/recover, hurtboxes
 js/world.js       one-way floating islands (blocky tile pyramids), backdrop, weather
 js/fx.js          particles, rings, arcs, beams, combat text
-js/game.js        moves runtime, hits/knockback/ring-outs, enemy AI, waves, rendering
+js/game.js        combat core (energy, weave, ward, break, bond), hits/ring-outs, enemy AI, waves, rendering
 js/icons.js       UI and move icons
 js/ui.js          home, stage select, spirit browser, forge, live hub, arena, pause, tutorial, HUD, touch
 js/main.js        boot, loop, keyboard/mouse

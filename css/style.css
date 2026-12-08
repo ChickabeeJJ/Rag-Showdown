@@ -1907,7 +1907,7 @@ body.touch .sheet.result > .result-actions .act-main .btn.primary { order: -1; }
   #codexDetail .move p { font-size: 11.5px; line-height: 1.3; }
   #codexDetail .move .meta { font-size: 11px; }
   #codexDetail .combos { gap: 4px; }
-  #codexDetail .combo-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
+  #codexDetail .combo-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px; }
   #codexDetail .combo-card { padding: 4px 8px 4px 4px; gap: 8px; }
   #codexDetail .combo-card .pair .hex { width: 22px; height: 22px; border-radius: 5px; }
   #codexDetail .combo-card p { display: none; }
@@ -2690,3 +2690,94 @@ body.portrait .sheet.result > .result-actions.has-offers .act-row > .btn:only-ch
 body.portrait #hud::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 34%; pointer-events: none; background: linear-gradient(180deg, rgba(8, 10, 16, 0) 0%, rgba(8, 10, 16, 0.45) 45%, rgba(8, 10, 16, 0.7) 100%); }
 body.portrait .stage-chip { max-width: calc(100% - 90px); }
 body.portrait .bossbar { left: 12px; right: 12px; width: auto; top: calc(70px + var(--safe-t)); transform: none; }
+
+.tut-or { font-weight: 800; font-size: 11px; letter-spacing: 0.1em; color: var(--muted); margin: 0 6px; }
+
+/* ------------------------------------------------ spirit kit cards (codex) */
+.kit { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.kit-card { --c: var(--acc); position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.045); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.kit-card.locked { opacity: 0.55; }
+.kit-card.k3 { grid-column: 1 / -1; background: linear-gradient(120deg, color-mix(in srgb, var(--c) 22%, rgba(16, 18, 28, 0.9)), rgba(255, 255, 255, 0.04) 70%); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 55%, transparent); }
+.kit-card.k3 .move-ic { box-shadow: 0 0 18px color-mix(in srgb, var(--c) 55%, transparent); }
+.kit-top { display: flex; align-items: center; gap: 10px; }
+.kit-top .move-ic { width: 44px; height: 44px; flex: none; }
+.kit-name { flex: 1; min-width: 0; }
+.kit-name small { display: block; font-weight: 800; font-size: 10px; letter-spacing: 0.14em; color: var(--c); }
+.kit-name h4 { font-weight: 900; font-size: 15px; letter-spacing: 0.03em; line-height: 1.15; }
+.kit-top kbd { font-size: 11px; padding: 4px 7px; }
+.kit-card p { font-size: 12.5px; font-weight: 500; line-height: 1.45; color: var(--muted); }
+.kit-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.kit-meta span { padding: 3px 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.07); font-weight: 800; font-size: 10px; letter-spacing: 0.08em; color: #d6dbe8; }
+.kit-meta .cost { background: color-mix(in srgb, var(--c) 30%, transparent); color: #fff; }
+.kit-meta .bondreq { background: var(--c); color: #10131c; }
+.kit-meta .melee { color: #ffb38a; } .kit-meta .ranged { color: #8ad4ff; }
+.kit-meta .chain { display: inline-flex; align-items: center; gap: 3px; }
+.kit-meta .chain i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); opacity: 0.6; }
+.kit-meta .chain i.fin { width: 9px; height: 9px; opacity: 1; margin-right: 4px; box-shadow: 0 0 6px var(--c); }
+@media (max-width: 760px) { .kit { grid-template-columns: 1fr; } }
+
+/* ------------------------------------------------ result medals + grade */
+.medals { display: flex; align-items: stretch; gap: 6px; margin-top: 6px; }
+.medal { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); color: var(--acc); }
+.medal .ic { width: 18px; height: 18px; }
+.medal b { font-weight: 900; font-size: 16px; color: #fff; line-height: 1.1; }
+.medal small { font-weight: 800; font-size: 8.5px; letter-spacing: 0.08em; color: var(--muted); white-space: nowrap; }
+.medal.none { opacity: 0.4; }
+.grade { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 8px; background: rgba(255, 255, 255, 0.08); animation: gradeIn 0.5s cubic-bezier(.2, 1.6, .4, 1) both 0.25s; }
+.grade b { font-weight: 900; font-size: 34px; line-height: 1; }
+.grade small { font-weight: 800; font-size: 8.5px; letter-spacing: 0.14em; color: var(--muted); }
+.grade.gS b { color: #ffd34d; text-shadow: 0 0 14px rgba(255, 211, 77, 0.7); } .grade.gA b { color: #8dfc9a; } .grade.gB b { color: #8ad4ff; } .grade.gC b { color: #d6dbe8; }
+@keyframes gradeIn { from { transform: scale(2.2); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ------------------------------------------------ home: lead spirit card */
+.loadout-card { --c: var(--acc); --d: var(--acc); padding: 12px 14px; border-radius: 10px; background: linear-gradient(135deg, color-mix(in srgb, var(--c) 16%, rgba(14, 16, 24, 0.75)), rgba(14, 16, 24, 0.55)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent); }
+.loadout-card .lead { display: flex; align-items: center; gap: 12px; }
+.loadout-card .lead .hex { width: 54px; height: 54px; }
+.lead-txt { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.lead-txt > b { font-weight: 900; font-size: 18px; letter-spacing: 0.04em; color: #fff; }
+.lead-kit { display: flex; gap: 5px; }
+.lead-kit .lk { width: 28px; height: 28px; padding: 5px; border-radius: 7px; background: linear-gradient(160deg, var(--c), var(--d)); color: #10131c; }
+.lead-kit .lk svg { width: 100%; height: 100%; }
+.lead-kit .lk.ult { box-shadow: 0 0 0 2px #fff, 0 0 10px var(--c); }
+.loadout-card .row .hex { width: 34px; height: 34px; }
+.btn.ghost { background: rgba(255, 255, 255, 0.06); }
+.btn.ghost .ic { width: 16px; height: 16px; }
+.lead-foot { display: flex; align-items: center; gap: 6px; }
+.lead-bench { display: flex; gap: 6px; flex: 1; min-width: 0; }
+.lead-bench .hex { width: 34px; height: 34px; }
+.lead-foot .btn { flex: none; margin: 0; white-space: nowrap; }
+.lead-foot .btn.ghost { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
+
+/* ------------------------------------------------ combat guide */
+.guide { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 10px; text-align: left; }
+.g-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.045); animation: gIn 0.35s ease both; animation-delay: calc(var(--i) * 60ms); }
+.g-ic { flex: none; width: 38px; height: 38px; padding: 8px; border-radius: 9px; background: linear-gradient(160deg, var(--acc), color-mix(in srgb, var(--acc) 55%, #000)); color: #10131c; }
+.g-ic .ic, .g-ic svg { width: 100%; height: 100%; }
+.g-row b { font-weight: 900; font-size: 13px; letter-spacing: 0.08em; color: var(--acc); }
+.g-row p { font-size: 12.5px; font-weight: 500; line-height: 1.45; color: #d6dbe8; margin-top: 2px; }
+@keyframes gIn { from { opacity: 0; transform: translateY(8px); } }
+.guide-sheet { width: min(760px, 100%); }
+@media (min-width: 700px) {
+  .guide { display: grid; grid-template-columns: 1fr 1fr; }
+  .g-row:last-child { grid-column: 1 / -1; }
+}
+/* kit layout: basic across the top, the two spells side by side, Unleash across the bottom */
+.kit-card.k0 { grid-column: 1 / -1; }
+#codexDetail .combo-card > div:last-child { min-width: 0; }
+#codexDetail .combo-card b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#codexDetail .combo-card { min-width: 0; }
+/* short screens (phones in landscape): the lead card collapses to one row */
+@media (max-height: 560px) {
+  .loadout-card { padding: 8px 10px; }
+  .loadout-card > .lbl { display: none; }
+  #homeLoadout { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
+  #homeLoadout .lead { gap: 8px; min-width: 0; }
+  #homeLoadout .lead .hex { width: 36px; height: 36px; }
+  #homeLoadout .lead-txt { gap: 3px; }
+  #homeLoadout .lead-txt > b { font-size: 13px; }
+  #homeLoadout .lead-kit .lk { width: 20px; height: 20px; padding: 3px; border-radius: 5px; }
+  #homeLoadout .lead-bench { display: none; }
+  #homeLoadout .lead-foot { flex-direction: column; align-items: stretch; gap: 4px; }
+  #homeLoadout .lead-foot .btn { min-height: 26px; padding: 3px 10px; font-size: 11px; }
+  #homeLoadout .lead-foot .btn.ghost .ic { width: 12px; height: 12px; }
+}

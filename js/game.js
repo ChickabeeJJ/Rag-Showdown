@@ -516,6 +516,7 @@ const Game = (() => {
   function breakFoe(t) {
     if (!t.alive || t.brokenT > 0 || t.decor || t.dummy) return;
     t.brokenT = t.kind === 'boss' ? 3.4 : t.ai && t.ai.rival ? 2 : 2.6;
+    if (run && state === 'play') run.breaks = (run.breaks || 0) + 1;
     t.brk = t.brkMax; t.action = null; t.dash = null;
     t.status.shock = Math.max(t.status.shock, 0.5);
     const c = t.center();
@@ -3395,7 +3396,7 @@ const Game = (() => {
     Platform.gameplayStop();
     const hpRatio = Math.max(0, player.hp) / player.maxHp;
     const res = {
-      mode, won, canRevive: !won && !run.revived && mode !== 'duel' && !(run.ev && (run.ev.snowFell || run.ev.tut)), rival: run.rival || null, rounds: run.rounds || null, hpLeft: hpRatio, r: run.r, s: run.s, kills: run.kills, ringouts: run.ringouts, bestCombo: combo.best,
+      mode, won, canRevive: !won && !run.revived && mode !== 'duel' && !(run.ev && (run.ev.snowFell || run.ev.tut)), rival: run.rival || null, rounds: run.rounds || null, hpLeft: hpRatio, r: run.r, s: run.s, kills: run.kills, ringouts: run.ringouts, bestCombo: combo.best, parries: run.parries || 0, purified: run.purified || 0, unleashes: run.unleashes || 0, breaks: run.breaks || 0,
       essence: run.essence + Math.round(run.essenceRemainder || 0), stars: 0, unlocked: null, firstClear: false, best: false,
     };
     if (mode === 'stage' && res.won) {

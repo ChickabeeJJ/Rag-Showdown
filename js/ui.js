@@ -30,7 +30,8 @@ const UI = (() => {
   // key labels follow the player's keyboard layout (AZERTY shows Z/Q/S/D, etc.)
   const keyNames = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', KeyQ: 'Q', KeyE: 'E', KeyP: 'P' };
   const key = code => keyNames[code] || code;
-  const KEYS = ['CLICK', 'Q', 'E'];
+  const KEYS = ['CLICK', 'Q', 'E', 'R'];
+  const SLOT_LABEL = ['BASIC', 'SPELL I', 'SPELL II', 'UNLEASH'];
   async function loadKeyLayout() {
     try {
       const map = await navigator.keyboard.getLayoutMap();
@@ -84,8 +85,15 @@ const UI = (() => {
     $('homeStars').textContent = Save.totalStars() + '/' + TOTAL_STAGES * 3;
     const cheapest = Math.min(...UPGRADES.map(u => Save.upgradeCost(u.id) ?? Infinity));
     $('homeForge').classList.toggle('hidden', !(cheapest <= Save.data.essence));
-    $('homeLoadout').innerHTML = `<span class="lbl">YOUR SPIRITS${Save.trial ? ` · <em class="trial-lbl">+ ${NAME(Save.trial)} TRIAL</em>` : ''}</span><div class="row">${(Save.trial ? [Save.trial] : []).concat(Save.loadout()).slice(0, 3).map(id => hex(id)).join('')}<button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
+    const team = (Save.trial ? [Save.trial] : []).concat(Save.loadout()).slice(0, 3);
+    const lead = ELEMENT_BY_ID[team[0]] || ELEMENTS[0];
+    $('homeLoadout').style.setProperty('--c', lead.color); $('homeLoadout').style.setProperty('--d', lead.deep);
+    $('homeLoadout').innerHTML = `<span class="lbl">LEAD SPIRIT${Save.trial ? ` · <em class="trial-lbl">+ ${NAME(Save.trial)} TRIAL</em>` : ''}</span>
+      <div class="lead">${hex(lead.id)}<div class="lead-txt"><b>${lead.name.toUpperCase()}</b><div class="lead-kit">${lead.moves.map((mv, i) => `<span class="lk${i === 3 ? ' ult' : ''}" title="${SLOT_LABEL[i]} · ${mv.name}">${Icons.svg(mv.icon)}</span>`).join('')}</div></div></div>
+      <div class="lead-foot"><span class="lead-bench">${team.slice(1).map(id => hex(id)).join('')}</span><button class="btn small ghost" id="homeGuide">${ic('book')}<b>HOW TO FIGHT</b></button><button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
+    Icons.hydrate($('homeLoadout'));
     $('homeChange').onclick = () => { Sfx.ensure(); Sfx.click(); openLoadout(); };
+    $('homeGuide').onclick = () => { Sfx.ensure(); Sfx.click(); openGuide(); };
     refreshUser();
     setTimeout(() => { if (current === 'home' && !modalOpen() && !maybeSeasonSummary(maybeStreak)) maybeStreak(); }, 400);
   }
@@ -931,12 +939,14 @@ const UI = (() => {
       <div class="cd-head">${hex(e.id, open ? '' : 'locked')}<div class="cd-title"><h3>${e.name.toUpperCase()}</h3><div class="cd-tags">${tags}</div><p>${e.blurb}</p></div>
         <div class="cd-btns"><button class="btn small preview-btn" id="previewEl">${ic('play')}<b>PREVIEW</b></button>${open ? `<button class="btn small${slot ? '' : ' primary'}" id="equipEl"><b>${slot ? 'UNEQUIP' : 'EQUIP'}</b></button>` : trialBtn(e)}</div></div>
       ${unlock}
-      <div class="moves">${e.moves.map((mv, i) => `
-        <div class="move"${open ? '' : ' style="opacity:.55"'}>
-          <div class="move-top"><span class="move-ic" style="--c:${e.color};--d:${e.deep}">${ic(mv.icon)}</span>
-            <div><h4>${mv.name.toUpperCase()}</h4><div class="tags"><span>${i === 0 ? 'MAIN' : 'SPELL ' + i}</span>${mv.type === 'melee' ? '<span class="melee">MELEE</span>' : mv.type === 'ranged' ? '<span class="ranged">RANGED</span>' : ''}</div></div></div>
+      <div class="kit">${e.moves.map((mv, i) => `
+        <div class="kit-card k${i}${open ? '' : ' locked'}">
+          <div class="kit-top"><span class="move-ic" style="--c:${e.color};--d:${e.deep}">${ic(mv.icon)}</span>
+            <div class="kit-name"><small>${SLOT_LABEL[i]}</small><h4>${mv.name.toUpperCase()}</h4></div><kbd>${KEYS[i]}</kbd></div>
           <p>${mv.desc}</p>
-          <div class="meta">${mv.dmg ? `<span>${mv.dmg}${mv.count ? '×' + mv.count : ''} DMG</span>` : ''}<span>${mv.cd}S</span><kbd>${KEYS[i]}</kbd></div>
+          <div class="kit-meta">${i === 0 ? `<span class="chain"><i></i><i></i><i class="fin"></i>3-HIT CHAIN</span><span>+${mv.gain || 7} ENERGY / HIT</span>`
+            : i === 3 ? '<span class="bondreq">NEEDS FULL BOND</span><span>MANIFESTS YOUR SPIRIT</span>'
+            : `<span class="cost">${mv.cost || 0} ENERGY</span><span>${mv.cd}S COOLDOWN</span>`}${mv.type === 'melee' || (i === 0 && mv.melee) ? '<span class="melee">CLOSE</span>' : i === 0 ? '<span class="ranged">RANGED</span>' : ''}</div>
         </div>`).join('')}</div>
       ${(() => {
         const mine = COMBOS.filter(cb => cb.b === e.id || cb.a.includes(e.id));
@@ -989,7 +999,7 @@ const UI = (() => {
     const bar = $('previewBar');
     bar.style.setProperty('--c', e.color);
     bar.innerHTML = `<div class="pv-head">${hex(e.id)}<div><small>PREVIEW</small><b>${e.name.toUpperCase()}</b></div></div>
-      <div class="pv-moves">${e.moves.map((mv, i) => `<div class="pv-move" data-i="${i}"><span class="move-ic" style="--c:${e.color};--d:${e.deep}">${Icons.svg(mv.icon)}</span><div><b>${mv.name.toUpperCase()}</b><small>${i === 0 ? 'MAIN ATTACK' : 'SPELL ' + i}</small></div></div>`).join('')}</div>
+      <div class="pv-moves">${e.moves.map((mv, i) => `<div class="pv-move" data-i="${i}"><span class="move-ic" style="--c:${e.color};--d:${e.deep}">${Icons.svg(mv.icon)}</span><div><b>${mv.name.toUpperCase()}</b><small>${SLOT_LABEL[i]}</small></div></div>`).join('')}</div>
       <button class="btn primary small" id="pvBack"><b>BACK</b></button>`;
     Icons.hydrate(bar);
     document.body.classList.add('previewing');
@@ -1073,7 +1083,7 @@ const UI = (() => {
           <span class="kicker"><i class="live-dot"></i>LIVE EVENT · ENDS IN ${until(ev.end)}</span>
           <h3>${ev.name.toUpperCase()}</h3>
           <p class="ev-tag">${ev.tagline}</p>
-          <div class="ev-el"><small>EXCLUSIVE SPIRIT</small><b>${NAME(el.id)}</b><div class="ev-moves">${el.moves.map((mv, i) => `<span class="ev-move" title="${mv.name}"><span class="move-ic" style="--c:${el.color};--d:${el.deep}">${ic(mv.icon)}</span><small>${i ? 'SPELL ' + i : 'MAIN'}</small><b>${mv.name.toUpperCase()}</b></span>`).join('')}</div></div>
+          <div class="ev-el"><small>EXCLUSIVE SPIRIT</small><b>${NAME(el.id)}</b><div class="ev-moves">${el.moves.map((mv, i) => `<span class="ev-move" title="${mv.name}"><span class="move-ic" style="--c:${el.color};--d:${el.deep}">${ic(mv.icon)}</span><small>${SLOT_LABEL[i]}</small><b>${mv.name.toUpperCase()}</b></span>`).join('')}</div></div>
           <div class="ev-progress" data-part="evprog">
             <div class="tok-line"><span class="tok-bal">${ic('token')}<b>${fmt(st.tokens)}</b><small>/ ${st.price} TOKENS</small></span>${st.owned ? `<span class="owned">${ic('check')}OWNED</span>` : ''}</div>
             <div class="bar-track"><i style="width:${st.owned ? 100 : pct}%"></i></div>
@@ -1470,6 +1480,23 @@ const UI = (() => {
     }, 2600));
   }
   function closeModal() { $('modal').classList.add('hidden'); }
+
+  // the combat guide: the five ideas the fight is built on
+  function openGuide() {
+    const touch = document.body.classList.contains('touch');
+    const k = (desk, tch) => touch ? tch : desk;
+    const rows = [
+      ['bolt', 'SPIRIT ENERGY', `Every basic hit builds energy (it also trickles back over time). Spells spend it: the cost is on each spell. ${k('Q / E', 'The small orbs')} cast them.`],
+      ['swirl', 'WEAVE', 'The third hit of your basic chain is a finisher. Land it and your next spell within 1.5s is Woven: half cost and 25% stronger.'],
+      ['shield', 'WARD', `${k('Hold SHIFT or right-click', 'Hold the shield orb')} to Ward: you take a quarter of the damage, but it drains energy. Ward the instant a hit lands for a Perfect Ward: no damage, projectiles fly back, attackers stagger, and you gain energy and Bond.`],
+      ['crush', 'BREAK', 'Foes carry a Break gauge under their health. Spells and Unleashes fill it fastest. A Broken foe is helpless and takes 50% more damage; defeat it while Broken to Purify it for bonus energy, Bond and gems.'],
+      ['star', 'BOND & UNLEASH', `Dealing and taking damage fills your Bond. When it is full, ${k('press R', 'tap the glowing orb')} to Unleash: your spirit manifests and you are untouchable while it acts.`],
+    ];
+    modal(`<h2>HOW TO FIGHT</h2>
+      <div class="guide">${rows.map(([icn, t, d], i) => `<div class="g-row" style="--i:${i}"><span class="g-ic">${ic(icn)}</span><div><b>${t}</b><p>${d}</p></div></div>`).join('')}</div>
+      <p class="fine center">Bosses Awaken below half health and use their own Unleash. Knocking anyone off the islands still wins the fight.</p>
+      <div class="actions"><button class="btn primary" id="gBack"><b>GOT IT</b></button></div>`, sh => { sh.querySelector('#gBack').onclick = () => { Sfx.click(); closeModal(); }; }, 'guide-sheet');
+  }
   const modalOpen = () => !$('modal').classList.contains('hidden');
 
   function openSettings(fromPause) {
@@ -1482,7 +1509,9 @@ const UI = (() => {
         <span><kbd>${key('KeyA')}</kbd><kbd>${key('KeyD')}</kbd></span><span>Move, <kbd>${key('KeyS')}</kbd> to drop through</span>
         <span><kbd>${key('KeyW')}</kbd><kbd>SPACE</kbd></span><span>Jump, again in the air</span>
         <span><kbd>CLICK</kbd></span><span>Main attack toward the cursor</span>
-        <span><kbd>${KEYS[1]}</kbd><kbd>${KEYS[2]}</kbd></span><span>Spells</span>
+        <span><kbd>${KEYS[1]}</kbd><kbd>${KEYS[2]}</kbd></span><span>Spells (cost spirit energy)</span>
+        <span><kbd>SHIFT</kbd><kbd>RIGHT-CLICK</kbd></span><span>Hold to Ward · tap as a hit lands to deflect it</span>
+        <span><kbd>R</kbd></span><span>Unleash (when your Bond is full)</span>
         <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Swap spirit</span>
         <span><kbd>${key('KeyP')}</kbd></span><span>Pause</span>
       </div>`}
@@ -1580,7 +1609,12 @@ const UI = (() => {
     renderResult(res);
   }
   function renderResult(res) {
-    const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.ringouts}</b><small>RING OUTS</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div></div>`;
+    // combat grade: rewards style (combos, perfect wards, breaks, purifies), not just survival
+    const score = res.bestCombo + res.parries * 4 + res.purified * 3 + res.breaks * 2 + res.unleashes * 3 + res.ringouts;
+    const grade = !res.won ? '' : score >= 70 ? 'S' : score >= 40 ? 'A' : score >= 20 ? 'B' : 'C';
+    const medal = (icon, n, label) => `<span class="medal${n ? '' : ' none'}">${ic(icon)}<b>${n}</b><small>${label}</small></span>`;
+    const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.ringouts}</b><small>RING OUTS</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div></div>
+      <div class="medals">${grade ? `<span class="grade g${grade}"><b>${grade}</b><small>GRADE</small></span>` : ''}${medal('shield', res.parries, 'PERFECT WARDS')}${medal('crush', res.breaks, 'BREAKS')}${medal('heal', res.purified, 'PURIFIED')}${medal('star', res.unleashes, 'UNLEASHES')}</div>`;
     const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} CLEAR BONUS</small>` : ''}</div>`;
     const hasRewardOpportunity = (!res.won && res.canRevive) || res.essence > 0;
     // dying offers one revive per run (the game allows one revive a run, and Retry starts a new
@@ -1737,6 +1771,8 @@ const UI = (() => {
     { label: 'DOUBLE JUMP', key: () => cap('SPACE') + cap('SPACE'), focus: '.orb-jump', icon: 'up', done: t => t.jumped >= 2 },
     { label: 'HIT THE DUMMY', key: () => MOUSE, focus: '.orb-main', icon: 'palm', count: t => `${Math.min(3, t.hits)}/3`, done: t => t.hits >= 3 },
     { label: 'CAST A SPELL', key: () => cap(KEYS[1]) + cap(KEYS[2]), focus: '.orb-p1, .orb-p2', icon: 'burst', done: t => t.powers >= 1 },
+    { label: 'HOLD TO WARD', key: () => cap('SHIFT') + '<span class="tut-or">OR</span>' + MOUSE.replace('M13 2.6V15H2.6v-2A10.4 10.4 0 0 1 13 2.6z', 'M13 2.6V15h10.4v-2A10.4 10.4 0 0 0 13 2.6z'), focus: '.orb-ward', icon: 'shield', done: t => (t.wards || 0) >= 1 },
+    { label: 'UNLEASH YOUR SPIRIT', key: () => cap('R'), focus: '.orb-ult', icon: 'star', prep: () => { const p = Game.dev.player(); if (p) p.bond = p.bondMax || 100; }, done: t => (t.unleashes || 0) >= 1 },
     { label: 'KNOCK THE DUMMY OFF', key: () => GOAL, touchKey: () => GOAL, done: t => (t.ringouts || 0) >= 1 },
   ];
   let tutIdx = 0, tutLast = 0, tutWait = 0;
@@ -1757,6 +1793,7 @@ const UI = (() => {
   function renderTut() {
     const touch = document.body.classList.contains('touch');
     const step = TUT[Math.min(tutIdx, TUT.length - 1)];
+    if (step.prep) step.prep();
     $('tutVis').innerHTML = touch ? (step.touchKey ? step.touchKey() : `<span class="tut-btn">${Icons.svg(step.icon)}</span>`) : step.key();
     $('tutText').textContent = step.label;
     $('tutCount').textContent = '';
