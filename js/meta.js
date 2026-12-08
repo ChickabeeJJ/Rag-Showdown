@@ -1,229 +1,399 @@
 'use strict';
 /* =========================================================================
-   Meta-progression: fighter upgrades, Ascent cards and training trials.
-   Everything here produces one plain "mods" object per fighter, which the
-   fight reads through Rag.mods. Upgrades are permanent and bought with
-   coins; cards last for one Ascent run.
+   Meta: the live features around the fights.
+   - Arena: best-of-three duels with trophies and tiers. The opponent is a
+     computer fighter built like a player at your rank, and the match starts
+     straight away. (Live matchmaking lives on the multiplayer branch.)
+   - Daily quests (reset at 00:00 UTC) paid in gems.
+   - Hand-scheduled events (about a month each) with an exclusive element
+     earned with event tokens. No event scheduled means no Event content.
+   Everything is stored in the regular save. No personal data is used: fallback
+   opponents' names are generated, and nothing about the player is shared.
    ========================================================================= */
 
 const Meta = (() => {
-  /* ------------------------------------------------------------ upgrades */
-  const UPGRADES = [
-    { id: 'pow', name: 'POWER', icon: 'fist', desc: n => `+${n * 4}% damage`, apply: (m, n) => { m.dmg *= 1 + n * 0.04; } },
-    { id: 'vit', name: 'VITALITY', icon: 'heart', desc: n => `+${n * 6}% health`, apply: (m, n) => { m.hp *= 1 + n * 0.06; } },
-    { id: 'foc', name: 'FOCUS', icon: 'burst', desc: n => `+${n * 8}% super meter gain`, apply: (m, n) => { m.meter *= 1 + n * 0.08; } },
-    { id: 'rec', name: 'RECOVERY', icon: 'clock', desc: n => `-${n * 6}% special cooldowns`, apply: (m, n) => { m.cd *= 1 - n * 0.06; } },
-  ];
-  const MAX_RANK = 5;
-  const COST = [60, 140, 240, 360, 500];
+  const DAY = 86400000;
+  const today = () => Math.floor(Date.now() / DAY);
+  const listeners = [];
+  const notify = text => listeners.forEach(cb => { try { cb(text); } catch (e) { /* ignore */ } });
 
-  const ranks = id => {
-    const u = (Save.data.upg || {})[id] || {};
-    const out = {};
-    for (const U of UPGRADES) out[U.id] = clamp(Math.floor(u[U.id] || 0), 0, MAX_RANK);
-    return out;
-  };
-  const totalRank = id => Object.values(ranks(id)).reduce((a, b) => a + b, 0);
-  const nextCost = (id, stat) => { const r = ranks(id)[stat]; return r >= MAX_RANK ? null : COST[r]; };
-  function buyRank(id, stat) {
-    const cost = nextCost(id, stat);
-    if (cost == null || Save.data.coins < cost || !Save.owned(id)) return false;
-    Save.data.coins -= cost;
-    Save.data.upg = Save.data.upg || {};
-    const u = Save.data.upg[id] = Save.data.upg[id] || {};
-    u[stat] = (u[stat] || 0) + 1;
-    Save.save();
-    return true;
+  /* ----------------------------------------------------------- tiers */
+  const TIERS = [
+    { id: 'bronze', name: 'Bronze', min: 0, color: '#d9925e', reward: 0 },
+    { id: 'silver', name: 'Silver', min: 300, color: '#cfd8e6', reward: 120 },
+    { id: 'gold', name: 'Gold', min: 700, color: '#ffcf4a', reward: 200 },
+    { id: 'platinum', name: 'Platinum', min: 1200, color: '#7ff0d8', reward: 300 },
+    { id: 'diamond', name: 'Diamond', min: 1800, color: '#8ab8ff', reward: 420 },
+    { id: 'master', name: 'Master', min: 2600, color: '#d58bff', reward: 600 },
+    { id: 'legend', name: 'Legend', min: 3500, color: '#ff6b7d', reward: 900 },
+  ];
+  const ROMAN = ['', 'I', 'II', 'III'];
+  function tierOf(trophies) {
+    let i = 0;
+    for (let k = 0; k < TIERS.length; k++) if (trophies >= TIERS[k].min) i = k;
+    const T = TIERS[i], next = TIERS[i + 1] || null;
+    const span = next ? next.min - T.min : 1;
+    const into = trophies - T.min;
+    const div = next ? 3 - Math.min(2, Math.floor((into / span) * 3)) : 0;   // III -> II -> I
+    return { i, id: T.id, name: T.name, color: T.color, min: T.min, next, div, label: T.name.toUpperCase() + (div ? ' ' + ROMAN[div] : ''), pct: next ? into / span : 1 };
   }
 
-  /* --------------------------------------------------------------- cards
-     Ascent rewards: after every floor you pick 1 of 3 cards, run-only powers.
-     Each has a rarity; rarer cards are stronger, stranger and drawn less
-     often. max: how many copies can stack in one run. now(run): an instant
-     effect when picked (healing). Fight effects go through the mods object. */
-  const RARITY = {
-    common: { name: 'COMMON', col: '#a9b3c6', pips: 1, w: 58 },
-    rare: { name: 'RARE', col: '#4fa8ff', pips: 2, w: 28 },
-    epic: { name: 'EPIC', col: '#c45bff', pips: 3, w: 11 },
-    legendary: { name: 'LEGENDARY', col: '#ffc53d', pips: 4, w: 3 },
-  };
-  const CARDS = [
-    // common: solid, simple numbers
-    { id: 'berserk', tag: 'POWER', rar: 'common', name: 'BERSERKER', icon: 'fist', col: '#ff6b5a', max: 3, desc: '+12% damage.', apply: m => { m.dmg *= 1.12; } },
-    { id: 'iron', tag: 'DEFENCE', rar: 'common', name: 'IRON SKIN', icon: 'shield', col: '#9fb3d9', max: 3, desc: 'Take 10% less damage.', apply: m => { m.taken *= 0.9; } },
-    { id: 'charge', tag: 'METER', rar: 'common', name: 'OVERCHARGE', icon: 'burst', col: '#ffd34d', max: 2, desc: '+30% super meter gain.', apply: m => { m.meter *= 1.3; } },
-    { id: 'quick', tag: 'SPEED', rar: 'common', name: 'QUICK HANDS', icon: 'clock', col: '#7fd4ff', max: 2, desc: 'Specials recharge 20% faster.', apply: m => { m.cd *= 0.8; } },
-    { id: 'fleet', tag: 'SPEED', rar: 'common', name: 'FLEET', icon: 'haste', col: '#b4ff3d', max: 2, desc: 'Walk 12% faster.', apply: m => { m.speed *= 1.12; } },
-    { id: 'aid', tag: 'HEAL', rar: 'common', name: 'FIRST AID', icon: 'heal', col: '#45e08a', max: 9, desc: 'Heal 35% of your health right now.', now: r => { r.hp = Math.min(1, r.hp + 0.35); } },
-    { id: 'purse', tag: 'COINS', rar: 'common', name: 'POCKET CHANGE', icon: 'coins', col: '#ffd34d', max: 2, desc: '+40% coins from every floor.', now: r => { r.coinMul = (r.coinMul || 1) + 0.4; } },
-    // rare: a twist on how you fight
-    { id: 'vamp', tag: 'HEAL', rar: 'rare', name: 'VAMPIRIC', icon: 'heart', col: '#ff4f7a', max: 2, desc: 'Heal 6% of the damage you deal.', apply: m => { m.lifesteal += 0.06; } },
-    { id: 'regen', tag: 'HEAL', rar: 'rare', name: 'REGENERATION', icon: 'spiritbloom', col: '#45e08a', max: 2, desc: 'Slowly regain health while you fight.', apply: m => { m.regen += 0.006; } },
-    { id: 'spark', tag: 'POWER', rar: 'rare', name: 'BLACK SPARKS', icon: 'bolt', col: '#ff2c4a', max: 2, desc: '+10% Black Spark chance on heavies.', apply: m => { m.bf += 0.1; } },
-    { id: 'guard', tag: 'DEFENCE', rar: 'rare', name: 'IRON GUARD', icon: 'shieldUi', col: '#8fd6ff', max: 1, desc: 'No chip damage; guard drains 40% slower.', apply: m => { m.chipImmune = true; m.guard *= 0.6; } },
-    { id: 'primed', tag: 'METER', rar: 'rare', name: 'PRIMED', icon: 'star', col: '#ffb13d', max: 1, desc: 'Start every floor with half a super.', apply: m => { m.startMeter = Math.max(m.startMeter, 50); } },
-    { id: 'thorns', tag: 'DEFENCE', rar: 'rare', name: 'THORNS', icon: 'thorns', col: '#a06bff', max: 1, desc: 'Foes take damage when you block them.', apply: m => { m.thorns += 20; } },
-    { id: 'adren', tag: 'POWER', rar: 'rare', name: 'ADRENALINE', icon: 'flame', col: '#ff6a3d', max: 1, desc: '+35% damage while below 35% health.', apply: m => { m.adren += 0.35; } },
-    { id: 'feather', tag: 'GIMMICK', rar: 'rare', name: 'FEATHERWEIGHT', icon: 'feathers', col: '#e9f4ff', max: 1, desc: 'Jump 25% higher and float back down.', apply: m => { m.jump *= 1.25; m.fall *= 0.55; } },
-    // epic: changes the shape of a fight
-    { id: 'wind', tag: 'SURVIVAL', rar: 'epic', name: 'SECOND WIND', icon: 'up', col: '#45e08a', max: 1, desc: 'Once per floor, survive a knockout blow.', apply: m => { m.secondWind += 1; } },
-    { id: 'glass', tag: 'POWER', rar: 'epic', name: 'GLASS CANNON', icon: 'glass', col: '#9ff4ff', max: 1, desc: '+50% damage, but take 30% more.', apply: m => { m.dmg *= 1.5; m.taken *= 1.3; } },
-    { id: 'momentum', tag: 'COMBO', rar: 'epic', name: 'MOMENTUM', icon: 'dash', col: '#ff9a3d', max: 1, desc: 'Every hit in a combo adds 5% damage, up to +50%.', apply: m => { m.momentum += 0.05; } },
-    { id: 'after', tag: 'COMBO', rar: 'epic', name: 'AFTERSHOCK', icon: 'quake', col: '#ffcf6a', max: 1, desc: 'Heavies and finishers echo with a second shockwave.', apply: m => { m.after += 0.4; } },
-    { id: 'echo', tag: 'METER', rar: 'epic', name: 'DOUBLE TAP', icon: 'rewind', col: '#7fb6ff', max: 1, desc: 'Your super refunds 40% of the meter.', apply: m => { m.superRefund = Math.max(m.superRefund, 40); } },
-    // legendary: run-defining, loud
-    { id: 'phoenix', tag: 'SURVIVAL', rar: 'legendary', name: 'PHOENIX', icon: 'firebird', col: '#ff8a3d', max: 1, desc: 'Once per run, rise from a knockout with 60% health in a burst of fire.', apply: m => { m.phoenix += 1; } },
-    { id: 'midas', tag: 'COINS', rar: 'legendary', name: 'MIDAS TOUCH', icon: 'goldtouch', col: '#ffd34d', max: 1, desc: 'Every hit you land throws out a coin, and floor rewards double.', apply: m => { m.midas = 1; }, now: r => { r.coinMul = (r.coinMul || 1) + 1; } },
-    { id: 'giant', tag: 'GIMMICK', rar: 'legendary', name: 'GIANT FORM', icon: 'crush', col: '#ffb13d', max: 1, desc: 'Grow 25% bigger: +30% health and damage, a little slower.', apply: m => { m.scale *= 1.25; m.hp *= 1.3; m.dmg *= 1.3; m.speed *= 0.92; } },
-    { id: 'storm', tag: 'COMBO', rar: 'legendary', name: 'CHAIN LIGHTNING', icon: 'storm', col: '#8fe8ff', max: 1, desc: 'Every 4th hit of a combo calls down lightning.', apply: m => { m.storm = 1; } },
-    { id: 'infinite', tag: 'METER', rar: 'legendary', name: 'INFINITE KI', icon: 'infinity', col: '#ff5ad6', max: 1, desc: 'Your super meter fills on its own.', apply: m => { m.kiRegen += 5; } },
-  ];
-  const CARD = Object.fromEntries(CARDS.map(c => [c.id, c]));
-  // three different cards the run can still take, drawn by rarity weight.
-  // Deeper floors and boss rewards tilt the odds toward rarer cards.
-  function offer(owned, opt = {}, rnd = Math.random) {
-    const fl = opt.floor || 1, boss = !!opt.boss;
-    const w = c => {
-      const R = RARITY[c.rar];
-      let k = R.w;
-      if (c.rar === 'legendary') k += fl * 0.35 + (boss ? 12 : 0);
-      if (c.rar === 'epic') k += fl * 0.4 + (boss ? 10 : 0);
-      if (boss && c.rar === 'common') k *= 0.25;
-      return k;
+  /* ------------------------------------------------------------ bots */
+  // Fallback opponents are built like real players: a player-style name, upgrades and a
+  // three-element loadout, all scaled to their rank, so higher ranks meet stronger play.
+  const NAME_A = ['Ash', 'Brisk', 'Cinder', 'Dusk', 'Ember', 'Flint', 'Grit', 'Haze', 'Iris', 'Jolt', 'Kite', 'Lumen', 'Moss', 'Nova', 'Onyx', 'Pike', 'Quill', 'Rook', 'Sable', 'Thistle', 'Umber', 'Vex', 'Wren', 'Zephyr', 'Blaze', 'Echo', 'Frost', 'Gale', 'Pixel', 'Storm'];
+  const NAME_B = ['fang', 'wick', 'spark', 'hollow', 'strike', 'vale', 'crest', 'shade', 'bloom', 'ward', 'drift', 'rune', 'claw', 'fox', 'byte', 'wolf', 'blade', 'star'];
+  function playerName(rng = Math.random) {
+    const pk = arr => arr[Math.floor(rng() * arr.length)], ri = (lo, hi) => lo + Math.floor(rng() * (hi - lo + 1));
+    const a = pk(NAME_A), b = pk(NAME_B), n = ri(2, 99);
+    switch (ri(0, 4)) {
+      case 0: return a + b[0].toUpperCase() + b.slice(1);
+      case 1: return (a + '_' + b).toLowerCase() + n;
+      case 2: return a + n;
+      case 3: return a.toLowerCase() + b;
+      default: return a + b[0].toUpperCase() + b.slice(1) + ri(1, 9);
+    }
+  }
+
+  const BODIES = ['#f1ece4', '#e6e9f2', '#efe6f2', '#e9f0e6', '#f3e9e1', '#e4edf0'];
+  const DUEL_ARENAS = ['Mainland', 'Summit', 'Crossing', 'Islets', 'Drift', 'Twin Peaks'];
+  function statsFrom(up) {
+    return {
+      hp: Math.round((120 + up.vitality * 20) * 1.2), dmgMul: 1 + up.might * 0.1, armor: 1 - up.ward * 0.06, cdMul: 1 - up.focus * 0.06,
+      speedMul: 1 + up.swift * 0.06, jumpMul: 1 + up.swift * 0.03, knockMul: 1 - up.anchor * 0.08,
     };
-    const pool = CARDS.filter(c => (owned[c.id] || 0) < c.max);
-    const out = [];
-    while (out.length < 3 && pool.length) {
-      const tot = pool.reduce((a, c) => a + w(c), 0);
-      let x = rnd() * tot, i = 0;
-      while (i < pool.length - 1 && (x -= w(pool[i])) > 0) i++;
-      out.push(pool.splice(i, 1)[0]);
+  }
+  // how a fallback opponent looks: usually the classic pale body, but often a shop colour
+  // and sometimes a hat, like real players dress up (event exclusives only while that event runs)
+  function rivalLook() {
+    const live = c => !c.event || Meta.winterLive();
+    const cols = COLOURS.filter(c => c.id !== 'snow' && live(c)), hats = HATS.filter(live);
+    return {
+      body: Math.random() < 0.45 && cols.length ? pick(cols).body : pick(BODIES),
+      hat: Math.random() < 0.4 && hats.length ? pick(hats).id : null,
+    };
+  }
+  function makeRival() {
+    const a = Save.data.arena;
+    const tr = Math.max(0, Math.round(a.trophies + rand(-80, 80)));
+    const frac = clamp(0.08 + tr / 3200, 0, 1);   // how far along a player at this rank would be
+    const d = clamp(0.3 + tr / 2200, 0.3, 1.5);
+    const up = {};
+    for (const u of UPGRADES) up[u.id] = clamp(Math.round(u.max * frac * rand(0.75, 1.15)), 0, u.max);
+    // three different elements; higher ranks lean toward the rarer, pricier ones
+    const pool = ELEMENTS.filter(e => e.id !== 'tempo').map(e => ({ id: e.id, w: 1 + ((e.event ? e.tokenPrice : e.price) / 2500) * frac * 4 }));
+    const loadout = [];
+    while (loadout.length < 3 && pool.length) {
+      let r = Math.random() * pool.reduce((t, p) => t + p.w, 0), k = 0;
+      while (k < pool.length - 1 && (r -= pool[k].w) > 0) k++;
+      loadout.push(pool.splice(k, 1)[0].id);
     }
-    return out;
+    const tier = tierOf(tr);
+    return {
+      bot: true, name: playerName(), trophies: tr, tier, title: tier.label, loadout, element: loadout[0],
+      d, upgrades: up, stats: statsFrom(up), ...rivalLook(),
+      realm: randi(0, REALMS.length - 1), arena: pick(DUEL_ARENAS), seed: randi(1, 999),
+    };
+  }
+  /* --------------------------------------------------------- seasons */
+  // Arena seasons follow the calendar quarters (UTC): Jan, Apr, Jul and Oct. October-December
+  // 2026 is Season 1. When a season ends, trophies are halved, the season's best tier pays a
+  // gem reward, tier rewards can be earned again, and a summary is shown on the next visit.
+  const SEASON_REWARD = [40, 100, 180, 280, 400, 560, 800];   // by best tier reached (Bronze..Legend)
+  function seasonOf(t = Date.now()) {
+    const d = new Date(t), y = d.getUTCFullYear(), q = Math.floor(d.getUTCMonth() / 3);
+    return { n: Math.max(1, (y - 2026) * 4 + q - 2), start: Date.UTC(y, q * 3, 1), end: Date.UTC(y, q * 3 + 3, 1) };
+  }
+  function syncSeason() {
+    const a = Save.data.arena, s = seasonOf();
+    if (!a.season) { a.season = s.n; a.seasonPeak = a.trophies; Save.save(); return s; }
+    if (a.season >= s.n) return s;
+    const ended = a.season, before = a.trophies, peak = Math.max(a.seasonPeak || 0, before), pt = tierOf(peak);
+    const after = Math.round(before / 2), reward = SEASON_REWARD[pt.i];
+    a.history = (a.history || []).concat({ season: ended, peak, tier: pt.label, final: before }).slice(-12);
+    a.trophies = after; a.seasonPeak = after; a.streak = 0; a.tiersClaimed = tierOf(after).i; a.season = s.n;
+    Save.data.essence += reward;
+    a.pending = { ended, peak, tier: pt.label, tierId: pt.id, color: pt.color, before, after, reward, next: s.n };
+    Save.save();
+    return s;
+  }
+  function takeSeasonSummary() { syncSeason(); const p = Save.data.arena.pending; if (p) { Save.data.arena.pending = null; Save.save(); } return p || null; }
+
+  // the opponent is ready at once: no search, no waiting
+  async function findMatch() { return makeRival(); }
+
+  /* ----------------------------------------------------------- arena */
+  function recordDuel(won, rival) {
+    syncSeason();
+    const a = Save.data.arena;
+    const before = a.trophies;
+    const diff = clamp(((rival ? rival.trophies : before) - before) / 400, -1, 1);
+    let delta;
+    if (won) {
+      a.wins++; a.streak = a.streak > 0 ? a.streak + 1 : 1; a.bestStreak = Math.max(a.bestStreak, a.streak);
+      delta = Math.round(28 + diff * 6 + Math.min(a.streak - 1, 4) * 2);
+    } else {
+      a.losses++; a.streak = a.streak < 0 ? a.streak - 1 : -1;
+      delta = -Math.round((18 - diff * 4) * (before < TIERS[1].min ? 0.5 : 1));
+    }
+    a.trophies = Math.max(0, before + delta);
+    delta = a.trophies - before;
+    a.peak = Math.max(a.peak, a.trophies);
+    a.seasonPeak = Math.max(a.seasonPeak || 0, a.trophies);
+    // first time in a tier pays its reward once
+    let promoted = null, tierGems = 0;
+    const t = tierOf(a.trophies);
+    while (a.tiersClaimed < t.i) {
+      a.tiersClaimed++;
+      tierGems += TIERS[a.tiersClaimed].reward;
+      promoted = TIERS[a.tiersClaimed];
+    }
+    const gems = (won ? 30 + t.i * 8 : 10) + tierGems;
+    const ev = syncEvent();
+    const tokens = 0;   // event tokens come from event quests only
+    Save.data.essence += gems;
+    Save.save();
+    Platform.submitScore(a.trophies);
+    return { delta, trophies: a.trophies, tier: t, gems, tierGems, tokens, promoted, event: ev };
   }
 
-  /* ---------------------------------------------------------------- mods */
-  const base = () => ({ dmg: 1, taken: 1, meter: 1, cd: 1, speed: 1, hp: 1, bf: 0, lifesteal: 0, exec: 0, guard: 1, chipImmune: false, secondWind: 0, thorns: 0, startMeter: 0,
-    regen: 0, adren: 0, jump: 1, fall: 1, momentum: 0, after: 0, superRefund: 0, phoenix: 0, midas: 0, scale: 1, storm: 0, kiRegen: 0 });
-  // the mods a fighter brings into a fight: upgrades (if allowed) and cards
-  function modsFor(id, opt = {}) {
-    const m = base();
-    if (opt.upgrades) { const r = ranks(id); for (const U of UPGRADES) if (r[U.id]) U.apply(m, r[U.id]); }
-    for (const [cid, n] of Object.entries(opt.cards || {})) for (let k = 0; k < n; k++) if (CARD[cid] && CARD[cid].apply) CARD[cid].apply(m);
-    return m;
-  }
-
-  /* -------------------------------------------------------------- trials */
-  // each check sees one landed hit: (att, def, spec, combo) and returns true when cleared
-  const TRIALS = [
-    { id: 'ender', name: 'FINISHER', desc: 'Land your combo finisher: light, light, heavy.', check: h => h.key === 'hEnd' },
-    { id: 'cancel', name: 'CANCEL', desc: 'Cancel a light or heavy that hits into a special.', check: h => h.kind === 'special' && h.combo >= 2 && h.usedNormal },
-    { id: 'air', name: 'AIR COMBO', desc: 'Launch a foe, then hit them in the air with an air heavy.', check: h => h.key === 'airH' && h.juggled },
-    { id: 'five', name: '5 HITS', desc: 'Land a combo of 5 hits or more.', check: h => h.combo >= 5 },
-    { id: 'super', name: 'SUPER COMBO', desc: 'Land your super as part of a combo.', check: h => h.kind === 'super' && h.combo >= 2 },
+  /* ---------------------------------------------------------- quests */
+  // type: the counter it listens to. max: progress is the best single value, not a sum.
+  const QUEST_POOL = [
+    { type: 'kills', n: [25, 40], gems: [30, 45], text: q => `Defeat ${q.n} foes` },
+    { type: 'ringouts', n: [8, 14], gems: [35, 50], text: q => `Ring out ${q.n} foes` },
+    { type: 'stages', n: [2, 3], gems: [35, 50], text: q => `Clear ${q.n} campaign stages` },
+    { type: 'stars3', n: [1, 2], gems: [40, 55], text: q => `Earn 3 stars on ${q.n} stage${q.n > 1 ? 's' : ''}` },
+    { type: 'duels', n: [2, 3], gems: [35, 50], text: q => `Play ${q.n} Arena matches` },
+    { type: 'duelWins', n: [1, 2], gems: [45, 60], text: q => `Win ${q.n} Arena match${q.n > 1 ? 'es' : ''}` },
+    { type: 'endlessKills', n: [20, 35], gems: [35, 50], text: q => `Defeat ${q.n} foes in Endless` },
+    { type: 'combo', n: [8, 12], gems: [30, 45], max: true, text: q => `Reach a ${q.n}× combo` },
+    { type: 'gems', n: [100, 160], gems: [30, 40], text: q => `Earn ${q.n} gems in battle` },
+    { type: 'elKills', n: [12, 20], gems: [35, 50], el: true, text: q => `Defeat ${q.n} foes with ${(ELEMENT_BY_ID[q.el] || NEUTRAL).name}` },
   ];
-  const TRIAL_PAY = 40;
-  const trialsDone = id => ((Save.data.trials || {})[id] || []);
-  function clearTrial(id, tid) {
-    Save.data.trials = Save.data.trials || {};
-    const list = Save.data.trials[id] = Save.data.trials[id] || [];
-    if (list.includes(tid)) return false;
-    list.push(tid); Save.addCoins(TRIAL_PAY); Save.save();
+  // quest types that only appear in an event's own quests (never as daily quests)
+  const EVENT_ONLY = [
+    { type: 'gifts', text: q => `Grab ${q.n} presents in Winterfest` },
+    { type: 'evStages', text: q => `Clear ${q.n} Winterfest stage${q.n > 1 ? 's' : ''}` },
+    { type: 'snowman', text: q => `Win ${q.n} Snowman Defence${q.n > 1 ? 's' : ''}` },
+    { type: 'evKills', text: q => `Defeat ${q.n} Kramplings` },
+  ];
+  const POOL_BY_TYPE = Object.fromEntries(QUEST_POOL.concat(EVENT_ONLY).map(q => [q.type, q]));
+  const DAILY_BONUS = 60;
+  const round5 = v => Math.max(1, Math.round(v / 5) * 5);
+
+  function syncDaily() {
+    const d = Save.data.daily, t = today();
+    if (d.day === t && d.list.length) return d;
+    const types = QUEST_POOL.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+    d.day = t; d.bonus = false;
+    d.list = types.map(p => {
+      const n = p.n[0] >= 20 ? round5(rand(p.n[0], p.n[1])) : randi(p.n[0], p.n[1]);
+      const q = { type: p.type, n, gems: round5(rand(p.gems[0], p.gems[1])), prog: 0, claimed: false };
+      if (p.el) q.el = pick(Save.unlockedElements()).id;
+      return q;
+    });
+    Save.save();
+    return d;
+  }
+  const questText = q => (POOL_BY_TYPE[q.type] || { text: () => q.type }).text(q);
+
+  /* ---------------------------------------------------------- events */
+  // Events are added by hand: give each one an id, its exclusive element, the dates
+  // it runs (UTC, about a month) and its quests. Outside those dates the Event tab is
+  // empty. An event's element can only be unlocked while that event is live.
+  const EVENTS = [
+    {
+      id: 'syserror', name: 'System Error', element: 'glitch', color: '#ff4fe1', deep: '#19d3ff',
+      start: '2026-11-01T00:00:00Z', end: '2026-12-01T00:00:00Z',
+      tagline: 'Something broke out of the game\'s code. Corrupt, cut, paste and crash your way to the Glitch.',
+    },
+  ].map(e => Object.assign({ kind: 'element' }, e, { start: Date.parse(e.start), end: Date.parse(e.end) }));
+  // Winterfest comes back every year, 1-31 December (UTC). Its rewards are cosmetics:
+  // milestone hats in its 20-stage chapter, and colours / a hat in its token shop.
+  // the years are worked out from today's date, so it keeps coming back with no end year
+  const thisYear = new Date(Date.now()).getUTCFullYear();
+  for (let y = 2026; y <= thisYear + 1; y++) EVENTS.push({
+    id: 'winterfest-' + y, kind: 'winterfest', name: 'Winterfest', element: null, color: '#7fe0ff', deep: '#e2394b',
+    start: Date.UTC(y, 11, 1), end: Date.UTC(y + 1, 0, 1),
+    tagline: 'Kramplings are loose in the snow. Grab the presents, defend the snowmen and take back Winterfest from Frostbeard.',
+  });
+  const CACHE = { cost: 100, gems: 150 };
+  // Event quests: three new ones every day (00:00 UTC), worth 100-120 tokens in total,
+  // so an event element takes several days of play. Spare tokens go to the gem cache.
+  const EVENT_POOL = [
+    { type: 'duels', n: [3, 4] }, { type: 'duelWins', n: [2, 2] }, { type: 'kills', n: [35, 50] },
+    { type: 'ringouts', n: [10, 15] }, { type: 'stages', n: [2, 3] }, { type: 'stars3', n: [1, 2] },
+    { type: 'combo', n: [8, 12], max: true }, { type: 'endlessKills', n: [25, 40] },
+  ];
+  const WINTER_POOL = [
+    { type: 'gifts', n: [8, 14] }, { type: 'evStages', n: [2, 3] }, { type: 'snowman', n: [1, 2] },
+    { type: 'evKills', n: [20, 35] }, { type: 'ringouts', n: [8, 12] }, { type: 'combo', n: [8, 12], max: true },
+  ];
+  function syncEventDaily() {
+    const s = Save.data.event, t = today();
+    if (s.day === t && Array.isArray(s.list) && s.list.length) return s.list;
+    const ev = liveEvent();
+    const pool = ev && ev.kind === 'winterfest' ? WINTER_POOL : EVENT_POOL;
+    const picks = pool.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+    const total = round5(rand(100, 120));
+    const a = round5(total / 3), b = round5(total / 3);
+    const tokens = [a, b, total - a - b];
+    s.day = t;
+    s.list = picks.map((p, i) => ({ type: p.type, n: p.n[0] >= 20 ? round5(rand(p.n[0], p.n[1])) : randi(p.n[0], p.n[1]), tokens: tokens[i], max: !!p.max, prog: 0, claimed: false }));
+    Save.save();
+    return s.list;
+  }
+
+  const liveEvent = () => { const now = Date.now(); return EVENTS.find(e => now >= e.start && now < e.end) || null; };
+  const upcomingEvents = () => EVENTS.filter(e => e.start > Date.now()).sort((a, b) => a.start - b.start);
+  function syncEvent() {
+    const ev = liveEvent(), s = Save.data.event;
+    if (ev && s.id !== ev.id) { Object.assign(s, { cycle: 0, id: ev.id, tokens: 0, prog: {}, claimed: [], day: -1, list: [] }); Save.save(); }
+    return ev;
+  }
+  // null when no event is running
+  function eventState() {
+    const ev = syncEvent();
+    if (!ev) return null;
+    const s = Save.data.event;
+    const quests = syncEventDaily().map((q, i) => Object.assign({}, q, { i, done: q.prog >= q.n, text: questText(q) }));
+    const base = { ev, tokens: s.tokens, quests, refresh: (today() + 1) * DAY, left: ev.end - Date.now(), upcoming: upcomingEvents(), cache: CACHE };
+    if (ev.kind === 'winterfest') {
+      const shop = COLOURS.filter(c => c.event === 'winterfest').map(c => ({ kind: 'colour', id: c.id, name: c.name, cost: c.tokens, owned: Cosmetics.ownsColour(c.id) }))
+        .concat(HATS.filter(h => h.event === 'winterfest' && h.tokens).map(h => ({ kind: 'hat', id: h.id, name: h.name, cost: h.tokens, owned: Cosmetics.ownsHat(h.id) })));
+      const cleared = WINTER_STAGES.filter(w => winterStars(w.i) > 0).length;
+      const stars = WINTER_STAGES.reduce((t, w) => t + winterStars(w.i), 0);
+      return Object.assign(base, { shop, chapter: { cleared, stars, total: WINTER_COUNT } });
+    }
+    return Object.assign(base, { owned: Save.elementOpen(ev.element), price: ELEMENT_BY_ID[ev.element].tokenPrice });
+  }
+  function claimEvent(i) {
+    if (!syncEvent()) return 0;
+    const s = Save.data.event, q = syncEventDaily()[i];
+    if (!q || q.claimed || q.prog < q.n) return 0;
+    q.claimed = true; s.tokens += q.tokens; Save.save();
+    return q.tokens;
+  }
+  function buyEventElement() {
+    const ev = syncEvent();
+    if (!ev) return false;
+    const s = Save.data.event, el = ELEMENT_BY_ID[ev.element];
+    if (Save.elementOpen(el.id) || s.tokens < el.tokenPrice) return false;
+    s.tokens -= el.tokenPrice;
+    Save.grantElement(el.id);
     return true;
   }
+  function buyEventCosmetic(kind, id) {
+    const ev = syncEvent();
+    if (!ev || ev.kind !== 'winterfest') return false;
+    const def = kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id];
+    const s = Save.data.event;
+    if (!def || def.event !== 'winterfest' || !def.tokens || (kind === 'hat' ? Cosmetics.ownsHat(id) : Cosmetics.ownsColour(id)) || s.tokens < def.tokens) return false;
+    s.tokens -= def.tokens;
+    Cosmetics.grant(kind, id);
+    return true;
+  }
+  function buyCache() {
+    const s = Save.data.event;
+    if (!syncEvent() || s.tokens < CACHE.cost) return false;
+    s.tokens -= CACHE.cost; Save.data.essence += CACHE.gems; Save.save();
+    return true;
+  }
+  // the event an exclusive element belongs to: live, upcoming or ended
+  function elementEvent(id) {
+    const e = ELEMENT_BY_ID[id];
+    if (!e || !e.event) return null;
+    const now = Date.now();
+    const evs = EVENTS.filter(x => x.element === id);
+    const ev = evs.find(x => now >= x.start && now < x.end) || evs.filter(x => x.start > now).sort((a, b) => a.start - b.start)[0] || evs[evs.length - 1];
+    return ev ? Object.assign({}, ev, { live: now >= ev.start && now < ev.end, upcoming: ev.start > now }) : null;
+  }
 
-  /* ------------------------------------------------------------ missions
-     Three daily goals, fresh every day, each paying coins, plus a bonus for
-     clearing all three. Events come from fights and menus through track(). */
-  const MISSION_POOL = [
-    { id: 'win', ev: 'win', goal: 3, pay: 80, icon: 'trophy', text: n => `Win ${n} fights` },
-    { id: 'fin', ev: 'finisher', goal: 5, pay: 70, icon: 'burst', text: n => `Land ${n} combo finishers` },
-    { id: 'sup', ev: 'super', goal: 3, pay: 80, icon: 'star', text: n => `Unleash ${n} supers` },
-    { id: 'bf', ev: 'bf', goal: 2, pay: 90, icon: 'bolt', text: n => `Trigger ${n} Black Sparks` },
-    { id: 'c6', ev: 'combo6', goal: 2, pay: 80, icon: 'swords', text: n => `Land ${n} combos of 6+ hits` },
-    { id: 'floor', ev: 'floor', goal: 4, pay: 110, icon: 'up', text: n => `Clear ${n} Ascent floors` },
-    { id: 'lvl', ev: 'level', goal: 3, pay: 80, icon: 'map', text: n => `Clear ${n} levels` },
-    { id: 'blk', ev: 'block', goal: 15, pay: 60, icon: 'shield', text: n => `Block ${n} attacks` },
-    { id: 'rare', ev: 'card', goal: 1, pay: 70, icon: 'cards', text: () => 'Pick a rare or better card in Ascent' },
-    { id: 'streak', ev: 'streak', goal: 3, pay: 100, icon: 'infinity', max: true, text: n => `Reach a Survival streak of ${n}` },
-    { id: 'with', ev: 'winwith', goal: 2, pay: 90, icon: 'user', text: (n, m) => `Win ${n} fights with ${(BY_ID[m.fid] || { name: 'your fighter' }).name}` },
-  ];
-  const MDEF = Object.fromEntries(MISSION_POOL.map(M => [M.id, M]));
-  const MISSION_BONUS = 150;
-  function missions() {
-    const d = Save.data, today = Save.today();
-    if (!d.missions || d.missions.day !== today) {
-      const pool = MISSION_POOL.slice(), list = [];
-      while (list.length < 3 && pool.length) {
-        const M = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-        const m = { id: M.id, n: 0, goal: M.goal, pay: M.pay, claimed: false };
-        if (M.id === 'with') m.fid = d.unlocked[Math.floor(Math.random() * d.unlocked.length)] || 'kaze';
-        list.push(m);
-      }
-      d.missions = { day: today, list, bonus: false };
-      Save.save();
+  /* -------------------------------------------------------- tracking */
+  function track(type, n = 1, ctx = {}) {
+    if (!(n > 0)) return;
+    const d = syncDaily();
+    for (const q of d.list) {
+      if (q.type !== type || q.claimed || q.prog >= q.n || (q.el && q.el !== ctx.el)) continue;
+      const p = POOL_BY_TYPE[q.type];
+      q.prog = Math.min(q.n, p && p.max ? Math.max(q.prog, n) : q.prog + n);
+      if (q.prog >= q.n) notify('QUEST COMPLETE · ' + questText(q).toUpperCase());
     }
-    return d.missions;
-  }
-  const missionDef = m => MDEF[m.id];
-  const missionText = m => (MDEF[m.id] ? MDEF[m.id].text(m.goal, m) : '');
-  // count an event toward today's missions; returns the ones it just completed
-  function track(ev, amt = 1, ctx = {}) {
-    const ms = missions(), done = [];
-    let changed = false;
-    for (const m of ms.list) {
-      const M = MDEF[m.id];
-      if (!M || m.n >= m.goal) continue;
-      if (M.ev === 'winwith') { if (ev !== 'win' || ctx.fid !== m.fid) continue; }
-      else if (M.ev !== ev) continue;
-      const n0 = m.n;
-      m.n = M.max ? Math.max(m.n, Math.min(m.goal, amt)) : Math.min(m.goal, m.n + amt);
-      if (m.n !== n0) changed = true;
-      if (m.n >= m.goal) done.push(m);
+    const ev = syncEvent();
+    if (!ev) return;
+    for (const q of syncEventDaily()) {
+      if (q.type !== type || q.claimed || q.prog >= q.n) continue;
+      q.prog = Math.min(q.n, q.max ? Math.max(q.prog, n) : q.prog + n);
+      if (q.prog >= q.n) notify('EVENT QUEST COMPLETE · ' + questText(q).toUpperCase());
     }
-    if (changed) Save.save();
-    return done;
   }
-  function claimMission(i) {
-    const m = missions().list[i];
-    if (!m || m.claimed || m.n < m.goal) return 0;
-    m.claimed = true; Save.addCoins(m.pay); Save.save();
-    return m.pay;
+  function claimDaily(i) {
+    const d = syncDaily(), q = d.list[i];
+    if (!q || q.claimed || q.prog < q.n) return 0;
+    q.claimed = true; Save.data.essence += q.gems; Save.save();
+    return q.gems;
   }
   function claimBonus() {
-    const ms = missions();
-    if (ms.bonus || !ms.list.every(m => m.claimed)) return 0;
-    ms.bonus = true; Save.addCoins(MISSION_BONUS); Save.save();
-    return MISSION_BONUS;
+    const d = syncDaily();
+    if (d.bonus || !d.list.every(q => q.claimed)) return 0;
+    d.bonus = true; Save.data.essence += DAILY_BONUS; Save.save();
+    return DAILY_BONUS;
   }
-  const claimable = () => { const ms = missions(); return ms.list.filter(m => m.n >= m.goal && !m.claimed).length + (!ms.bonus && ms.list.every(m => m.claimed) ? 1 : 0); };
-
-  /* ------------------------------------------------------------- mastery
-     Every fighter levels up as you play them (1 to 20). Each level pays
-     coins; every fifth level earns a title. */
-  const MASTERY_MAX = 20;
-  const xpNeed = L => 60 + 40 * L;
-  function mastery(id) {
-    let xp = (Save.data.mxp || {})[id] || 0, L = 1;
-    while (L < MASTERY_MAX && xp >= xpNeed(L)) { xp -= xpNeed(L); L++; }
-    return { lv: L, xp, need: L >= MASTERY_MAX ? 0 : xpNeed(L), max: L >= MASTERY_MAX };
-  }
-  const TITLES = [[20, 'GRANDMASTER'], [15, 'MASTER'], [10, 'EXPERT'], [5, 'ADEPT'], [1, 'NOVICE']];
-  const masteryTitle = lv => TITLES.find(([l]) => lv >= l)[1];
-  const levelPay = L => 25 + L * 10;
-  function addXp(id, n) {
-    Save.data.mxp = Save.data.mxp || {};
-    const from = mastery(id).lv;
-    Save.data.mxp[id] = (Save.data.mxp[id] || 0) + Math.max(0, Math.round(n));
-    const m = mastery(id);
-    let coins = 0;
-    for (let L = from + 1; L <= m.lv; L++) coins += levelPay(L);
-    if (coins) Save.addCoins(coins);
-    Save.save();
-    return { gain: Math.round(n), from, to: m.lv, coins, m };
+  // swap one unfinished daily quest for a different one (once a day, offered for a rewarded ad)
+  function rerollDaily(i) {
+    const d = syncDaily(), q = d.list[i];
+    if (!q || q.claimed || q.prog >= q.n || d.rerolled === d.day) return false;
+    const used = new Set(d.list.map(x => x.type));
+    const opts = QUEST_POOL.filter(p => !used.has(p.type));
+    if (!opts.length) return false;
+    const p = pick(opts);
+    const n = p.n[0] >= 20 ? round5(rand(p.n[0], p.n[1])) : randi(p.n[0], p.n[1]);
+    const nq = { type: p.type, n, gems: round5(rand(p.gems[0], p.gems[1])), prog: 0, claimed: false };
+    if (p.el) nq.el = pick(Save.unlockedElements()).id;
+    d.list[i] = nq; d.rerolled = d.day; Save.save();
+    return true;
   }
 
-  return { UPGRADES, MAX_RANK, COST, ranks, totalRank, nextCost, buyRank, RARITY, CARDS, CARD, offer, base, modsFor,
-    missions, missionDef, missionText, track, claimMission, claimBonus, claimable, MISSION_BONUS,
-    MASTERY_MAX, mastery, masteryTitle, addXp, levelPay, TRIALS, TRIAL_PAY, trialsDone, clearTrial };
+  /* ------------------------------------------------------ login streak */
+  // a small gift for each day in a row the game is opened: 7 rising gifts, then it starts again
+  const STREAK_GEMS = [20, 30, 50, 75, 110, 160, 300];
+  function takeStreak() {
+    const s = Save.data.streak, t = today();
+    if (s.last === t) return null;
+    s.n = (s.n % 7) + 1;                // no penalty for a missed day: the next gift simply carries on
+    s.last = t;
+    const gems = STREAK_GEMS[s.n - 1];
+    Save.data.essence += gems; Save.save();
+    return { day: s.n, gems, table: STREAK_GEMS };
+  }
+
+  function dailyState() {
+    const d = syncDaily();
+    return {
+      canReroll: d.rerolled !== d.day,
+      list: d.list.map((q, i) => Object.assign({}, q, { i, text: questText(q), done: q.prog >= q.n })),
+      bonus: d.bonus, bonusGems: DAILY_BONUS, bonusReady: !d.bonus && d.list.every(q => q.claimed),
+      left: (today() + 1) * DAY - Date.now(),
+    };
+  }
+  function claimable() {
+    const d = dailyState(), e = eventState();
+    return {
+      daily: d.list.filter(q => q.done && !q.claimed).length + (d.bonusReady ? 1 : 0),
+      event: e ? e.quests.filter(q => q.done && !q.claimed).length + (e.ev.kind === 'element' && !e.owned && e.tokens >= e.price ? 1 : 0) : 0,
+    };
+  }
+
+  function fmtLeft(ms) {
+    const m = Math.max(0, Math.floor(ms / 60000)), dd = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+    return dd > 0 ? `${dd}D ${h}H` : h > 0 ? `${h}H ${mm}M` : `${Math.max(1, mm)}M`;
+  }
+
+  return {
+    TIERS, EVENTS, tierOf, makeRival, findMatch, recordDuel, seasonOf, syncSeason, takeSeasonSummary,
+    track, claimDaily, claimBonus, dailyState, rerollDaily, takeStreak, eventState, claimEvent, buyEventElement, buyEventCosmetic, buyCache, elementEvent, liveEvent,
+    winterLive: () => { const e = liveEvent(); return !!(e && e.kind === 'winterfest'); },
+    claimable, fmtLeft, onNotify: cb => listeners.push(cb), questText,
+  };
 })();

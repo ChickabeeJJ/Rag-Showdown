@@ -4,132 +4,181 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0c0e15">
-  <meta name="description" content="Rag Showdown - a 1v1 ragdoll fighting game. 16 stickman fighters with anime-style powers, cinematic supers with impact-frame finishers, a 48-level campaign, the Ascent roguelite with collectible power cards, Survival and Training.">
-  <title>Rag Showdown</title>
-  <link rel="stylesheet" href="css/style.css?v=43">
+  <meta name="description" content="Element Rag - a physics ragdoll brawler across eight elemental realms. Unlock 31 elements, knock foes off floating islands, beat 64 stages and bosses, climb the Arena and survive Endless.">
+  <title>Element Rag</title>
+  <link rel="stylesheet" href="css/style.css?v=173">
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
 <body>
   <canvas id="stage" aria-label="Game"></canvas>
 
   <!-- =============================== HUD =============================== -->
   <div id="hud" class="hidden">
-    <div class="hud-top">
-      <div class="hs p1" id="hs0"><div class="pt"><img alt=""></div><div class="col"><div class="nm"><b></b><small></small><span class="wins"></span></div><div class="hp"><i class="lag"></i><i class="fill"></i></div><div class="gd"><i></i></div></div></div>
-      <div class="timer" id="timer"><b>99</b><small>ROUND 1</small><span class="dots" id="waveDots"></span></div>
-      <div class="hs p2" id="hs1"><div class="pt"><img alt=""></div><div class="col"><div class="nm"><b></b><small></small><span class="wins"></span></div><div class="hp"><i class="lag"></i><i class="fill"></i></div><div class="gd"><i></i></div></div></div>
+    <div class="stage-chip" id="stageChip">
+      <span class="chip-emblem" id="chipEmblem"></span>
+      <div class="chip-body">
+        <b id="chipTitle">VERDANT VALE 1-1</b>
+        <div class="chip-sub"><span class="dots" id="waveDots"></span><span id="chipSub">3 FOES</span></div>
+      </div>
     </div>
-    <div class="hud-chip hidden" id="hudChip"></div>
-    <div class="hud-right"><button class="round" id="btnPause" aria-label="Pause"><span class="ic" data-icon="pause"></span></button></div>
-    <div class="combo-pop p1 hidden" id="combo0"><b>0</b><span>HITS</span><em>0 DMG</em></div>
-    <div class="combo-pop p2 hidden" id="combo1"><b>0</b><span>HITS</span><em>0 DMG</em></div>
-    <div class="sm p1" id="sm0"><b>SUPER</b><div class="trk"><i></i></div></div>
-    <div class="sm p2" id="sm1"><b>SUPER</b><div class="trk"><i></i></div></div>
-    <div class="skillbar" id="skillbar"></div>
+    <div class="bossbar hidden" id="bossBar">
+      <div class="boss-top"><span class="chip-emblem" id="bossEmblem"></span><b id="bossName">BOSS</b></div>
+      <div class="boss-track"><div class="boss-fill" id="bossFill"></div></div>
+      <small id="bossTitle"></small>
+    </div>
+    <div class="hud-right">
+      <button class="round" id="btnPause" aria-label="Pause"><span class="ic" data-icon="pause"></span></button>
+    </div>
+
+    <div class="combo hidden" id="combo"><b id="comboNum">0</b><span>COMBO</span></div>
+    <div class="banner hidden" id="banner"><span id="bannerText">WAVE 1</span></div>
+    <div class="count hidden" id="count" aria-live="assertive"><b id="countText">3</b></div>
+
+    <div class="dock" id="dock"></div>
+    <div class="skillbar" id="skillbar">
+      <div class="skill" data-i="1"><span class="sk-icon"></span><b class="sk-name"></b><kbd class="sk-key">Q</kbd><span class="sk-cd"></span></div>
+      <div class="skill" data-i="2"><span class="sk-icon"></span><b class="sk-name"></b><kbd class="sk-key">E</kbd><span class="sk-cd"></span></div>
+    </div>
+    <div class="abilities" id="abilities">
+      <button class="orb orb-p1" data-act="p1"><span class="ring"></span><span class="orb-icon"></span><span class="cd-num"></span><kbd>Q</kbd></button>
+      <button class="orb orb-p2" data-act="p2"><span class="ring"></span><span class="orb-icon"></span><span class="cd-num"></span><kbd>E</kbd></button>
+      <button class="orb orb-main" data-act="attack"><span class="ring"></span><span class="orb-icon"></span><span class="cd-num"></span><kbd>CLICK</kbd></button>
+      <button class="orb orb-jump" data-act="jump"><span class="orb-icon"><span class="ic" data-icon="up"></span></span></button>
+    </div>
+    <div class="joy" id="joy"><div class="joy-base"></div><div class="joy-knob" id="joyKnob"></div></div>
     <div class="coach hidden" id="coach"><p id="coachText"></p></div>
-    <div class="trials hidden" id="trials"></div>
     <div class="tut hidden" id="tut">
       <div class="tut-dots" id="tutDots"></div>
       <div class="tut-vis" id="tutVis"></div>
       <div class="tut-label"><b id="tutText">MOVE</b><span id="tutCount"></span></div>
-      <p class="tut-hint" id="tutHint"></p>
       <button class="tut-skip" id="tutSkip">SKIP<span class="ic" data-icon="next"></span></button>
-    </div>
-    <div class="tpad" id="tpad">
-      <div class="joy" id="joy"><div class="joy-base"></div><div class="joy-knob" id="joyKnob"></div></div>
-      <div class="orbs" id="orbs"></div>
     </div>
   </div>
 
   <!-- =============================== HOME =============================== -->
   <section id="home" class="screen">
     <div class="home-panel">
-      <h1 class="title" aria-label="Rag Showdown"><span class="t1" aria-hidden="true"><i style="--i:0">R</i><i style="--i:1">A</i><i style="--i:2">G</i></span><span class="t2" aria-hidden="true"><i>SHOWDOWN</i></span><span class="tag">ANIME RAGDOLL FIGHTER</span></h1>
+      <h1 class="title" aria-label="Element Rag"><span class="t1" aria-hidden="true"><i style="--i:0">E</i><i style="--i:1">L</i><i style="--i:2">E</i><i style="--i:3">M</i><i style="--i:4">E</i><i style="--i:5">N</i><i style="--i:6">T</i></span><span class="t2" aria-hidden="true"><i>RAG</i></span></h1>
       <div class="home-menu">
-        <button class="btn primary big" id="btnPlay"><span class="ic" data-icon="play"></span><span class="bt"><b>PLAY</b><small id="playSub">LEVEL 1-1</small></span></button>
-        <div class="btn-row">
-          <button class="btn mode" id="btnAscent"><span class="ic" data-icon="up"></span><span class="bt"><b>ASCENT</b><small id="ascSub"></small></span></button>
-          <button class="btn mode" id="btnSurvival"><span class="ic" data-icon="infinity"></span><span class="bt"><b>SURVIVAL</b><small id="survSub">BEST 0</small></span></button>
+        <button class="btn primary big" id="btnPlay"><span class="ic" data-icon="play"></span><span class="bt"><b>PLAY</b><small id="playSub">STAGE 1-1</small></span><svg class="play-trace" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="trace-halo" pathLength="1000" d="M 4 1 H 99 V 34 L 96 39 H 1 V 6 Z"></path><path class="trace-line" pathLength="1000" d="M 4 1 H 99 V 34 L 96 39 H 1 V 6 Z"></path></svg></button>
+        <div class="btn-row duo">
+          <button class="btn mode arena" id="btnArena"><span class="ic" data-icon="swords"></span><span class="bt"><b>ARENA</b><small id="arenaSub">BRONZE III</small></span></button>
+          <button class="btn mode" id="btnEndless"><span class="ic" data-icon="infinity"></span><span class="bt"><b>ENDLESS</b><small id="endlessSub">BEST 0</small></span></button>
         </div>
         <div class="btn-row">
-          <button class="btn tile" id="btnLevels"><span class="ic" data-icon="map"></span><b>LEVELS</b></button>
-          <button class="btn tile" id="btnRoster"><span class="ic" data-icon="user"></span><b>FIGHTERS</b><i class="note hidden" id="rosterNote"></i></button>
-          <button class="btn tile" id="btnTraining"><span class="ic" data-icon="dummy"></span><b>TRAINING</b></button>
+          <button class="btn tile" data-open="stages"><span class="ic" data-icon="map"></span><b>STAGES</b></button>
+          <button class="btn tile" data-open="codex"><span class="ic" data-icon="shop"></span><b>SHOP</b></button>
+          <button class="btn tile" data-open="forge"><span class="ic" data-icon="hammer"></span><b>UPGRADES</b><i class="note hidden" id="homeForge"></i></button>
         </div>
       </div>
-      <div class="pick-card" id="homePick"></div>
-      <div class="daily" id="daily"></div>
+      <div class="loadout-card" id="homeLoadout"></div>
     </div>
-    <button class="event-card ol" id="btnEvent" aria-label="Open the event"></button>
+    <nav class="live-rail" id="homeRail" aria-label="Live">
+      <button class="rail-card event" data-hub="event" id="railEvent"></button>
+      <button class="rail-card" data-hub="quests" id="railQuests"></button>
+      <button class="rail-card" data-hub="ranks" id="railRanks"></button>
+    </nav>
     <div class="corner tr">
-      <div class="pill user hidden" id="homeUser"><span class="ic" data-icon="user"></span><b></b></div>
+      <button class="pill user hidden" id="userChip"></button>
       <div class="pill stars"><span class="ic star" data-icon="star"></span><b id="homeStars">0</b></div>
-      <div class="pill"><span class="ic coin" data-icon="coins"></span><b class="coin-val">0</b></div>
-      <button class="round" id="btnHow" aria-label="How to play"><span class="ic" data-icon="book"></span></button>
-      <button class="round" id="btnSettings" aria-label="Settings"><span class="ic" data-icon="gear"></span></button>
+      <div class="pill"><span class="ic gem" data-icon="gem"></span><b class="essence-val">0</b></div>
+      <button class="round" data-open="settings" aria-label="Settings"><span class="ic" data-icon="gear"></span></button>
     </div>
   </section>
 
-  <!-- ============================== LEVELS ============================== -->
-  <section id="levels" class="screen hidden">
+  <!-- =============================== MAP =============================== -->
+  <section id="map" class="screen hidden">
     <header class="bar">
       <button class="round" data-back aria-label="Back"><span class="ic" data-icon="back"></span></button>
-      <nav class="seg" id="chapterTabs"></nav>
-      <div class="pill stars"><span class="ic star" data-icon="star"></span><b id="levelStars">0</b></div>
+      <nav class="seg" id="realmTabs"></nav>
+      <button class="btn small ev-tab hidden" id="mapEvent"><span class="ic" data-icon="snow"></span><b>WINTERFEST</b></button>
+      <button class="btn small" data-open="loadout"><b>LOADOUT</b></button>
     </header>
-    <div class="realm-head" id="chapterHead"></div>
-    <div class="stage-grid six" id="levelGrid"></div>
-    <div class="lv-foot" id="levelFoot"></div>
+    <div class="realm-head" id="realmHead"></div>
+    <div class="stage-grid" id="stageGrid"></div>
   </section>
 
-  <!-- =============================== EVENT =============================== -->
-  <section id="event" class="screen hidden">
+  <!-- ============================== CODEX ============================== -->
+  <section id="codex" class="screen hidden">
     <header class="bar">
       <button class="round" data-back aria-label="Back"><span class="ic" data-icon="back"></span></button>
-      <h2 id="evTitle">EVENTS</h2>
-      <div class="pill ev-tok" id="evTok"></div>
-      <div class="pill"><span class="ic coin" data-icon="coins"></span><b class="coin-val">0</b></div>
+      <h2>SHOP</h2>
+      <nav class="seg shop-tabs" id="shopTabs">
+        <button data-shop="elements" class="active"><span class="ic" data-icon="swirl"></span><b>ELEMENTS</b></button>
+        <button data-shop="items"><span class="ic" data-icon="heal"></span><b>ITEMS</b></button>
+        <button data-shop="hats"><span class="ic" data-icon="crown"></span><b>ACCESSORIES</b></button>
+        <button data-shop="colours"><span class="ic" data-icon="prism"></span><b>COLOURS</b></button>
+      </nav>
+      <div class="pill" id="codexCountPill"><span class="ic" data-icon="swirl"></span><b id="codexCount">1/12</b></div>
+      <div class="pill"><span class="ic gem" data-icon="gem"></span><b class="essence-val">0</b></div>
     </header>
-    <div class="ev-wrap" id="evWrap"></div>
-  </section>
-
-  <!-- ============================== SELECT ============================== -->
-  <section id="select" class="screen hidden">
-    <header class="bar">
-      <button class="round" data-back aria-label="Back"><span class="ic" data-icon="back"></span></button>
-      <h2 id="selTitle">CHOOSE YOUR FIGHTER</h2>
-      <div class="pill"><span class="ic coin" data-icon="coins"></span><b class="coin-val">0</b></div>
-    </header>
-    <div class="sel">
-      <div class="sel-grid card" id="selGrid"></div>
-      <div class="sel-detail card" id="selDetail"></div>
+    <div class="codex">
+      <div class="codex-browse card">
+        <div class="el-tools" id="codexTools"></div>
+        <div class="el-grid" id="codexList"></div>
+      </div>
+      <div class="codex-detail card" id="codexDetail"></div>
+    </div>
+    <div class="shop hidden" id="shopPane">
+      <div class="shop-browse card"><div class="shop-grid" id="shopGrid"></div></div>
+      <div class="shop-detail card" id="shopDetail"></div>
     </div>
   </section>
 
+  <!-- ============================== FORGE ============================== -->
+  <section id="forge" class="screen hidden">
+    <header class="bar">
+      <button class="round" data-back aria-label="Back"><span class="ic" data-icon="back"></span></button>
+      <h2>UPGRADES</h2>
+      <div class="pill"><span class="ic gem" data-icon="gem"></span><b class="essence-val">0</b></div>
+    </header>
+    <div class="forge" id="forgeGrid"></div>
+  </section>
+
+  <!-- ============================ LIVE HUB ============================ -->
+  <section id="hub" class="screen hidden">
+    <header class="bar">
+      <button class="round" data-back aria-label="Back"><span class="ic" data-icon="back"></span></button>
+      <nav class="seg hub-tabs" id="hubTabs">
+        <button data-tab="event"><span class="ic" data-icon="token"></span>EVENT<i class="dot hidden"></i></button>
+        <button data-tab="quests"><span class="ic" data-icon="scroll"></span>QUESTS<i class="dot hidden"></i></button>
+        <button data-tab="ranks"><span class="ic" data-icon="ranks"></span>RANKS</button>
+      </nav>
+      <div class="pill"><span class="ic gem" data-icon="gem"></span><b class="essence-val">0</b></div>
+    </header>
+    <div class="hub-body" id="hubBody"></div>
+  </section>
+
+  <div id="previewBar" class="preview-bar hidden"></div>
   <div id="modal" class="modal hidden"><div class="sheet" id="sheet"></div></div>
+  <div id="cgBanner" class="ad-slot hidden" aria-label="Advertisement"></div>
   <div id="toasts"></div>
+  <div id="versus" class="hidden" aria-live="polite"></div>
   <div id="bars" aria-hidden="true"><i style="--i:4"></i><i style="--i:3"></i><i style="--i:5"></i><i style="--i:2"></i><i style="--i:6"></i><i style="--i:1"></i><i style="--i:7"></i><i style="--i:0"></i><i style="--i:8"></i></div>
+  <div id="rotate" class="hidden" role="dialog" aria-label="Best played sideways"><div class="rot-card">
+    <div class="rot-phone" aria-hidden="true"><i class="rot-screen"><b></b><b></b><span></span></i></div>
+    <h3>BEST PLAYED SIDEWAYS</h3>
+    <p>Turn your phone for a wider view of the arena and roomier controls. Portrait works too.</p>
+    <button class="btn primary" id="btnRotateOk"><b>PLAY IN PORTRAIT</b></button>
+  </div></div>
 
-  <div id="rotate" class="hidden"><div><span class="ic" data-icon="rotate"></span><p>TURN YOUR DEVICE SIDEWAYS</p><small>Rag Showdown is made for landscape.</small><button class="btn primary" id="btnRotateOk"><b>PLAY ANYWAY</b></button></div></div>
-
-  <!-- CrazyGames SDK v3 (js/platform.js wraps it; the game runs without it) -->
-  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
-  <script src="js/util.js?v=43"></script>
-  <script src="js/platform.js?v=43"></script>
-  <script src="js/icons.js?v=43"></script>
-  <script src="js/audio.js?v=43"></script>
-  <script src="js/rag.js?v=43"></script>
-  <script src="js/fx.js?v=43"></script>
-  <script src="js/fighters.js?v=43"></script>
-  <script src="js/save.js?v=43"></script>
-  <script src="js/campaign.js?v=43"></script>
-  <script src="js/meta.js?v=43"></script>
-  <script src="js/events.js?v=43"></script>
-  <script src="js/stage.js?v=43"></script>
-  <script src="js/input.js?v=43"></script>
-  <script src="js/ai.js?v=43"></script>
-  <script src="js/game.js?v=43"></script>
-  <script src="js/evscene.js?v=43"></script>
-  <script src="js/ui.js?v=43"></script>
-  <script src="js/main.js?v=43"></script>
+  <script src="js/util.js?v=173"></script>
+  <script src="js/platform.js?v=173"></script>
+  <script src="js/audio.js?v=173"></script>
+  <script src="js/elements.js?v=173"></script>
+  <script src="js/realms.js?v=173"></script>
+  <script src="js/winterfest.js?v=173"></script>
+  <script src="js/progress.js?v=173"></script>
+  <script src="js/cosmetics.js?v=173"></script>
+  <script src="js/meta.js?v=173"></script>
+  <script src="js/ragdoll.js?v=173"></script>
+  <script src="js/world.js?v=173"></script>
+  <script src="js/fx.js?v=173"></script>
+  <script src="js/game.js?v=173"></script>
+  <script src="js/icons.js?v=173"></script>
+  <script src="js/rhythm.js?v=173"></script>
+  <script src="js/titlefx.js?v=173"></script>
+  <script src="js/ui.js?v=173"></script>
+  <script src="js/main.js?v=173"></script>
 </body>
 </html>

@@ -1,1700 +1,2225 @@
 'use strict';
 /* =========================================================================
-   UI: home (with a CPU demo fight behind it), the level map and campaign
-   (PLAY drops you straight into your next level; a new player boots
-   straight into level 1-1 with a guide that teaches as you fight, and tips
-   pop up later the first time they matter), fighter select / roster shop,
-   Ascent (a roguelite climb), Survival, Training (with trials), upgrades,
-   result sheets, pause,
-   settings, the fight HUD and the touch pad. Built on Element Rag's UI.
+   UI: home, campaign, loadout editor, elements, upgrades, settings/pause/
+   results, the battle HUD and touch controls. Stages start immediately
+   with the saved loadout; the loadout is edited only when the player
+   wants to (home card, map bar or pause menu).
    ========================================================================= */
 
 const UI = (() => {
   const $ = id => document.getElementById(id);
-  const U = { screen: 'home', run: null, sel: null, fightOn: false };
-  const STAGE_IDS = ['dojo', 'city', 'temple', 'forest', 'snow', 'void', 'crater', 'arena'];
-  const KEYS = { sp1: 'Q', sp2: 'E', super: 'F' };
-  const MOUSE = side => `<svg class="mouse-ic ${side}" viewBox="0 0 26 36" aria-hidden="true"><rect x="2" y="2" width="22" height="32" rx="11" fill="none" stroke="currentColor" stroke-width="2.4"/><path class="btnL" d="M13 2.6V15H2.6v-2A10.4 10.4 0 0 1 13 2.6z"/><path class="btnR" d="M13 2.6V15h10.4v-2A10.4 10.4 0 0 0 13 2.6z"/><path d="M13 3v12M2.5 15h21" stroke="currentColor" stroke-width="2"/></svg>`;
-  const isTouch = () => document.body.classList.contains('touch');
-  // the control for an action, drawn the way this device presses it: mouse
-  // buttons and keys on desktop, small copies of the on-screen buttons on touch
-  const TB = (icon, c, lbl) => `<span class="tb" style="--c:${c};--d:${shade(c)}" title="${lbl}">${Icons.svg(icon)}</span>`;
-  function keyFor(k, def) {
-    const m = def ? def.moves : null, c = def ? def.color : '#ffffff';
-    if (isTouch()) {
-      switch (k) {
-        case 'l': return TB('fist', '#ffc933', 'LIGHT');
-        case 'h': return TB('burst', '#ff8a4a', 'HEAVY');
-        case 'sp1': return TB(m.sp1.icon, c, 'SP 1');
-        case 'sp2': return TB(m.sp2.icon, c, 'SP 2');
-        case 'super': return TB(m.super.icon, c, 'SUPER');
-      }
-    }
-    switch (k) {
-      case 'l': return MOUSE('l');
-      case 'h': return MOUSE('r');
-      default: return `<kbd>${KEYS[k]}</kbd>`;
-    }
-  }
-  const seqFor = (keys, def) => keys.map(k => keyFor(k, def)).join('');
+  let current = 'home';
+  let mapRealm = 0;
+  let codexSel = 'wind';
+  let lastStart = null;
+  let hudCache = {};
+  let coachStep = 0;
+  let rotateDismissed = false;
+  let returnTo = 'home';
 
-  /* ------------------------------------------------------------ helpers */
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const colorOf = id => (ELEMENT_BY_ID[id] || NEUTRAL).color;
+  function applyAccentTheme(id = Save.loadout()[0]) {
+    const el = ELEMENT_BY_ID[id] || NEUTRAL;
+    document.documentElement.style.setProperty('--acc', el.color);
+    document.documentElement.style.setProperty('--acc-hi', `color-mix(in srgb, ${el.color} 82%, white)`);
+  }
+  const hex = (id, cls = '') => `<span class="hex ${cls}" style="--c:${colorOf(id)}">${elementIcon(id)}</span>`;
+  const NAME = id => (ELEMENT_BY_ID[id] || NEUTRAL).name.toUpperCase();
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ic = (name, cls = '') => `<span class="ic ${cls}" data-icon="${name}"></span>`;
-  const pt = (def, cls = '') => `<span class="pt ${cls}" style="--c:${def.color}"><img alt="" src="${Portraits.url(def)}"></span>`;
-  const shade = c => mixHex(c, '#000000', 0.45);
-  function toast(msg, ms = 2700) {
-    const t = document.createElement('div');
-    t.className = 'toast'; t.textContent = msg;
-    $('toasts').appendChild(t);
-    setTimeout(() => t.remove(), ms);
+  // key labels follow the player's keyboard layout (AZERTY shows Z/Q/S/D, etc.)
+  const keyNames = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', KeyQ: 'Q', KeyE: 'E', KeyP: 'P' };
+  const key = code => keyNames[code] || code;
+  const KEYS = ['CLICK', 'Q', 'E'];
+  async function loadKeyLayout() {
+    try {
+      const map = await navigator.keyboard.getLayoutMap();
+      for (const c of Object.keys(keyNames)) { const v = map.get(c); if (v && /^\S$/.test(v)) keyNames[c] = v.toUpperCase(); }
+      KEYS[1] = key('KeyQ'); KEYS[2] = key('KeyE');
+      document.querySelector('.orb-p1 kbd').textContent = KEYS[1];
+      document.querySelector('.orb-p2 kbd').textContent = KEYS[2];
+      document.querySelectorAll('.sk-key').forEach((k, i) => { k.textContent = KEYS[i + 1]; });
+    } catch (e) { /* layout API not available: keep QWERTY labels */ }
   }
-  function coinsUI() { document.querySelectorAll('.coin-val').forEach(e => { e.textContent = fmt(Save.data.coins); }); }
-  function hydrate(root) { Icons.hydrate(root || document); }
-
-  function openSheet(html, cls = '') {
-    const m = $('modal'), sh = $('sheet');
-    $('coach').classList.add('hidden');
-    // a sheet replaces the fight's banners: drop any WINS / K.O. callout still on screen
-    if (typeof Game !== 'undefined' && Game.callouts && /result/.test(cls)) Game.callouts.length = 0;
-    // a won fight gets the victory layout: the winner's art on a slash of their
-    // colour on the left, the results on the right
-    const vic = /result/.test(cls) && /<h2 class="win"/.test(html) && typeof Game !== 'undefined' && Game.cfg && BY_ID[Game.cfg.p1];
-    if (vic) {
-      const id = Game.cfg.p1, base = BY_ID[id], sk = typeof Skins !== 'undefined' ? Skins.equipped(id) : null, def = sk ? Skins.def(id, sk) : base;
-      const perfect = Game.fighters && Game.fighters[0] && Game.fighters[0].hp >= Game.fighters[0].maxHp;
-      html = `<div class="vic-art" style="--c:${base.color};--c2:${base.aura || base.color}"><span class="vic-bg"></span><span class="vic-rays"></span><span class="vic-lines"></span>
-        <img alt="" src="${fullBody(def, 300, 380)}">
-        <div class="vic-id"><small>${perfect ? 'PERFECT VICTORY' : 'VICTORY'}</small><b>${base.name}</b><em>${esc(base.title)}</em></div></div>
-        <div class="vic-body">${html}</div>`;
-      cls += ' victory';
-    }
-    sh.className = 'sheet ' + cls;
-    sh.onclick = null;
-    U.sheetDismiss = null;
-    clearInterval(U.countTimer);
-    sh.innerHTML = html;
-    m.classList.remove('hidden');
-    document.body.classList.add('modal-open');
-    hydrate(sh);
-    Input.enable(false);
-    return sh;
-  }
-  // after a win the next level starts by itself, Element Rag style; touching
-  // the panel (or any key but Enter) keeps you on it
-  function autoNext(btn, sec) {
-    if (U.noAutoNext) return;
-    btn.classList.add('auto'); btn.style.setProperty('--auto', sec + 's');
-    clearTimeout(U.autoT);
-    U.autoT = setTimeout(() => { if (btn.isConnected && U.modalOpen()) btn.click(); }, sec * 1000);
-    const stop = e => {
-      if (e.type === 'keydown' && (e.code === 'Enter' || e.code === 'Space')) return;
-      if (e.target && e.target.closest && e.target.closest('.btn')) return;
-      clearTimeout(U.autoT); btn.classList.remove('auto');
-      window.removeEventListener('keydown', stop, true); $('sheet').removeEventListener('pointerdown', stop);
-    };
-    window.addEventListener('keydown', stop, true); $('sheet').addEventListener('pointerdown', stop);
-  }
-  function closeSheet() {
-    clearTimeout(U.autoT);
-    $('modal').classList.add('hidden');
-    document.body.classList.remove('modal-open');
-    $('sheet').innerHTML = '';
-    clearInterval(U.countTimer);
-    if (U.fightOn && !Game.paused) Input.enable(true);
-  }
-  U.modalOpen = () => !$('modal').classList.contains('hidden');
-
-  // the menu panel covers the left of the screen, so the background fight is
-  // framed in the part you can actually see
-  function homeShift() {
-    const panel = document.querySelector('#home .home-panel');
-    if (U.screen !== 'home' || !panel) { Game.viewShift = 0; Game.viewFrac = 1; return; }
-    const right = panel.getBoundingClientRect().right, w = window.innerWidth;
-    if (right >= w * 0.85) { Game.viewShift = 0; Game.viewFrac = 1; return; }
-    Game.viewShift = (right + w) / 2 - w / 2;
-    Game.viewFrac = (w - right) / w;
-  }
-  U.homeShift = homeShift;
-  function show(name) {
-    U.screen = name;
-    for (const id of ['home', 'select', 'levels', 'event']) $(id).classList.toggle('hidden', id !== name);
-    $('hud').classList.toggle('hidden', name !== null || !U.fightOn);
-    document.body.classList.toggle('playing', name === null);
-    if (name === 'home') renderHome();
-    requestAnimationFrame(homeShift);
-    coinsUI();
-    checkRotate();
-  }
-
-  function transition(mid, fast) {
-    const bars = $('bars');
-    bars.className = 'in' + (fast ? ' fast' : '');
-    clearTimeout(U.trT1); clearTimeout(U.trT2);
-    U.trT1 = setTimeout(() => {
-      try { mid(); } catch (e) { console.error(e); }
-      bars.className = 'out' + (fast ? ' fast' : '');
-      U.trT2 = setTimeout(() => { bars.className = ''; }, fast ? 700 : 1400);
-    }, fast ? 560 : 1280);
-  }
-
-  /* --------------------------------------------------------------- init */
-  U.init = function () {
-    hydrate();
-    $('btnPlay').onclick = () => { Sfx.play('fight'); playLevel(Campaign.next(), true); };   // PLAY cuts straight in, no bars
-    // a signed-in CrazyGames player sees their name on the home screen
-    Platform.onUser(u => { const el = $('homeUser'); if (!el) return; el.classList.toggle('hidden', !u); el.querySelector('b').textContent = u ? u.name : ''; });
-    $('btnLevels').onclick = () => { Sfx.play('ui'); openLevels(); };
-    $('btnEvent').onclick = () => { Sfx.play('ui'); openEvent(); };
-    // ASCENT starts at once with the fighter you already picked
-    $('btnRotateOk').onclick = () => { Sfx.play('ui'); U.rotateOk = true; checkRotate(); };
-    $('btnAscent').onclick = () => { Sfx.play('fight'); startAscent(Save.owned(Save.data.lastPick) ? Save.data.lastPick : 'kaze'); };
-    $('btnSurvival').onclick = () => { Sfx.play('ui'); openSelect('survival'); };
-    $('btnTraining').onclick = () => { Sfx.play('ui'); openSelect('training'); };
-    $('btnRoster').onclick = () => { Sfx.play('ui'); openSelect('roster'); };
-    $('btnHow').onclick = () => { Sfx.play('ui'); openHow(); };
-    $('btnSettings').onclick = () => { Sfx.play('ui'); openSettings(); };
-    $('btnPause').onclick = () => U.openPause();
-    document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => { Sfx.play('uiBack'); const wasPreview = Game.cfg && Game.cfg.preview; show('home'); if (wasPreview) { U.previewId = null; startDemo(); } }; });
-    $('modal').addEventListener('pointerdown', e => { if (e.target === $('modal') && U.sheetDismiss) { const f = U.sheetDismiss; U.sheetDismiss = null; f(); } });
-    setupTouch();
-    Sfx.setSfx(Save.data.settings.sfx); Sfx.setMusic(Save.data.settings.music);
-    // wrap hits so the guide and tips can react to what happens in the fight
-    const rawHit = Game.hit;
-    Game.hit = function (att, def, spec, x, y, act) { const r = rawHit.apply(this, arguments); if (r) onFightHit(att, def, spec, r, act); return r; };
-    if (!Save.data.tutorialDone && !U.noAutoStart) {
-      // a brand-new player goes straight into the first level; the guide teaches as they fight
-      playLevel(Campaign.levels[0], true);
-    } else {
-      show('home');
-      startDemo();
-    }
-  };
-
-  /* -------------------------------------------------------------- demo */
-  function startDemo() {
-    U.fightOn = false;
-    Input.enable(false);
-    $('hud').classList.add('hidden');
-    const ids = ROSTER.map(d => d.id);
-    const a = pick(ids); let b = pick(ids); if (b === a) b = ids[(ids.indexOf(a) + 3) % ids.length];
-    Game.speed = U.testSpeed || 1;
-    Game.startMatch({ p1: a, p2: b, ctrls: [new CpuCtrl(randi(4, 7)), new CpuCtrl(randi(4, 7))], stage: pick(STAGE_IDS), mode: 'demo', toWin: 2,
-      onEnd: () => setTimeout(() => { if (!U.fightOn) startDemo(); }, 1200) });
-    Sfx.music('menu');
-  }
-
-  /* -------------------------------------------------------------- home */
-  function renderHome() {
-    const d = Save.data;
-    const def = BY_ID[d.lastPick] || ROSTER[0];
-    const nx = Campaign.next();
-    $('playSub').textContent = `LEVEL ${nx.label} · ${CHAPTERS[nx.c].name}`;
-    $('homeStars').textContent = Campaign.stars();
-    $('survSub').textContent = `BEST ${d.survivalBest}`;
-    $('ascSub').textContent = d.ascentBest ? `BEST FLOOR ${d.ascentBest}` : `AS ${(BY_ID[d.lastPick] || ROSTER[0]).name}`;
-    const ms0 = Meta.mastery(def.id);
-    renderEventCard();
-    $('homePick').innerHTML = `${pt(Skins.def(def.id, Skins.equipped(def.id)))}<div class="hp-mid"><small>YOUR FIGHTER</small><b>${def.name}</b><span class="hp-xp"><em style="color:${def.color}">LV ${ms0.lv}</em>${xpBar(ms0, def.color)}</span></div><button class="btn small" id="homeChange"><b>CHANGE</b></button>`;
-    $('homeChange').onclick = () => { Sfx.play('ui'); openSelect('roster'); };
-    const canBuy = ROSTER.some(f => !Save.owned(f.id) && !f.eventOnly && d.coins >= f.price);
-    $('rosterNote').classList.toggle('hidden', !canBuy);
-    // daily missions: three goals and their progress, one tap to open
-    const ms = Meta.missions(), cl = Meta.claimable(), doneN = ms.list.filter(m => m.n >= m.goal).length;
-    $('daily').className = 'daily missions-card' + (cl ? ' ready' : '');
-    $('daily').innerHTML = `${ic(cl ? 'gift' : 'scroll')}<span class="mc-t"><b>DAILY MISSIONS</b><small>${cl ? `${cl} REWARD${cl > 1 ? 'S' : ''} TO CLAIM` : `${doneN} / ${ms.list.length} DONE · ${Save.dailyReady() ? 'FIRST WIN TODAY +100' : 'NEW ONES TOMORROW'}`}</small></span><span class="mc-pips">${ms.list.map(m => `<i style="--p:${m.n / m.goal}" class="${m.claimed ? 'claimed' : m.n >= m.goal ? 'done' : ''}"></i>`).join('')}</span>${cl ? `<em>${cl}</em>` : ''}`;
-    $('daily').onclick = () => { Sfx.play('ui'); openMissions(); };
-    hydrate($('home'));
-    coinsUI();
-  }
-
-  // a mastery XP bar
-  function xpBar(m, col) {
-    return `<span class="xpbar" style="--c:${col || 'var(--acc)'}"><i style="width:${m.max ? 100 : Math.round(m.xp / m.need * 100)}%"></i></span>`;
-  }
-  // time until the missions refresh (midnight UTC, when the date key changes)
-  function untilTomorrow() {
-    const now = new Date(), next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-    const m = Math.max(0, Math.round((next - now) / 60000));
-    return `${Math.floor(m / 60)}H ${m % 60}M`;
-  }
-  function openMissions() {
-    const ms = Meta.missions();
-    const allClaimed = ms.list.every(m => m.claimed);
-    openSheet(`<h2>DAILY MISSIONS</h2><p class="sub">NEW MISSIONS IN ${untilTomorrow()}</p>
-      <div class="missions">${ms.list.map((m, i) => {
-        const D = Meta.missionDef(m), done = m.n >= m.goal;
-        return `<div class="mission ${m.claimed ? 'claimed' : done ? 'done' : ''}"><span class="mi-ic">${ic(D ? D.icon : 'star')}</span>
-          <div class="mi-mid"><b>${esc(Meta.missionText(m))}</b><span class="mi-bar"><i style="width:${Math.round(m.n / m.goal * 100)}%"></i></span><small>${m.n} / ${m.goal}</small></div>
-          ${m.claimed ? `<span class="mi-ok">${ic('check')}CLAIMED</span>` : `<button class="btn small ${done ? 'primary' : ''}" data-claim="${i}" ${done ? '' : 'disabled'}><b>${ic('coins', 'coin')}${m.pay}</b></button>`}</div>`;
-      }).join('')}</div>
-      <div class="mission-bonus ${ms.bonus ? 'claimed' : allClaimed ? 'done' : ''}">${ic('gift')}<span><b>DAILY CHEST</b><small>Claim all three missions to open it</small></span>${ms.bonus ? `<span class="mi-ok">${ic('check')}OPENED</span>` : `<button class="btn small ${allClaimed ? 'primary' : ''}" id="mBonus" ${allClaimed ? '' : 'disabled'}><b>${ic('coins', 'coin')}${Meta.MISSION_BONUS}</b></button>`}</div>
-      <p class="hint">Missions count in Levels, Ascent and Survival. ${Save.dailyReady() ? 'Your first win today also pays +100 coins.' : 'First-win bonus claimed today.'}</p>
-      <div class="actions"><button class="btn primary" id="mClose"><b>DONE</b></button></div>`, 'missions-sheet');
-    $('sheet').querySelectorAll('[data-claim]').forEach(b => { b.onclick = () => { const c = Meta.claimMission(+b.dataset.claim); if (c) { Sfx.play('coin'); toast(`+${c} COINS`); coinsUI(); openMissions(); } }; });
-    if ($('mBonus')) $('mBonus').onclick = () => { const c = Meta.claimBonus(); if (c) { Sfx.play('perfect'); Platform.happytime(); toast(`DAILY CHEST +${c} COINS`); coinsUI(); openMissions(); } };
-    $('mClose').onclick = () => { Sfx.play('uiBack'); closeSheet(); renderHome(); };
-  }
-  // count a mission event (not in Training) and announce anything it completes
-  function mission(ev, amt, ctx) {
-    if (!U.run || U.run.mode === 'training' || (Game.cfg && Game.cfg.tutorial)) return;
-    for (const m of Meta.track(ev, amt, ctx)) { Sfx.play('unlock'); toast(`MISSION COMPLETE · ${Meta.missionText(m).toUpperCase()}`); }
-  }
-
-  /* ------------------------------------------------------------ events
-     The weekly event: a card on the home screen, the event screen (hero,
-     reward track, challenges, daily check-in, Event Battles, next event),
-     reward reveals, and Event Battle results. */
-  // a full-body render of a fighter (optionally as a silhouette), cached
-  const ART = {};
-  function fullBody(def, w = 300, h = 380, mono) {
-    const key = (def.skin ? def.id + ':' + def.skin : def.id) + ':' + w + 'x' + h + (mono || '');
-    if (ART[key]) return ART[key];
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d');
-    const r = new Rag(def, { side: 0, x: 0, facing: 1 });
-    // a hero pose rather than the crouched fight guard
-    r.pose = SHOWCASE[def.look.style || def.look.stance] || SHOWCASE[def.look.stance] || SHOWCASE.karate;
-    for (let k = 0; k < 240; k++) { r.update(1 / 120); r.root.x = 0; }
-    let top = Infinity, l = Infinity, rt = -Infinity;
-    for (const p of r.pts) { top = Math.min(top, p.y); l = Math.min(l, p.x); rt = Math.max(rt, p.x); }
-    top -= HEAD_R * r.s * 1.6;
-    const k = Math.min((h * 0.94) / (GROUND - top), (w * 0.86) / (rt - l + 80 * r.s / 2));
-    g.save(); g.translate(w / 2, h * 0.985); g.scale(k, k); g.translate(-(l + rt) / 2, -GROUND);
-    r.draw(g, 1.3, mono || null);
-    g.restore();
-    return (ART[key] = c.toDataURL());
-  }
-  const tokIc = E => ic(E.tokenIcon, 'tok');
-  function renderEventCard() {
-    const E = Events.current(), s = Events.state(), p = Events.pending(), def = BY_ID[E.fighter];
-    const el = $('btnEvent'); if (!el) return;
-    el.style.cssText = `--ec:${E.col};--ec2:${E.col2};--eink:${E.ink}`;
-    el.className = `event-card ol ev-${E.id}`;
-    el.innerHTML = `<span class="ec-bg"></span><img class="ec-art" alt="" src="${fullBody(def, 140, 170)}">
-      <span class="ec-txt"><small><span class="evLeft">${Events.fmtLeft(Events.left(E.end))}</span> LEFT</small><b>${E.name}</b>
-      <span class="ec-bar"><i style="width:${Math.min(100, s.tokens / Events.MAX * 100)}%"></i></span>
-      <em>${tokIc(E)}TIER ${Events.tierOf(s.tokens).tier} / ${Events.TIERS}${Save.owned(E.fighter) ? '' : ` · EARN ${def.name}`}</em></span>
-      ${p ? `<span class="ec-badge">${p}</span>` : ''}`;
-    hydrate(el);
-  }
-  function openEvent() {
-    show('event');
-    renderEvent();
-    clearInterval(U.evTimer);
-    // the countdowns tick while the event screen or home is up
-    U.evTimer = setInterval(() => { if (U.screen !== 'event' && U.screen !== 'home') return; document.querySelectorAll('.evLeft').forEach(e => { e.textContent = Events.fmtLeft(Events.left(Events.current().end)); }); }, 15000);
-  }
-  // where the progress line fills to: tiers sit at even spacing, tokens interpolate between them
-  function trackFill(tokens) {
-    const T = Events.TRACK, n = T.length, pos = i => (i + 0.5) / n;
-    if (tokens <= 0) return 0;
-    if (tokens < T[0].at) return pos(0) * tokens / T[0].at;
-    for (let i = 0; i < n - 1; i++) if (tokens < T[i + 1].at) return pos(i) + (pos(i + 1) - pos(i)) * (tokens - T[i].at) / (T[i + 1].at - T[i].at);
-    return 1;
-  }
-  function tierArt(R, E) {
-    if (R.kind === 'coins') return `<span class="et-coins">${ic('coins', 'coin')}<b>${fmt(R.n)}</b></span>`;
-    if (R.kind === 'chest') return `<span class="et-coins et-chest"><span class="et-glow"></span>${ic('gift')}<b>${fmt(R.n)}</b></span>`;
-    if (R.kind === 'xp') return `<span class="et-coins et-xp">${ic('ranks')}<b>+${fmt(R.n)}</b><em>XP</em></span>`;
-    if (R.kind === 'skin') return `<img alt="" src="${fullBody(Skins.def(R.fighter, R.id), 120, 150)}">`;
-    return `<img alt="" src="${fullBody(BY_ID[R.id], 140, 170)}">`;
-  }
-  function renderEvent() {
-    const E = Events.current(), s = Events.state(), N = Events.next(), def = BY_ID[E.fighter];
-    $('evTok').innerHTML = `${tokIc(E)}<b>${fmt(s.tokens)}</b>`;
-    $('evTitle').textContent = 'EVENTS';
-    const TO = Events.tierOf(s.tokens), nReady = Events.reachable();
-    const tiers = Events.TRACK.map((T, i) => {
-      const R = Events.reward(i), got = s.claimed.includes(i), ready = !got && s.tokens >= T.at, fin = R.kind === 'fighter';
-      const big = R.kind === 'skin' || R.kind === 'chest' || fin, cur = !got && !ready && T.tier === TO.tier + 1;
-      const lbl = R.kind === 'coins' ? 'COINS' : R.kind === 'chest' ? 'COINS · MILESTONE' : R.kind === 'xp' ? `FOR ${BY_ID[R.fighter].name}` : R.kind === 'skin' ? `SKIN · ${BY_ID[R.fighter].name}` : R.already ? 'ALREADY YOURS · +1,000 COINS' : 'EXCLUSIVE FIGHTER';
-      return `<div class="ev-tier ol ${got ? 'got' : ready ? 'ready' : 'locked'} ${fin ? 'final' : ''} ${big ? 'big' : ''} ${cur ? 'cur' : ''} k-${R.kind}" style="--i:${Math.min(i, 12)}" data-tier="${T.tier}">
-        <span class="et-at">TIER <b>${T.tier}</b></span>
-        <div class="et-art">${tierArt(R, E)}</div>
-        <b class="et-name">${R.name}</b><small>${lbl}</small>
-        ${got ? `<span class="et-ok">${ic('check')}CLAIMED</span>` : ready ? `<button class="btn small primary" data-claim="${i}"><b>CLAIM</b></button>` : cur ? `<span class="et-need et-cur"><span class="et-cbar"><i style="width:${Math.round(TO.into / Events.PER_TIER * 100)}%"></i></span>${TO.into} / ${Events.PER_TIER}</span>` : `<span class="et-need">${ic('lock')}${fmt(T.at - s.tokens)}</span>`}
-      </div>`;
-    }).join('');
-    const ch = Events.challenges().map(C => `<div class="ev-chal ${C.claimed ? 'claimed' : C.n >= C.goal ? 'done' : ''}"><span class="mi-ic">${ic(C.icon)}</span>
-      <div class="mi-mid"><b>${esc(C.text)}</b><span class="mi-bar"><i style="width:${Math.round(C.n / C.goal * 100)}%"></i></span><small>${C.n} / ${C.goal}</small></div>
-      ${C.claimed ? `<span class="mi-ok">${ic('check')}DONE</span>` : `<button class="btn small ${C.n >= C.goal ? 'primary' : ''}" data-ch="${C.id}" ${C.n >= C.goal ? '' : 'disabled'}><b>${tokIc(E)}${C.pay}</b></button>`}</div>`).join('');
-    const ready = Events.checkinReady(), streak = s.streak || 0;
-    const nextStreak = ready ? (s.checkin === new Date(Date.now() + Events._offset - 86400000).toISOString().slice(0, 10) ? streak + 1 : 1) : streak;
-    const dots = [1, 2, 3, 4, 5, 6, 7].map(d => `<i class="${d <= (ready ? nextStreak - 1 : streak) ? 'on' : ''} ${ready && d === nextStreak ? 'now' : ''}"><b>+${Events.checkinPay(d)}</b></i>`).join('');
-    const nb = Events.battle(Save.data.lastPick);
-    const me = BY_ID[Save.owned(Save.data.lastPick) ? Save.data.lastPick : 'kaze'];
-    $('evWrap').innerHTML = `
-      <div class="ev-hero ol ev-${E.id}" style="--ec:${E.col};--ec2:${E.col2};--eink:${E.ink}">
-        <span class="ev-bg"></span><canvas class="ev-scene" aria-hidden="true"></canvas>
-        <div class="ev-info">
-          <span class="ev-live">ENDS IN <span class="evLeft">${Events.fmtLeft(Events.left(E.end))}</span></span>
-          <h3>${E.name}</h3>
-          <p>${esc(E.tag)}</p>
-          <div class="ev-prog"><span class="ev-tierb"><small>TIER</small><b>${TO.tier}</b><small>/ ${Events.TIERS}</small></span><span class="ev-pcol"><span>${tokIc(E)}${TO.tier >= Events.TIERS ? `<b>PASS COMPLETE</b>` : `<b>${TO.into}</b> / ${Events.PER_TIER} ${E.token} TO TIER ${TO.tier + 1}`}</span><span class="ev-pbar"><i style="width:${TO.tier >= Events.TIERS ? 100 : Math.round(TO.into / Events.PER_TIER * 100)}%"></i></span></span></div>
-          <p class="ev-how">Earn ${E.token} from every fight in Levels, Ascent and Survival. Event Battles pay double.</p>
-        </div>
-        <div class="ev-star">
-          <span class="ev-halo"></span>
-          <img alt="" src="${fullBody(def, 300, 380)}">
-          <div class="ev-plate"><small>${Save.owned(E.fighter) ? 'EXCLUSIVE FIGHTER · UNLOCKED' : 'EXCLUSIVE FIGHTER · TOP REWARD'}</small><b>${def.name}</b><span>${def.title}</span></div>
-        </div>
-      </div>
-      <div class="ev-track ol" style="--ec:${E.col}">
-        <div class="ev-head"><b>EVENT PASS</b><small>${Events.TIERS} TIERS · ${Events.PER_TIER} ${E.token} EACH · ${s.claimed.length} / ${Events.TIERS} CLAIMED</small>${nReady > 1 ? `<button class="btn small primary ev-all" id="evAll"><b>${ic('gift')}CLAIM ALL · ${nReady}</b></button>` : ''}</div>
-        <div class="ev-tiers-wrap"><div class="ev-tiers"><span class="ev-line"><i style="width:${(trackFill(s.tokens) * 100).toFixed(1)}%"></i></span>${tiers}</div></div>
-      </div>
-      <div class="ev-bottom" style="--ec:${E.col}">
-        <div class="ev-chals ol"><div class="ev-head"><b>CHALLENGES</b><small>BONUS ${E.token}</small></div>${ch}</div>
-        <div class="ev-side">
-          <button class="btn primary big ev-battle" id="evBattle"><span class="bt"><b>EVENT BATTLE</b><small>${nb.boss ? `CHALLENGER: ${BY_ID[nb.foe].name}` : `${me.name} VS ???`} · 2× ${E.token}</small></span></button>
-          <div class="ev-check ol ${ready ? 'ready' : ''}"><div class="ev-head"><b>DAILY CHECK-IN</b><small>${streak ? `STREAK ${ready ? nextStreak - 1 : streak} DAY${streak === 1 ? '' : 'S'}` : 'COME BACK EVERY DAY'}</small></div>
-            <div class="ev-dots">${dots}</div>
-            ${ready ? `<button class="btn small primary" id="evCheck"><b>${tokIc(E)}CHECK IN · +${Events.checkinPay(nextStreak)}</b></button>` : `<span class="mi-ok">${ic('check')}CHECKED IN · BACK TOMORROW</span>`}</div>
-          <div class="ev-next ol" style="--nc:${N.col}"><img alt="" src="${fullBody(BY_ID[N.fighter], 90, 110, '#0b0d14')}"><div><small>NEXT EVENT · IN <span class="evNext">${Events.fmtLeft(Events.left(N.start))}</span></small><b>${N.name}</b><span>A NEW EXCLUSIVE FIGHTER</span></div></div>
-        </div>
-      </div>`;
-    hydrate($('event'));
-    const W = $('evWrap');
-    EvScene.mount(W.querySelector('.ev-scene'), E.id, W.querySelector('.ev-star img'));
-    W.querySelectorAll('[data-claim]').forEach(b => { b.onclick = () => claimTier(+b.dataset.claim); });
-    if ($('evAll')) $('evAll').onclick = claimAllTiers;
-    W.querySelectorAll('[data-ch]').forEach(b => { b.onclick = () => { const n = Events.claimChallenge(b.dataset.ch); if (n) { Sfx.play('coin'); toast(`+${n} ${E.token}`); renderEvent(); } }; });
-    if ($('evCheck')) $('evCheck').onclick = () => { const n = Events.checkIn(); if (n) { Sfx.play('unlock'); toast(`CHECKED IN · +${n} ${E.token}`); renderEvent(); } };
-    $('evBattle').onclick = () => { Sfx.play('fight'); startEventBattle(); };
-    // keep the next unclaimed tier in view
-    const firstOpen = Math.max(0, Events.TRACK.findIndex((T, i) => !s.claimed.includes(i)) - 1);
-    const tw = W.querySelector('.ev-tiers-wrap'), tile = W.querySelectorAll('.ev-tier')[firstOpen];
-    if (tw && tile && tw.scrollWidth > tw.clientWidth) tw.scrollLeft = Math.max(0, tile.offsetLeft - 24);
-    dragScroll(tw);
-  }
-  /* Drag to scroll (mouse): grab the pass and throw it. The strip follows the
-     cursor 1:1, keeps the release velocity and glides to a stop with an
-     exponential decay, stretches like a rubber band past either end and
-     springs back, and a drag never counts as a click on a tier. The mouse
-     wheel scrolls it sideways (and hands back to the page at the ends).
-     Touch keeps the browser's own native scrolling. */
-  function dragScroll(el) {
-    if (!el || el.dataset.drag) return;
-    el.dataset.drag = '1';
-    const inner = el.firstElementChild;
-    let down = false, sx = 0, s0 = 0, lastX = 0, lastT = 0, v = 0, moved = 0, raf = 0, over = 0, pid = null;
-    const max = () => Math.max(0, el.scrollWidth - el.clientWidth);
-    const band = x => Math.sign(x) * Math.min(90, Math.pow(Math.abs(x), 0.82) * 0.55);   // rubber-band resistance
-    const setOver = o => { over = o; inner.style.transform = o ? `translate3d(${-o}px,0,0)` : ''; };
-    const edges = () => { const m = max(); el.classList.toggle('at-start', el.scrollLeft <= 1); el.classList.toggle('at-end', el.scrollLeft >= m - 1); };
-    const stop = () => { cancelAnimationFrame(raf); raf = 0; };
-    function glide() {
-      stop();
-      let prev = performance.now();
-      const step = now => {
-        const dt = Math.min(40, now - prev); prev = now;
-        if (Math.abs(over) > 0.4) {
-          // spring back from the stretch
-          setOver(over * Math.exp(-dt / 90)); v = 0;
-        } else {
-          if (over) setOver(0);
-          const m = max(), next = el.scrollLeft - v * dt;
-          if (next <= 0 || next >= m) {
-            // hit an end while moving: a small bounce in the same direction
-            el.scrollLeft = next <= 0 ? 0 : m;
-            if (Math.abs(v) > 0.25) setOver(band((next <= 0 ? -1 : 1) * Math.min(160, Math.abs(v) * 70)));
-            v = 0;
-          } else el.scrollLeft = next;
-          v *= Math.exp(-dt / 325);
-        }
-        edges();
-        if (Math.abs(v) > 0.015 || Math.abs(over) > 0.4) raf = requestAnimationFrame(step); else { setOver(0); raf = 0; }
-      };
-      raf = requestAnimationFrame(step);
-    }
-    el.addEventListener('pointerdown', e => {
-      if (e.pointerType !== 'mouse' || e.button !== 0) return;
-      stop(); down = true; moved = 0; pid = e.pointerId;
-      sx = lastX = e.clientX; s0 = el.scrollLeft + over; lastT = performance.now(); v = 0;
-    });
-    el.addEventListener('pointermove', e => {
-      if (!down || e.pointerId !== pid) return;
-      const dx = e.clientX - sx;
-      moved = Math.max(moved, Math.abs(dx));
-      if (moved < 5) return;
-      if (!el.classList.contains('dragging')) { el.classList.add('dragging'); try { el.setPointerCapture(pid); } catch (_) {} }
-      const m = max(), want = s0 - dx;
-      if (want < 0) { el.scrollLeft = 0; setOver(band(want)); }
-      else if (want > m) { el.scrollLeft = m; setOver(band(want - m)); }
-      else { el.scrollLeft = want; setOver(0); }
-      const now = performance.now(), dt = now - lastT;
-      if (dt > 0) { const inst = (e.clientX - lastX) / dt; v = v * 0.55 + inst * 0.45; }
-      lastX = e.clientX; lastT = now;
-      edges();
-    });
-    const up = e => {
-      if (!down || (e && e.pointerId !== pid)) return;
-      down = false;
-      el.classList.remove('dragging');
-      if (performance.now() - lastT > 90) v = 0;   // held still before letting go: no throw
-      v = clamp(v, -4.5, 4.5);
-      glide();
-    };
-    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
-    // a drag is not a click on whatever tier it ended over
-    el.addEventListener('click', e => { if (moved >= 5) { e.stopPropagation(); e.preventDefault(); moved = 0; } }, true);
-    el.addEventListener('dragstart', e => e.preventDefault());
-    // the wheel scrolls the strip sideways, eased; at either end it hands back to the page
-    let wheelTo = null;
-    el.addEventListener('wheel', e => {
-      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      const m = max();
-      if (!m || (d < 0 && el.scrollLeft <= 0) || (d > 0 && el.scrollLeft >= m)) return;
-      e.preventDefault(); stop();
-      wheelTo = clamp((wheelTo == null || Math.abs(wheelTo - el.scrollLeft) > 600 ? el.scrollLeft : wheelTo) + d * (e.deltaMode === 1 ? 40 : 1.1), 0, m);
-      const ease = () => { const diff = wheelTo - el.scrollLeft; if (Math.abs(diff) < 0.6) { el.scrollLeft = wheelTo; wheelTo = null; edges(); return; } el.scrollLeft += diff * 0.22; edges(); raf = requestAnimationFrame(ease); };
-      raf = requestAnimationFrame(ease);
-    }, { passive: false });
-    el.addEventListener('scroll', edges, { passive: true });
-    edges();
-  }
-  // claiming a tier: coins quietly, skins and the fighter with a reveal
-  function claimTier(i) {
-    const E = Events.current(), R = Events.claim(i);
-    if (!R) return;
-    coinsUI();
-    if (R.kind === 'coins' || R.kind === 'chest' || R.already) { Sfx.play('coin'); toast(`+${fmt(R.n)} COINS`); renderEvent(); return; }
-    if (R.kind === 'xp') { Sfx.play('coin'); toast(`+${fmt(R.n)} MASTERY XP · ${BY_ID[R.fighter].name}`); renderEvent(); return; }
-    reveal(R);
-  }
-  // CLAIM ALL: coins and XP add up into one toast, a skin or the fighter still gets its reveal
-  function claimAllTiers() {
-    const got = Events.claimAll();
-    if (!got.length) return;
-    coinsUI();
-    const coins = got.filter(R => R.kind === 'coins' || R.kind === 'chest' || R.already).reduce((a, R) => a + R.n, 0);
-    const xp = got.filter(R => R.kind === 'xp').reduce((a, R) => a + R.n, 0);
-    const big = got.filter(R => (R.kind === 'skin' || R.kind === 'fighter') && !R.already);
-    toast(`CLAIMED ${got.length} REWARDS${coins ? ` · +${fmt(coins)} COINS` : ''}${xp ? ` · +${fmt(xp)} XP` : ''}`);
-    if (big.length) reveal(big[big.length - 1]); else { Sfx.play('coin'); renderEvent(); }
-  }
-  function reveal(R) {
-    const E = Events.current();
-    Sfx.play('perfect'); Platform.happytime();
-    const def = R.kind === 'skin' ? Skins.def(R.fighter, R.id) : BY_ID[R.id];
-    openSheet(`<div class="reveal ev-${E.id}" style="--ec:${E.col};--ec2:${E.col2}">
-        <span class="rv-rays"></span>
-        <small>${R.kind === 'skin' ? 'NEW SKIN UNLOCKED' : 'EXCLUSIVE FIGHTER UNLOCKED'}</small>
-        <img alt="" src="${fullBody(def, 300, 380)}">
-        <h2>${R.kind === 'skin' ? R.name : def.name}</h2>
-        <p class="sub">${R.kind === 'skin' ? `FOR ${BY_ID[R.fighter].name} · EQUIPPED` : `${def.title} · ${E.name} EXCLUSIVE`}</p>
-      </div>
-      <div class="actions"><button class="btn" id="rvOk"><b>NICE!</b></button><button class="btn primary" id="rvGo"><b>${R.kind === 'skin' ? 'VIEW IN FIGHTERS' : `TRY ${def.name}`}</b></button></div>`, 'result reveal-sheet');
-    $('rvOk').onclick = () => { Sfx.play('ui'); closeSheet(); renderEvent(); };
-    $('rvGo').onclick = () => {
-      Sfx.play('ui'); closeSheet();
-      if (R.kind === 'skin') { openSelect('roster'); U.sel.view = R.fighter; U.sel.tab = 'skins'; U.previewId = null; renderSelect(); }
-      else { openSelect('training'); U.sel.p1 = U.sel.view = R.id; confirmSelect(); }
-    };
-  }
-  function startEventBattle() {
-    const E = Events.current(), p1 = Save.owned(Save.data.lastPick) ? Save.data.lastPick : 'kaze';
-    const B = Events.battle(p1), n = Events.state().battles + 1;
-    U.run = { mode: 'event', p1, cur: { id: B.foe, lv: B.lv, boss: B.boss, skin: B.skin, label: B.boss ? 'CHALLENGER' : 'EVENT CPU' } };
-    versusSheet(p1, B.foe, `${E.name} · BATTLE ${n}${B.boss ? ' · CHALLENGER' : ''}`, () => beginFight({ p1, p2: B.foe, skins: [Skins.equipped(p1), B.skin], ctrls: [human(0), cpu(B.lv)], stage: B.stage, mode: 'event', toWin: 1,
-      fastIntro: true, roundSub: B.boss ? `CHALLENGER: ${BY_ID[B.foe].name}` : E.name, chip: `${E.name} · EVENT BATTLE ${n} · 2× ${E.token}`, onEnd: res => setTimeout(() => eventEnd(res), 700) }, true), null, 1.6);
-  }
-  function eventEnd(res) {
-    const E = Events.current(), r = U.run, won = res.winner === 0;
-    recordMatch(res, r.p1);
-    const n = Events.fightTokens(res, true), ready = Events.addTokens(n);
-    for (const C of Events.battleDone(won)) toast(`EVENT CHALLENGE DONE · ${C.text.toUpperCase()}`);
-    const s = Events.state(), nextT = Events.TRACK.findIndex(T => s.tokens < T.at);
-    const nextR = nextT >= 0 ? Events.reward(nextT) : null;
-    if (won && ready) Platform.happytime();
-    openSheet(`<h2 class="${won ? 'win' : 'lose'}">${won ? 'EVENT BATTLE WON' : 'DEFEATED'}</h2><p class="sub">${E.name} · ${BY_ID[r.p1].name} VS ${BY_ID[r.cur.id].name}</p>
-      <div class="ev-gain" style="--ec:${E.col}">${tokIc(E)}<b>+${n}</b><small>${E.token} · 2× EVENT BATTLE</small></div>
-      <div class="ev-mini" style="--ec:${E.col}"><span class="ev-pbar"><i style="width:${Events.tierOf(s.tokens).tier >= Events.TIERS ? 100 : Math.round(Events.tierOf(s.tokens).into / Events.PER_TIER * 100)}%"></i></span>
-        <small>EVENT PASS TIER ${Events.tierOf(s.tokens).tier} / ${Events.TIERS}${nextR ? ` · NEXT: ${nextR.name} AT TIER ${Events.TRACK[nextT].tier}` : ' · PASS COMPLETE'}</small></div>
-      ${Events.reachable() ? `<p class="tip ev-ready">${ic('gift')} A REWARD IS READY TO CLAIM</p>` : ''}
-      ${statTiles(res.stats)}${xpLine()}
-      <div class="actions"><button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rEvent"><b>EVENT</b></button><button class="btn primary" id="rRetry"><b>NEXT BATTLE</b></button></div>`, 'result');
-    $('rRetry').onclick = () => { Sfx.play('fight'); startEventBattle(); };
-    $('rEvent').onclick = () => { Sfx.play('ui'); closeSheet(); endFight(); startDemo(); openEvent(); };
-    $('rMenu').onclick = () => { Sfx.play('uiBack'); quitToMenu(); };
-  }
-  // tokens and challenge progress from a finished fight in any mode but Training
-  function eventFight(res) {
-    if (!U.run || U.run.mode === 'training' || (Game.cfg && Game.cfg.tutorial)) return;
-    const E = Events.current(), won = res.winner === 0;
-    const done = [];
-    if (won) done.push(...Events.track('win'), ...Events.track('stagewin', 1, { stage: Game.stageId }));
-    if (res.stats.supers) done.push(...Events.track('super', res.stats.supers));
-    for (const C of done) toast(`EVENT CHALLENGE DONE · ${C.text.toUpperCase()}`);
-    if (U.run.mode === 'event') return;   // Event Battles add their own (double) tokens
-    const n = Events.fightTokens(res, false), ready = Events.addTokens(n);
-    toast(`+${n} ${E.token}${ready ? ' · EVENT REWARD READY' : ''}`);
-  }
-
-  /* ------------------------------------------------------------ select */
-  function openSelect(mode) {
-    const last = Save.owned(Save.data.lastPick) ? Save.data.lastPick : 'kaze';
-    const others = ROSTER.filter(f => f.id !== last && !f.boss);
-    U.sel = { mode, p1: last, p2: mode === 'training' ? 'kaze' : pick(others).id, view: last, dummy: 'stand', tab: 'moves' };
-    $('selTitle').textContent = { ascent: 'ASCENT · CHOOSE YOUR FIGHTER', survival: 'SURVIVAL · CHOOSE YOUR FIGHTER', training: 'TRAINING · CHOOSE YOUR FIGHTER', roster: 'FIGHTERS' }[mode];
-    show('select');
-    renderSelect();
-  }
-
-  // the roster in colour order, so the grid reads as a spectrum
-  const hueOf = hex => {
-    const n = parseInt(hex.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-    if (!d) return 0;
-    const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    return h * 60;
-  };
-  let BY_COLOUR = null;
-  const byColour = () => BY_COLOUR || (BY_COLOUR = ROSTER.slice().sort((a, b) => ((hueOf(a.color) + 15) % 360) - ((hueOf(b.color) + 15) % 360)));
-  function renderSelect() {
-    const s = U.sel;
-    const grid = $('selGrid');
-    grid.innerHTML = byColour().map(f => {
-      const own = Save.owned(f.id);
-      const tags = [];
-      if (s.p1 === f.id && s.mode !== 'roster') tags.push('<span>P1</span>');
-      const right = !own && f.eventOnly ? `<span class="price event" style="--ec:${Events.BY[f.eventOnly].col}">${ic('star')}EVENT</span>` : !own ? `<span class="price${f.coinOnly ? ' excl' : ''}">${ic('coins', 'coin') + fmt(f.price)}</span>` : Save.data.clears[f.id] != null ? `<span class="clear ic" data-icon="trophy"></span>` : '';
-      const rk = own ? Meta.totalRank(f.id) : 0;
-      return `<button class="ftile ${s.view === f.id ? 'on' : ''} ${own ? '' : 'lock'}" data-id="${f.id}" style="--c:${f.color}">${pt(own ? Skins.def(f.id, Skins.equipped(f.id)) : f, own ? '' : 'locked')}<span class="tagc">${tags.join('')}</span>${right}${rk ? `<span class="rank">R${rk}</span>` : ''}${own ? '' : '<span class="lk ic" data-icon="lock"></span>'}<b>${f.name}</b><small>${ROLE[f.ai.style] || 'ALL-ROUNDER'}</small></button>`;
-    }).join('');
-    grid.querySelectorAll('.ftile').forEach(b => {
-      b.onclick = () => {
-        Sfx.play('ui');
-        const id = b.dataset.id;
-        s.view = id;
-        if (Save.owned(id) && s.mode !== 'roster') {
-          s.p1 = id;
-        }
-        renderSelect();
-      };
-      b.ondblclick = () => { if (Save.owned(b.dataset.id) && s.mode !== 'roster') confirmSelect(); };
-    });
-    renderDetail();
-    hydrate(grid);
-  }
-
-  function moveRows(def) {
-    const pk = { sp1: 's1', sp2: 's2', super: 'sup', hEnd: 'combo' };
-    const row = (k, mv, keys, sub, cls = '') => `<div class="mv ${cls}" data-k="${pk[k]}" style="--c:${def.color};--d:${shade(def.color)}"><span class="move-ic">${Icons.svg(mv.icon || 'fist')}</span><div><b>${esc(mv.name)}</b><small>${sub}</small></div><span class="keys2">${keys}</span></div>`;
-    const m = def.moves;
-    const reach = m.hEnd.far ? '<em class="tag far">RANGED</em>' : '<em class="tag close">CLOSE</em>';
-    return row('hEnd', m.hEnd, seqFor(['l', 'l', 'h'], def), `${reach} COMBO FINISHER · LIGHT, LIGHT, HEAVY`) +
-      row('sp1', m.sp1, keyFor('sp1', def), `SPECIAL · ${m.sp1.cd || 2}S COOLDOWN`) +
-      row('sp2', m.sp2, keyFor('sp2', def), `SPECIAL · ${m.sp2.cd || 2}S COOLDOWN`) +
-      row('super', m.super, keyFor('super', def), 'SUPER · FULL METER · FINISHER', 'super');
-  }
-
-  // outfits for a fighter: the default and any event skins (earned in events)
-  function skinRows(def, own) {
-    const list = Skins.forFighter(def.id), eq = Skins.equipped(def.id);
-    if (!list.length) return `<div class="sd-note">${ic('star')}<span>${def.name} has no event skins yet. Skins come from the weekly events.</span></div>`;
-    const card = (id, d, name, sub, state) => `<button class="skin-card ol ${state}" data-skin="${id || ''}" style="--c:${d.color}"><img alt="" src="${fullBody(d, 110, 140)}"><b>${name}</b><small>${sub}</small></button>`;
-    return `<div class="skins">${card('', def, 'DEFAULT', eq ? 'TAP TO WEAR' : 'WEARING', eq ? 'own' : 'on')}${list.map(S => {
-      const has = Skins.owned(S.id), EV = Events.BY[S.ev], at = Events.nextStart(S.ev);
-      const sub = has ? (eq === S.id ? 'WEARING' : 'TAP TO WEAR') : at ? `${EV.name} · IN ${Events.fmtLeft(Events.left(at))}` : `${EV.name} · LIVE NOW`;
-      return card(S.id, Skins.def(def.id, S.id), S.name, sub, has ? (eq === S.id ? 'on' : 'own') : 'locked');
-    }).join('')}</div>${own ? '' : `<p class="hint">Unlock ${def.name} to wear skins.</p>`}`;
-  }
-  // buying a rank updates the panel in place: the rows, the rank badges and the
-  // coins change, nothing else is rebuilt (so the preview never flickers)
-  function bindUpgrades(def) {
-    const D = $('selDetail');
-    D.querySelectorAll('.upg-buy').forEach(b => {
-      b.onclick = () => {
-        const u = b.dataset.u;
-        if (!Meta.buyRank(def.id, u)) { Sfx.play('uiBack'); toast('NOT ENOUGH COINS'); return; }
-        Sfx.play('unlock'); coinsUI();
-        const old = D.querySelector('.upg');
-        if (old) { const tmp = document.createElement('div'); tmp.innerHTML = upgradeRows(def); const fresh = tmp.firstElementChild; old.replaceWith(fresh); hydrate(fresh); }
-        const rk = Meta.totalRank(def.id), mst = Meta.mastery(def.id);
-        const badge = D.querySelector('.sd-tabs button[data-t="upg"] i'); if (badge) badge.textContent = rk;
-        const chip = D.querySelector('.sd-rank'); if (chip) { chip.innerHTML = `${ic('ranks')}MASTERY ${mst.lv} · RANK ${rk}`; hydrate(chip); }
-        const tile = document.querySelector(`#selGrid .ftile[data-id="${def.id}"]`);
-        if (tile) { let rb = tile.querySelector('.rank'); if (!rb) { rb = document.createElement('span'); rb.className = 'rank'; tile.appendChild(rb); } rb.textContent = 'R' + rk; }
-        const el = D.querySelector(`.upg-row[data-u="${u}"]`);
-        if (el) { el.classList.add('flash'); const on = el.querySelectorAll('.pips i.on'); if (on.length) on[on.length - 1].classList.add('pop'); }
-        bindUpgrades(def);
-      };
-    });
-  }
-  // the upgrade panel: four tracks, five ranks each, bought with coins
-  function upgradeRows(def) {
-    const r = Meta.ranks(def.id);
-    return `<div class="upg"><div class="upg-head"><b>RANK ${Meta.totalRank(def.id)} / ${Meta.UPGRADES.length * Meta.MAX_RANK}</b><small>APPLIES IN LEVELS, SURVIVAL AND ASCENT</small></div>${Meta.UPGRADES.map(U => {
-      const n = r[U.id], cost = Meta.nextCost(def.id, U.id);
-      return `<div class="upg-row" data-u="${U.id}" style="--c:${def.color}"><span class="upg-ic">${ic(U.icon)}</span><div class="upg-mid"><b>${U.name}</b><small>${n ? U.desc(n) : 'No bonus yet'}</small></div><span class="pips">${[0, 1, 2, 3, 4].map(k => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</span>${cost == null ? '<span class="upg-max">MAX</span>' : `<button class="btn small upg-buy" data-u="${U.id}" ${Save.data.coins < cost ? 'disabled' : ''}><b>${ic('coins', 'coin')}${fmt(cost)}</b></button>`}</div>`;
-    }).join('')}</div>`;
-  }
-
-  // how each fighter plays, in two words
-  const ROLE = { rush: 'RUSHDOWN', zoner: 'ZONER', balanced: 'ALL-ROUNDER' };
-  const STYLE = { karate: 'KARATE', ninja: 'NINJUTSU', mystic: 'SORCERY', sword: 'IAIDO', reaper: 'SCYTHE', loose: 'RUBBER BRAWL', boxer: 'BOXING', monk: 'SPIRIT ARTS',
-    casual: 'STREET', feral: 'CHAINSAW', regal: 'SHADOW ARTS', giant: 'TITAN', kungfu: 'KUNG FU', soldier: 'FIRE KICKS', dual: 'THREE SWORDS', calm: 'PSYCHIC',
-    dancer: 'FAN DANCE', frost: 'FROST FISTS', beat: 'BEAT BOXING' };
-
-  function renderDetail() {
-    const s = U.sel, def = BY_ID[s.view];
-    const own = Save.owned(def.id);
-    const st = def.stats;
-    const tab = s.tab || 'moves';
-    const bar = (lbl, n) => `<div class="st"><small>${lbl}</small><span class="meter">${[0, 1, 2, 3, 4].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span></div>`;
-    let foot = '';
-    if (!own && def.eventOnly) {
-      const EV = Events.BY[def.eventOnly], at = Events.nextStart(def.eventOnly);
-      foot = `<div class="lock-note">${ic('star', 'coin')}<span><b>EVENT EXCLUSIVE.</b> ${def.name} is the top reward of <b>${EV.name}</b>${at ? `, which returns in ${Events.fmtLeft(Events.left(at))}` : ': <b>live now!</b>'}</span></div>
-        <div class="sd-foot"><button class="btn primary" id="sdEvent" ${at ? 'disabled' : ''}><b>${at ? `RETURNS IN ${Events.fmtLeft(Events.left(at))}` : 'OPEN THE EVENT'}</b></button></div>`;
-    } else if (!own) {
-      const can = Save.data.coins >= def.price;
-      const rec = Campaign.levels.find(L => L.recruit === def.id);
-      foot = `<div class="lock-note">${ic(def.coinOnly ? 'coins' : 'lock', 'coin')}${def.coinOnly ? `<span><b>COIN EXCLUSIVE.</b> ${def.name} never joins through levels: unlock for ${fmt(def.price)} coins.</span>` : rec ? `<span>Beat ${def.name} in <b>LEVEL ${rec.label}</b> to recruit them, or unlock now.</span>` : `<span>Unlock for ${fmt(def.price)} coins. Win fights to earn coins.</span>`}</div>
-        <div class="sd-foot"><button class="btn primary" id="sdBuy" ${can ? '' : 'disabled'}><b>${ic('coins', 'coin')} UNLOCK · ${fmt(def.price)}</b></button></div>`;
-    } else if (s.mode === 'roster') {
-      foot = `<div class="sd-foot"><button class="btn primary" id="sdMain" ${Save.data.lastPick === def.id ? 'disabled' : ''}><b>${Save.data.lastPick === def.id ? 'YOUR FIGHTER' : 'SET AS YOUR FIGHTER'}</b></button><button class="btn" id="sdTry"><b>TRY IN TRAINING</b></button></div>`;
-    } else {
-      let opts = '';
-      if (s.mode === 'ascent') {
-        opts = `<div class="sd-note">${ic('up')}<span>Climb floor after floor. After each win, pick <b>1 of 3 cards</b>: common, rare, epic or legendary. Every fifth floor is a <b>boss</b>. Best: <b>FLOOR ${Save.data.ascentBest}</b>.</span></div>`;
-      } else if (s.mode === 'training') {
-        opts = `<div class="sd-opts"><div class="row"><small>DUMMY</small><nav class="seg" id="optDummy">${['kaze', 'ryo', 'homura', 'mugi'].map(id => `<button data-v="${id}" class="${s.p2 === id ? 'active' : ''}">${BY_ID[id].name}</button>`).join('')}</nav></div></div>`;
-      }
-      const label = { ascent: 'START ASCENT', survival: 'START SURVIVAL', training: 'ENTER TRAINING' }[s.mode];
-      foot = `${opts}<div class="sd-foot"><button class="btn primary big" id="sdGo"><b>${label}</b></button></div>`;
-    }
-    const rk = own ? Meta.totalRank(def.id) : 0, maxRk = Meta.UPGRADES.length * Meta.MAX_RANK, mst = Meta.mastery(def.id);
-    const body = {
-      moves: `<div class="sd-moves">${moveRows(def)}</div>`,
-      skins: skinRows(def, own),
-      upg: own ? upgradeRows(def) : `<div class="sd-note">${ic('lock')}<span>Unlock <b>${def.name}</b> to buy upgrades: Power, Vitality, Focus and Recovery, five ranks each.</span></div>`,
-      info: `<p class="sd-blurb">${esc(def.blurb)}</p>
-        <div class="sd-facts">
-          <div><small>ROLE</small><b>${ROLE[def.ai.style] || 'ALL-ROUNDER'}</b></div>
-          <div><small>STYLE</small><b>${STYLE[def.look.style || def.look.stance] || '—'}</b></div>
-          <div><small>FINISHER</small><b>${def.moves.hEnd.far ? 'RANGED' : 'CLOSE'}</b></div>
-          <div><small>HOME STAGE</small><b>${(STAGES[def.stage] || STAGES.dojo).name}</b></div>
-          <div><small>HEALTH</small><b>${fmt(Math.round(def.hp * HP_SCALE))}</b></div>
-          <div><small>RANK</small><b>${rk} / ${maxRk}</b></div>
-        </div>
-        <div class="sd-mastery" style="--c:${def.color}"><div><small>MASTERY</small><b>LV ${mst.lv} · ${Meta.masteryTitle(mst.lv)}</b></div>${xpBar(mst, def.color)}<small>${mst.max ? 'MAXED' : `${mst.xp} / ${mst.need} XP · NEXT LEVEL +${Meta.levelPay(mst.lv + 1)} COINS`}</small></div>`,
-    }[tab];
-    $('selDetail').innerHTML = `
-      <div class="sd-hero" style="--c:${def.color}">
-        <div class="sd-prev" style="--c:${def.color}"><canvas id="sdPrev"></canvas>
-          <span class="prev-tag">${ic('play')} PREVIEW</span><span class="prev-hint">TAP A MOVE TO SEE IT</span>
-          <div class="sd-id"><span class="role">${ROLE[def.ai.style] || 'ALL-ROUNDER'} · ${STYLE[def.look.style || def.look.stance] || ''}</span><h3>${def.name}</h3><small>${def.title}</small></div>
-          ${own ? `<span class="sd-rank">${ic('ranks')}MASTERY ${mst.lv}${rk ? ` · RANK ${rk}` : ''}</span>` : `<span class="sd-rank lock">${ic('lock')}LOCKED</span>`}
-        </div>
-        <div class="sd-stats" style="--c:${def.color}">${bar('POWER', st[0])}${bar('SPEED', st[1])}${bar('RANGE', st[2])}</div>
-      </div>
-      <nav class="sd-tabs" style="--c:${def.color}">${[['moves', 'MOVES', 'fist'], ['upg', 'UPGRADES', 'up'], ['skins', 'SKINS', 'star'], ['info', 'PROFILE', 'user']].map(([k, l, icn]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${ic(icn)}<b>${l}</b>${k === 'upg' && own ? `<i>${rk}</i>` : ''}</button>`).join('')}</nav>
-      <div class="sd-body${s.tabAnim ? ' anim' : ''}">${body}</div>
-      <div class="sd-dock">${foot}</div>`;
-    const D = $('selDetail');
-    hydrate(D);
-    startPreview(def.id);
-    s.tabAnim = false;
-    D.querySelectorAll('.sd-tabs button').forEach(b => { b.onclick = () => { if (s.tab === b.dataset.t) return; Sfx.play('ui'); s.tab = b.dataset.t; s.tabAnim = true; renderDetail(); }; });
-    D.querySelectorAll('.mv[data-k]').forEach(r => { r.onclick = () => { Sfx.play('ui'); const k = r.dataset.k; if (U.previewCtrl) U.previewCtrl.play(k === 'combo' ? ['l', 'l', 'h'] : [k]); }; });
-    const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
-    on('sdBuy', () => {
-      if (Save.buy(def.id)) { Sfx.play('unlock'); toast(`${def.name} UNLOCKED`); if (s.mode !== 'roster') s.p1 = def.id; coinsUI(); renderSelect(); }
-    });
-    on('sdMain', () => { Save.data.lastPick = def.id; Save.save(); Sfx.play('ui'); renderSelect(); });
-    on('sdEvent', () => { Sfx.play('ui'); openEvent(); });
-    D.querySelectorAll('.skin-card[data-skin]').forEach(b => { b.onclick = () => {
-      const id = b.dataset.skin || null;
-      if (id && !Skins.owned(id)) return;
-      Sfx.play('ui'); Skins.equip(def.id, id); U.previewId = null; renderSelect();
-    }; });
-    on('sdTry', () => { U.sel.mode = 'training'; U.sel.p1 = def.id; U.sel.p2 = 'kaze'; confirmSelect(); });
-    on('sdGo', () => { Sfx.play('fight'); confirmSelect(); });
-    const segs = (id, f) => { const e = $(id); if (e) e.querySelectorAll('button').forEach(b => { b.onclick = () => { Sfx.play('ui'); f(b.dataset.v); renderSelect(); }; }); };
-    segs('optDummy', v => { s.p2 = v; });
-    bindUpgrades(def);
-  }
-
-  // the live preview: the main canvas runs a showcase for the viewed fighter,
-  // and the panel shows a crop of it
-  function startPreview(id) {
-    if (U.previewId === id && Game.cfg && Game.cfg.preview) return;
-    U.previewId = id;
-    U.previewCtrl = new PreviewCtrl();
-    const def = BY_ID[id];
-    Game.speed = U.testSpeed || 1;
-    Game.startMatch({ p1: id, p2: id === 'kaze' ? 'ryo' : 'kaze', skins: [Skins.equipped(id), null], ctrls: [U.previewCtrl, new DummyCtrl('stand')], stage: def.stage && STAGES[def.stage] ? def.stage : 'dojo', mode: 'demo', training: true, preview: true, toWin: 99, hpMul: [1, 3] });
-  }
-  function previewTick() {
-    const pc = $('sdPrev');
-    if (U.screen !== 'select' || !pc || !Game.cfg || !Game.cfg.preview) return;
-    const src = $('stage'), w = pc.clientWidth, h = pc.clientHeight;
-    if (!w || !h) return;
-    const k = Math.min(2, window.devicePixelRatio || 1);
-    if (pc.width !== Math.round(w * k)) { pc.width = Math.round(w * k); pc.height = Math.round(h * k); }
-    // frame the two fighters: crop the middle of the full-screen render
-    const [a, b] = Game.fighters, m = Game.toScreen((a.root.x + b.root.x) / 2, GROUND - 120);
-    const sw = src.width * 0.62, sh = sw * pc.height / pc.width, sc = src.width / window.innerWidth;
-    const sx = clamp(m.x * sc - sw / 2, 0, src.width - sw), sy = clamp(m.y * sc - sh / 2, 0, src.height - sh);
-    pc.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, pc.width, pc.height);
-  }
-  U.previewTick = previewTick;
-
-  function confirmSelect() {
-    const s = U.sel;
-    if (!Save.owned(s.p1)) return;
-    Save.data.lastPick = s.p1; Save.save();
-    if (s.mode === 'ascent') startAscent(s.p1);
-    else if (s.mode === 'survival') startSurvival(s.p1);
-    else if (s.mode === 'training') startTraining(s.p1, s.p2);
-  }
-
-  /* ------------------------------------------------------------ fights */
-  function beginFight(cfg, instant, fast) {
-    U.lastCfg = cfg;
-    closeSheet();
-    if (U.tut) { U.tut = null; $('tut').classList.add('hidden'); }
-    $('coach').classList.add('hidden');
-    const go = instant ? f => f() : fast ? f => transition(f, true) : transition;
-    go(() => {
-      U.fightOn = true;
-      show(null);
-      Input.setTwoPlayer(!!cfg.twoP);
-      document.body.classList.toggle('vs2', !!cfg.twoP);
-      Input.clearAll();
-      Input.enable(true);
-      Game.paused = false;
-      Game.speed = U.testSpeed || 1;
-      Game.startMatch(cfg);
-      buildHud(cfg);
-      renderWaveDots();
-      $('hud').classList.remove('hidden');
-      checkRotate();
-    });
-  }
-
-  function cpu(lv) { return new CpuCtrl(lv); }
-  // campaign CPUs play about 25% softer than their listed level
-  const lvEase = (lv, minus = 0) => Math.max(1, Math.round(lv * 0.75) - minus);
-  function human(side) { return new HumanCtrl(side); }
-
-  function stageFor(def, i) { return i === 5 ? 'crater' : def.stage || pick(STAGE_IDS); }
-
-  function rewardFor(res, base) {
-    const st = res.stats, parts = [];
-    let total = 0;
-    const add = (label, n) => { if (n > 0) { parts.push([label, n]); total += n; } };
-    if (res.winner === 0) {
-      add('WIN', base);
-      add('FINISHERS', st.finishers * 20);
-      add('PERFECTS', st.perfects * 25);
-      add('BLACK SPARK', st.bf * 10);
-      if (Save.dailyReady()) { add('FIRST WIN TODAY', 100); Save.data.daily = Save.today(); }
-    } else {
-      add('ROUNDS WON', st.roundsWon * 10);
-    }
-    add('MAX COMBO', st.maxCombo >= 8 ? 15 : 0);
-    return { total: Math.round(total), parts };
-  }
-
-  function recordMatch(res, id) {
-    const d = Save.data;
-    d.matches++;
-    if (res.winner === 0) { d.totalWins++; d.wins[id] = (d.wins[id] || 0) + 1; }
-    d.finishers += res.stats.finishers; d.blackFlashes += res.stats.bf;
-    Save.save();
-    eventFight(res);
-    // missions: wins (and wins with a given fighter) and supers
-    if (res.winner === 0) mission('win', 1, { fid: id });
-    if (res.stats.supers) mission('super', res.stats.supers);
-    // mastery: a win is worth more, and style is rewarded
-    const xp = (res.winner === 0 ? 40 : 14) + res.stats.finishers * 10 + Math.min(20, res.stats.maxCombo * 2) + res.stats.bf * 6;
-    const x = Meta.addXp(id, xp);
-    U.lastXp = Object.assign({ id }, x);
-    if (x.to > x.from) {
-      Sfx.play('perfect'); Platform.happytime();
-      toast(`${BY_ID[id].name} · MASTERY ${x.to}${x.to % 5 === 0 ? ' · ' + Meta.masteryTitle(x.to) : ''} · +${x.coins} COINS`);
-      coinsUI();
-    }
-  }
-  // the mastery XP a fight just earned, as a line on the result sheet
-  function xpLine() {
-    const x = U.lastXp; if (!x) return '';
-    const def = BY_ID[x.id];
-    return `<div class="xp-line" style="--c:${def.color}"><small>${def.name} · MASTERY ${x.m.lv}${x.to > x.from ? ' · LEVEL UP!' : ''}</small>${xpBar(x.m, def.color)}<b>+${x.gain} XP</b></div>`;
-  }
-
-  function statTiles(st) {
-    return `<div class="stat-tiles"><div><b>${st.maxCombo}</b><small>MAX COMBO</small></div><div><b>${fmt(st.dmg)}</b><small>DAMAGE</small></div><div><b>${st.finishers}</b><small>FINISHERS</small></div></div>`;
-  }
-  function payoutHtml(rw) {
-    if (!rw.total) return '';
-    return `<div class="payout">${ic('coins', 'coin')}+${fmt(rw.total)}<small>COINS</small></div><div class="coins-row">${rw.parts.map(([l, n]) => `<span>${ic('coins')}${l} +${n}</span>`).join('')}</div>`;
-  }
-
-  /* ----------------------------------------------------------- levels */
-  function openLevels(c) {
-    if (c == null) c = Campaign.next().c;
-    U.chapter = c;
-    show('levels');
-    renderLevels();
-  }
-  function renderLevels() {
-    const c = U.chapter, ch = CHAPTERS[c];
-    $('levelStars').textContent = `${Campaign.stars()}/${Campaign.levels.length * 3}`;
-    $('chapterTabs').innerHTML = CHAPTERS.map((C, i) => {
-      const open = Campaign.unlocked(i * 6);
-      return `<button data-c="${i}" class="${i === c ? 'active' : ''} ${open ? '' : 'locked'}" style="--c:${STAGE_COL[C.stage]}">${i + 1}${open ? '' : ' ' + ic('lock')}</button>`;
-    }).join('');
-    $('chapterTabs').querySelectorAll('button').forEach(b => { b.onclick = () => { Sfx.play('ui'); U.chapter = +b.dataset.c; renderLevels(); }; });
-    const lv = Campaign.levels.filter(L => L.c === c);
-    const got = lv.reduce((a, L) => a + Campaign.cleared(L.i), 0);
-    $('chapterHead').innerHTML = `<h3>${c + 1}. ${ch.name}</h3><span class="tag">${ic('star', 'star')} ${got}/18</span><p>${CHAPTERS[c].recruit[2] || CHAPTERS[c].recruit[5] ? 'Beat the fighters marked RECRUIT to add them to your roster.' : 'Six quick fights. The last one is a boss.'}</p>`;
-    const me = Save.data.lastPick;
-    $('levelGrid').innerHTML = lv.map(L => {
-      const open = Campaign.unlocked(L.i), stars = Campaign.cleared(L.i);
-      const foe = BY_ID[Campaign.foeFor(L, me)];
-      const cur = open && !stars && L.i === Campaign.next().i;
-      const tw = TWISTS[L.twist];
-      return `<button class="stage-card ${open ? '' : 'locked'} ${cur ? 'current' : ''} ${L.boss ? 'boss' : ''}" data-i="${L.i}" style="--c:${foe.color}">
-        ${L.recruit && !Save.owned(L.recruit) ? '<span class="rec">RECRUIT</span>' : ''}
-        <span class="n">${L.label}</span>${pt(foe)}
-        <span class="stars">${[0, 1, 2].map(k => ic('star', k < stars ? 'on' : '')).join('')}</span>
-        <small>${L.boss ? 'BOSS · ' : ''}${foe.name}</small>
-        ${L.twist !== 'classic' ? `<span class="tw">${ic(tw.icon)}${tw.name}</span>` : L.tutorial ? '<span class="tw">TUTORIAL</span>' : ''}
-      </button>`;
-    }).join('');
-    $('levelGrid').querySelectorAll('.stage-card').forEach(b => {
-      b.onclick = () => {
-        const L = Campaign.levels[+b.dataset.i];
-        if (!Campaign.unlocked(L.i)) { toast('CLEAR THE LEVEL BEFORE IT FIRST'); Sfx.play('uiBack'); return; }
-        Sfx.play('fight'); playLevel(L);
-      };
-    });
-    const nx = Campaign.next();
-    $('levelFoot').innerHTML = `<button class="btn primary" id="lvPlay"><b>PLAY ${nx.label}</b></button>`;
-    $('lvPlay').onclick = () => { Sfx.play('fight'); playLevel(nx); };
-    hydrate($('levels'));
-  }
-  const STAGE_COL = { dojo: '#ff9b5a', temple: '#ff9fbf', forest: '#7fcf7a', city: '#c94aff', snow: '#9fc4ee', void: '#8a6bff', crater: '#ff5a2a', arena: '#ffc933' };
-
-  // straight into the fight: no select, no versus screen
-  function playLevel(L, instant) {
-    const me = Save.owned(Save.data.lastPick) ? Save.data.lastPick : 'kaze';
-    const foe = Campaign.foeFor(L, me);
-    const tw = L.twist;
-    const tut = L.tutorial && !Save.data.tutorialDone;
-    const waves = L.waves.map((id, k) => (k === L.waves.length - 1 ? foe : id === me && !L.recruit ? Campaign.foeFor({ ...L, foe: id }, me) : id));
-    const hpMul = [1, tut ? 1 : L.waveHp];
-    const cfg = { p1: me, p2: waves[0], waves, waveHp: L.waveHp, fastIntro: true, mods: tut ? null : [Meta.modsFor(me, { upgrades: true }), null], waveCtrl: k => cpu(lvEase(L.lv - (k < waves.length - 1 ? 1 : 0))), onWave: k => onWave(k), ctrls: [human(0), tut ? new DummyCtrl('stand') : cpu(lvEase(L.lv - (waves.length > 1 ? 1 : 0)))], stage: L.stage, mode: 'level', toWin: L.toWin,
-      chip: `LEVEL ${L.label} · ${CHAPTERS[L.c].name}${tw !== 'classic' ? ' · ' + TWISTS[tw].name : ''}`, roundSub: `LEVEL ${L.label}${tw !== 'classic' ? ' · ' + TWISTS[tw].name : ''}`,
-      tutorial: tut, hpMul, onEnd: res => setTimeout(() => levelEnd(L, res), 900) };
-    if (tw === 'giant') { cfg.scale = [1, 1.25]; hpMul[1] *= 1.25; cfg.waveHp *= 1.25; }
-    if (tw === 'lowgrav') cfg.grav = 0.6;
-    if (tw === 'supers') { cfg.meter0 = 100; cfg.meter1 = 100; }
-    if (tw === 'tough') { hpMul[1] *= 1.5; cfg.waveHp *= 1.5; }
-    if (tw === 'frenzy') cfg.speedMul = 1.2;
-    if (tw === 'glass') cfg.dmgMul = 2;
-    if (tw === 'clock') { cfg.timeLimit = 60 + 22 * waves.length; cfg.koBonus = 8; cfg.loseOnTime = true; }   // the clock scales with the foes, and each knockout adds 8 seconds
-    U.run = { mode: 'level', L };
-    beginFight(cfg, instant, U.fastNext);
-    U.fastNext = false;
-    U.levelIntro = { L, foe, t: 0, tut };
-  }
-
-  const chDone0 = L => Campaign.chapterDone(L.c) && L.l === 5;
-  function levelEnd(L, res) {
-    const d = Save.data;
-    const foe = BY_ID[Game.cfg.p2];
-    recordMatch(res, Game.cfg.p1);
-    if (L.tutorial) { d.tutorialDone = true; Save.save(); }
-    if (res.winner === 0) {
-      const stars = Campaign.starsFor(res.hp[0]);
-      const prev = Campaign.cleared(L.i);
-      let coins = 0;
-      const parts = [];
-      if (!prev) { coins += 40 + L.c * 10 + (L.boss ? 60 : 0); parts.push(['FIRST CLEAR', 40 + L.c * 10 + (L.boss ? 60 : 0)]); }
-      if (stars > prev) { coins += (stars - prev) * 15; parts.push(['NEW STARS', (stars - prev) * 15]); d.levels[L.i] = stars; }
-      if (res.stats.finishers) { coins += res.stats.finishers * 20; parts.push(['FINISHERS', res.stats.finishers * 20]); }
-      if (res.stats.bf) { coins += res.stats.bf * 10; parts.push(['BLACK SPARK', res.stats.bf * 10]); }
-      if (Save.dailyReady()) { coins += 100; parts.push(['FIRST WIN TODAY', 100]); d.daily = Save.today(); }
-      Save.addCoins(coins);
-      mission('level');
-      if (stars === 3 || chDone0(L)) Platform.happytime();
-      let rec = '';
-      if (L.recruit && !Save.owned(L.recruit)) {
-        Save.unlock(L.recruit);
-        const R = BY_ID[L.recruit];
-        rec = `<div class="unlock" style="--c:${R.color}">${pt(R)}<div><small>NEW FIGHTER RECRUITED</small><b>${R.name}</b><p>${esc(R.title)} joins your roster. Pick them in Fighters.</p></div></div>`;
-        Sfx.play('unlock');
-      }
-      Save.save();
-      const next = Campaign.levels[L.i + 1];
-      const chDone = Campaign.chapterDone(L.c) && L.l === 5;
-      openSheet(`<h2 class="win">${chDone ? 'CHAPTER CLEAR!' : 'LEVEL CLEAR!'}</h2><p class="sub">LEVEL ${L.label} · ${BY_ID[Game.cfg.p1].name} DEFEATS ${foe.name}</p>
-        <div class="big-stars">${[0, 1, 2].map(k => ic('star', k < stars ? 'on' : '')).join('')}</div>
-        <p class="hint">${stars < 3 ? 'Win with more health left to earn more stars.' : 'Flawless. Three stars.'}</p>
-        ${rec}${statTiles(res.stats)}${xpLine()}${payoutHtml({ total: coins, parts })}
-        <div class="actions"><button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rRetry"><b>RETRY</b></button>${next ? `<button class="btn primary" id="rNext"><b>NEXT LEVEL</b></button>` : ''}</div>`, 'result');
-      if (next) { $('rNext').onclick = () => { Sfx.play('fight'); U.fastNext = true; playLevel(next); }; autoNext($('rNext'), rec ? 8 : 5); }
-      if (stars < 3) Sfx.play('coin'); else Sfx.play('perfect');
-    } else {
-      const tips = [
-        'Hold away from your opponent to guard.',
-        'Click, click, right-click is a launcher. Follow it with a special.',
-        'Specials cancel out of a hit that connects: click, then Q.',
-        'Guarding opponent? Click both mouse buttons together to throw.',
-        'Save your super for when a hit connects; it cancels out of anything.',
-        'Tap A or D twice to dash in or out.',
-      ];
-      openSheet(`<h2 class="lose">DEFEATED</h2><p class="sub">LEVEL ${L.label} · ${foe.name} WINS</p>
-        <p class="tip">${esc(pick(tips))}</p>${statTiles(res.stats)}${xpLine()}
-        <div class="actions"><button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rLevels"><b>LEVELS</b></button><button class="btn primary" id="rRetry"><b>RETRY</b></button></div>`, 'result');
-      $('rLevels').onclick = () => { Sfx.play('ui'); closeSheet(); endFight(); openLevels(L.c); startDemo(); };
-    }
-    $('rRetry').onclick = () => { Sfx.play('fight'); U.fastNext = true; playLevel(L); };
-    $('rMenu').onclick = () => { Sfx.play('uiBack'); quitToMenu(); };
-  }
-
-  /* ------------------------------------------------- the guided first fight */
-  const cap = k => `<span class="cap${k.length > 2 ? ' wide' : ''}">${k}</span>`;
-  // the key that points away from the opponent: that's how you guard
-  const awayKey = () => { const f = Game.fighters[0], o = Game.fighters[1]; return (o && f && o.root.x >= f.root.x) ? 'A' : 'D'; };
-  const awayArrow = () => (awayKey() === 'A' ? '◀' : '▶');
-  const TUT = [
-    { label: 'MOVE', hint: 'Walk left and right.', key: () => cap('A') + cap('D'), touch: 'MOVE', thint: 'Slide the stick left or right.', focus: '.joy', done: t => t.moved },
-    { label: 'JUMP', hint: 'Hop over attacks and projectiles.', key: () => cap('W'), touch: 'JUMP', thint: 'Flick the stick up, or tap JUMP.', focus: '.orb-j', done: t => t.jumped },
-    { label: 'LIGHT ATTACK', hint: 'Left click. Quick, and hard to punish.', key: () => MOUSE('l'), touch: 'LIGHT ATTACK', thint: 'Tap LIGHT.', tkey: () => keyFor('l'), focus: '.orb-l', done: t => t.light >= 1 },
-    { label: 'HEAVY ATTACK', hint: 'Right click. Slower, but hits harder.', key: () => MOUSE('r'), touch: 'HEAVY ATTACK', thint: 'Tap HEAVY.', tkey: () => keyFor('h'), focus: '.orb-h', done: t => t.heavy >= 1 },
-    { label: 'COMBO', hint: 'Left, left, right. It ends in your fighter\'s own finisher.', key: () => MOUSE('l') + MOUSE('l') + MOUSE('r'), touch: 'COMBO', thint: 'LIGHT, LIGHT, then HEAVY.', tkey: () => seqFor(['l', 'l', 'h']), focus: '.orb-l, .orb-h', done: t => t.ender >= 1 },
-    { label: 'SPECIAL MOVE', hint: 'Q or E. Each one recharges after use.', key: () => cap('Q') + '<span class="plus">/</span>' + cap('E'), touch: 'SPECIAL MOVE', thint: 'Tap one of the SPECIAL buttons.', focus: '.orb-s1, .orb-s2', done: t => t.special >= 1 },
-    { label: 'GUARD', hint: 'They\'re attacking! Hold the key pointing away from them to block.', key: () => cap(awayKey()), dynamic: () => awayKey(), touch: 'GUARD', thint: 'Hold the stick away from them to block.', tkey: () => cap(awayArrow()), focus: '.joy', done: t => t.blocked >= 1 || t.guardHeld > 1.2, start: () => { Game.ctrls[1] = new TutAttacker(); } },
-    { label: 'SUPER', hint: 'Your super meter is full. Press F to unleash it.', key: () => cap('F'), touch: 'SUPER', thint: 'Your meter is full. Tap SUPER.', focus: '.orb-sup', done: t => t.superUsed, start: () => { Game.ctrls[1] = new DummyCtrl('stand'); Game.fighters[0].meter = 100; } },
+  const TIPS = [
+    'Knock foes off the islands for an instant ring-out. Hurt foes fly further.',
+    'Hitting an elemental weakness deals 160% damage.',
+    'A "!" over an enemy means an attack is coming. Jump or dash away.',
+    'Careful near edges: falling into the void ends the run.',
+    'Frozen foes shatter under Stone and Ice Lance.',
+    'Soak foes with Tide, then hit them with Storm.',
+    'Swap elements mid-fight with 1, 2 and 3 to chain powers.',
+    'Upgrades are permanent. Spend gems between stages.',
   ];
-  function startTut() {
-    $('hudChip').classList.add('hidden');
-    U.tut = { i: 0, moved: false, jumped: false, light: 0, heavy: 0, ender: 0, special: 0, blocked: 0, guardHeld: 0, superUsed: false, wait: 0, lastAct: null };
+
+  /* ----------------------------------------------------------- screens */
+  function show(name) {
+    if (document.body.classList.contains('previewing')) {   // leaving mid-preview
+      Game.stopPreview(); Game.hooks.onPreviewMove = null;
+      document.body.classList.remove('previewing'); $('previewBar').classList.add('hidden');
+    }
+    current = name;
+    for (const id of ['home', 'map', 'codex', 'forge', 'hub']) $(id).classList.toggle('hidden', id !== name);
+    $('hud').classList.toggle('hidden', name !== null);
+    document.body.classList.toggle('playing', name === null);
+    // the soundtrack plays on the menus and in play alike (it only stops on a defeat screen)
+    if (name === 'home') refreshHome();
+    Sfx.setMusicPaused(false);
+    homeShift();
+    syncBanner();
+    if (name) Platform.gameplayStop();   // no-op unless gameplay was on
+    document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
+  }
+
+  function refreshHome() {
+    Meta.syncSeason();
+    applyAccentTheme();
+    const [r, s] = Save.nextStage();
+    const all = Object.keys(Save.data.stars).length >= TOTAL_STAGES;
+    $('playSub').textContent = all ? 'ALL STAGES CLEAR' : `STAGE ${stageLabel(r, s)} · ${REALMS[r].name.toUpperCase()}`;
+    $('endlessSub').textContent = 'BEST ' + Save.data.endlessBest;
+    const tier = Meta.tierOf(Save.data.arena.trophies);
+    $('arenaSub').textContent = tier.label;
+    refreshRail();
+    $('homeStars').textContent = Save.totalStars() + '/' + TOTAL_STAGES * 3;
+    const cheapest = Math.min(...UPGRADES.map(u => Save.upgradeCost(u.id) ?? Infinity));
+    $('homeForge').classList.toggle('hidden', !(cheapest <= Save.data.essence));
+    $('homeLoadout').innerHTML = `<span class="lbl">YOUR ELEMENTS${Save.trial ? ` · <em class="trial-lbl">+ ${NAME(Save.trial)} TRIAL</em>` : ''}</span><div class="row">${(Save.trial ? [Save.trial] : []).concat(Save.loadout()).slice(0, 3).map(id => hex(id)).join('')}<button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
+    $('homeChange').onclick = () => { Sfx.ensure(); Sfx.click(); openLoadout(); };
+    refreshUser();
+    setTimeout(() => { if (current === 'home' && !modalOpen() && !maybeSeasonSummary(maybeStreak)) maybeStreak(); }, 400);
+  }
+
+  /* -------------------------------------------------------- banner ad */
+  // CrazyGames only. One 320x50 banner in a fixed spot that never moves: bottom-centre on
+  // computers, top-centre on phones and tablets. It is first requested when the Stages,
+  // Elements or Upgrades menu opens, then stays on every menu and pop-up (main menu,
+  // loadout, Event / Quests / Ranks, settings…), is refreshed by the SDK wrapper every 30 s
+  // and is cleared only when gameplay starts. While it shows, body.banner-on makes every
+  // menu and pop-up keep that strip free, so it never covers the game's UI.
+  const BANNER_MENUS = ['map', 'codex', 'forge'];
+  function syncBanner() {
+    const slot = $('cgBanner');
+    const want = !!(Platform.bannersEnabled && current && (BANNER_MENUS.includes(current) || Platform.bannerActive));
+    document.body.classList.toggle('banner-on', want);
+    slot.classList.toggle('hidden', !want);
+    if (want) Platform.showBanner('cgBanner');   // no-op while a banner already exists
+    fitScreen();
+  }
+
+  // Menus that must fit the game frame without a scrollbar: if the content is a little
+  // taller than the frame (small windows, banner strip), scale it down to fit.
+  const FIT_SCREENS = ['map', 'forge', 'hub'];
+  function fitScreen() {
+    for (const id of FIT_SCREENS) {
+      const el = $(id);
+      el.style.setProperty('--fit', 1);
+      if (id !== current) continue;
+      for (let i = 0; i < 3; i++) {
+        const over = el.scrollHeight - el.clientHeight;
+        if (over <= 1) break;
+        const k = parseFloat(el.style.getPropertyValue('--fit')) || 1;
+        el.style.setProperty('--fit', Math.max(0.72, k * el.clientHeight / el.scrollHeight).toFixed(3));
+      }
+    }
+    // the Elements detail pane: scale its content down a little rather than scroll
+    const det = $('codexDetail');
+    det.style.setProperty('--fit', 1);
+    // phones scroll the pane at full size instead: scaling made text and buttons too small to read or tap
+    if (current === 'codex' && !document.body.classList.contains('touch')) for (let i = 0; i < 3; i++) {
+      if (det.scrollHeight - det.clientHeight <= 1) break;
+      const k = parseFloat(det.style.getPropertyValue('--fit')) || 1;
+      det.style.setProperty('--fit', Math.max(0.72, k * det.clientHeight / det.scrollHeight).toFixed(3));
+    }
+  }
+
+  // every rewarded-ad offer uses the same button as its alternative (same size, font and
+  // colour, per CrazyGames rules), marked with a video-camera icon so it's clear an ad plays
+  const adTag = () => `<span class="rw-mark" title="Watch a video">${ic('video')}</span>`;
+  const adBtn = (id, label, extra = '') => `<button class="btn rw-offer${extra}" id="${id}">${adTag()}<b>${label}</b></button>`;
+
+  // opt-in rewarded "+gems" when you are short, a few times a day
+  const GEM_AD = 60, GEM_AD_CAP = 5;
+  const SHIELD_CAP = 3;            // Arena losses shielded by an ad, per day
+  const FREE_ITEM_GAP = 4 * 3600 * 1000;   // a free item by ad every 4 hours
+  function gemAdsLeft() {
+    const a = Save.data.ads, d = Math.floor(Date.now() / 86400000);
+    if (a.day !== d) { a.day = d; a.n = 0; }
+    return Math.max(0, GEM_AD_CAP - a.n);
+  }
+  function needGems(short, after) {
+    Sfx.denied();
+    if (!Platform.rewardedAvailable || gemAdsLeft() <= 0) {
+      toast(Platform.adBlock ? 'REWARDED ADS UNAVAILABLE · AD BLOCKER DETECTED' : `NEED ${short} MORE GEMS`);
+      return;
+    }
+    modal(`<h2>NEED ${short} MORE GEMS</h2>
+      <p class="tip">Watch a short ad for <b>+${GEM_AD} gems</b>. ${gemAdsLeft()} left today.</p>
+      <div class="actions"><button class="btn" id="gaNo"><b>NOT NOW</b></button>${adBtn('gaYes', `+${GEM_AD} GEMS`)}</div>`, sh => {
+      sh.querySelector('#gaNo').onclick = () => { Sfx.click(); closeModal(); };
+      const yes = sh.querySelector('#gaYes');
+      yes.onclick = () => {
+        Sfx.click(); yes.disabled = true;
+        Platform.rewarded(ok => {
+          closeModal();
+          if (!ok) { toast('AD UNAVAILABLE'); return; }
+          Save.data.ads.n++; Save.data.essence += GEM_AD; Save.save();
+          Sfx.pickup(); toast(`YOU GOT ${GEM_AD} GEMS`);
+          document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
+          after && after();
+        });
+      };
+    });
+  }
+
+  function refreshUser() {
+    const chip = $('userChip');
+    if (!Platform.accountsAvailable) { chip.classList.add('hidden'); return; }
+    chip.classList.remove('hidden');
+    const user = Platform.user;
+    chip.innerHTML = user ? `${user.profilePictureUrl ? `<img src="${esc(user.profilePictureUrl)}" alt="">` : ''}<b>${esc(String(user.username || 'PLAYER').toUpperCase().slice(0, 16))}</b>` : '<b>LOG IN TO SAVE</b>';
+    chip.onclick = user ? () => { Sfx.click(); openProfile(); } : async () => { Sfx.click(); await Platform.login(); };
+  }
+
+  // CrazyGames profile: the player's own record (nothing here is shared with anyone)
+  function openProfile() {
+    const user = Platform.user || {};
+    const a = Save.data.arena, d = Save.data, now = Meta.tierOf(a.trophies), best = Meta.tierOf(Math.max(a.peak, a.trophies));
+    const games = a.wins + a.losses;
+    const name = String(user.username || 'PLAYER');
+    const cleared = Object.values(d.stars).filter(v => v > 0).length;
+    const winterCleared = Object.values(d.winter.stars || {}).filter(v => v > 0).length;
+    const cos = d.cos.hats.length + d.cos.colours.length - 1;
+    const stats = [
+      ['sword', 'FOES DEFEATED', fmt(d.stats.kills)], ['burst', 'RING OUTS', fmt(d.stats.ringouts)], ['crown', 'BOSSES BEATEN', fmt(d.stats.bosses)],
+      ['map', 'STAGES CLEARED', `${cleared}/${TOTAL_STAGES}`], ['star', 'CAMPAIGN STARS', `${Save.totalStars()}/${TOTAL_STAGES * 3}`], ['infinity', 'ENDLESS BEST', fmt(d.endlessBest)],
+      ['swirl', 'ELEMENTS', `${Save.unlockedElements().length}/${ELEMENTS.length}`], ['gift', 'COSMETICS', fmt(cos)], ['snow', 'WINTERFEST', `${winterCleared}/${WINTER_COUNT}`],
+    ];
+    const hist = (a.history || []).slice(-3).reverse();
+    modal(`<div class="pf-head" style="--tc:${now.color}">
+        <span class="pf-ava">${user.profilePictureUrl ? `<img src="${esc(user.profilePictureUrl)}" alt="">` : `<b>${esc(name.slice(0, 1).toUpperCase())}</b>`}</span>
+        <div class="pf-id"><h2>${esc(name.toUpperCase().slice(0, 18))}</h2><div class="pf-tags">${tierBadge(now, 'sm')}<b>${now.label}</b>${seasonChip()}</div></div>
+        <button class="round pf-x" id="pfClose" aria-label="Close">${ic('back')}</button>
+      </div>
+      <div class="pf-body">
+        <div class="pf-hero ol"><canvas id="pfCanvas"></canvas><div class="pf-lo">${Save.loadout().map(id => hex(id)).join('')}</div></div>
+        <div class="pf-main">
+          <div class="pf-arena ol" style="--tc:${best.color}">
+            ${tierBadge(best, 'lg')}
+            <div class="pf-elo"><small>BEST ARENA RATING</small><b>${ic('trophy')}${fmt(Math.max(a.peak, a.trophies))}</b><span>${best.label} · ALL-TIME PEAK</span></div>
+            <div class="pf-ar">
+              <div><b>${fmt(a.trophies)}</b><small>NOW</small></div><div><b>${fmt(Math.max(a.seasonPeak || 0, a.trophies))}</b><small>SEASON PEAK</small></div>
+              <div><b>${a.wins}–${a.losses}</b><small>RECORD</small></div><div><b>${games ? Math.round(a.wins / games * 100) : 0}%</b><small>WIN RATE</small></div><div><b>${a.bestStreak}</b><small>BEST STREAK</small></div>
+            </div>
+            ${hist.length ? `<div class="pf-hist">${hist.map(h => `<span>S${h.season}<b>${h.tier}</b>${fmt(h.peak)}</span>`).join('')}</div>` : ''}
+          </div>
+          <div class="pf-sec">LIFETIME</div>
+          <div class="pf-stats">${stats.map(([i, l, v]) => `<div class="ol">${ic(i)}<b>${v}</b><small>${l}</small></div>`).join('')}</div>
+        </div>
+      </div>`, sh => {
+      Icons.hydrate(sh);
+      Cosmetics.liveMannequin(sh.querySelector('#pfCanvas'), () => ({ colour: Cosmetics.colour().id, hat: Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color }));
+      sh.querySelector('#pfClose').onclick = () => { Sfx.click(); closeModal(); };
+    }, 'profile');
+  }
+
+  /* --------------------------------------------------------------- map */
+  function openMap(r) {
+    const [nr] = Save.nextStage();
+    mapRealm = r != null ? r : nr;
+    tabPage = null;
+    if (r != null || !Meta.winterLive()) mapMode = 'chapters';   // a specific chapter (or no event) means the chapter view
+    Game.idleScene(mapMode === 'event' ? WINTER_REALM : mapRealm);
+    show('map');
+    renderMap();
+  }
+
+  // chapter tabs: one row of four, with arrows that page to the next / previous four
+  const TAB_PAGE = 4;
+  let tabPage = null, tabSlide = '';
+  function renderTabs() {
+    const tabs = $('realmTabs');
+    const pages = Math.ceil(REALMS.length / TAB_PAGE);
+    if (tabPage == null) tabPage = Math.floor(mapRealm / TAB_PAGE);
+    tabPage = Math.max(0, Math.min(pages - 1, tabPage));
+    const first = tabPage * TAB_PAGE;
+    const arrow = (dir, label) => `<button type="button" class="tab-arrow ${dir}" aria-label="${label}" ${dir === 'prev' ? (tabPage === 0 ? 'disabled' : '') : (tabPage === pages - 1 ? 'disabled' : '')}>${ic('back')}</button>`;
+    const oldRow = tabSlide && tabs.querySelector('.tab-page');
+    const ghost = oldRow ? oldRow.cloneNode(true) : null;
+    tabs.innerHTML = `${arrow('prev', 'Previous chapters')}<div class="tab-view"><div class="tab-page"></div></div>${arrow('next', 'Next chapters')}`;
+    const row = tabs.querySelector('.tab-page');
+    REALMS.slice(first, first + TAB_PAGE).forEach((realm, j) => {
+      const i = first + j, open = Save.realmOpen(i);
+      const b = document.createElement('button');
+      b.className = (i === mapRealm && mapMode !== 'event' ? 'active' : '') + (open ? '' : ' locked');
+      b.style.setProperty('--c', realm.tint);
+      b.innerHTML = `<small>${i + 1}</small>${realm.name.toUpperCase()}${open ? '' : '<span class="ic" data-icon="lock"></span>'}`;
+      b.title = realm.name;
+      b.onclick = () => {
+        if (!open) { Sfx.denied(); toast(`DEFEAT ${REALMS[i - 1].boss.name.toUpperCase()} FIRST`); return; }
+        Sfx.click(); mapRealm = i; mapMode = 'chapters'; Game.idleScene(i); renderMap();
+      };
+      row.appendChild(b);
+    });
+    // slide: the old page leaves one way while the new one comes in from the other side
+    if (ghost && row.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const d = tabSlide === 'from-right' ? 1 : -1, opt = { duration: 340, easing: 'cubic-bezier(.25,.8,.25,1)' };
+      ghost.classList.add('ghost'); ghost.setAttribute('aria-hidden', 'true');
+      ghost.querySelectorAll('button').forEach(x => { x.tabIndex = -1; });
+      row.parentNode.appendChild(ghost);
+      ghost.animate([{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-d * 100}%)`, opacity: 0 }], opt).onfinish = () => ghost.remove();
+      row.animate([{ transform: `translateX(${d * 100}%)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], opt);
+    }
+    tabSlide = '';
+    tabs.querySelector('.tab-arrow.prev').onclick = () => { Sfx.click(); tabPage--; tabSlide = 'from-left'; renderTabs(); };
+    tabs.querySelector('.tab-arrow.next').onclick = () => { Sfx.click(); tabPage++; tabSlide = 'from-right'; renderTabs(); };
+    Icons.hydrate(tabs);
+  }
+
+  // Winterfest: the event chapter lives under Stages while the event runs
+  let mapMode = 'chapters';
+  function renderMap() {
+    const evBtn = $('mapEvent'), live = Meta.winterLive();
+    evBtn.classList.toggle('hidden', !live);
+    if (!live) mapMode = 'chapters';
+    evBtn.classList.toggle('on', mapMode === 'event');
+    evBtn.onclick = () => { Sfx.click(); mapMode = mapMode === 'event' ? 'chapters' : 'event'; Game.idleScene(mapMode === 'event' ? WINTER_REALM : mapRealm); renderMap(); };
+    if (mapMode === 'event') { renderWinterMap(); return; }
+    if (tabPage != null && Math.floor(mapRealm / TAB_PAGE) !== tabPage && !$('realmTabs').contains(document.activeElement)) tabPage = null;
+    renderTabs();
+    const realm = REALMS[mapRealm];
+    const aff = AFFINITY[realm.element];
+    const stars = Array.from({ length: STAGES_PER_REALM }, (_, s) => Save.data.stars[stageKey(mapRealm, s)] || 0).reduce((a, b) => a + b, 0);
+    $('realmHead').innerHTML = `<h3>${realm.name.toUpperCase()}</h3>
+      <span class="tag">${hex(realm.element)} ${NAME(realm.element)} FOES</span>
+      <span class="tag">${aff.weak.map(w => hex(w)).join('')} WEAK TO</span>
+      <span class="tag"><span class="ic star" data-icon="star"></span> ${stars}/${STAGES_PER_REALM * 3}</span>`;
+    const [nr, ns] = Save.nextStage();
+    const grid = $('stageGrid');
+    grid.innerHTML = '';
+    grid.className = 'stage-grid';
+    grid.classList.toggle('nine', mapRealm === 0);
+    if (mapRealm === 0) {
+      // stage 0: the tutorial the first time, afterwards a sandbox to try elements on a dummy
+      const done = Save.data.tutorialDone;
+      const z = document.createElement('button');
+      z.className = 'stage-card zero';
+      z.style.setProperty('--c', realm.tint);
+      z.innerHTML = `<span class="n">0</span><span class="ic zero-ic" data-icon="${done ? 'target' : 'book'}"></span><small>${done ? 'TESTING' : 'TUTORIAL'}</small>`;
+      z.onclick = () => { Sfx.click(); done ? startTesting() : startTutorial(); };
+      grid.appendChild(z);
+    }
+    for (let s = 0; s < STAGES_PER_REALM; s++) {
+      const open = Save.stageOpen(mapRealm, s);
+      const st = Save.data.stars[stageKey(mapRealm, s)] || 0;
+      const boss = s === STAGES_PER_REALM - 1;
+      const unlock = elementUnlockedBy(mapRealm, s);
+      const cur = mapRealm === nr && s === ns && !st;
+      const el = document.createElement('button');
+      if (boss) el.title = realm.boss.name;
+      el.className = 'stage-card' + (boss ? ' boss' : '') + (!open ? ' locked' : cur ? ' current' : '');
+      el.style.setProperty('--c', realm.tint);
+      el.innerHTML = `<span class="n">${open ? (boss ? '<span class="ic" data-icon="crown"></span>' : s + 1) : '<span class="ic" data-icon="lock"></span>'}</span>
+        <span class="stars">${[1, 2, 3].map(k => `<span class="ic${k <= st ? ' on' : ''}" data-icon="star"></span>`).join('')}</span>
+        <small>${boss ? 'BOSS' : '<span class="st-word">STAGE </span>' + stageLabel(mapRealm, s)}</small>
+        ${unlock && !st ? `<span class="reward" title="Unlocks ${unlock.name}">${hex(unlock.id)}</span>` : ''}`;
+      el.onclick = () => {
+        if (!open) { Sfx.denied(); toast('CLEAR THE PREVIOUS STAGE FIRST'); return; }
+        Sfx.click(); const r = mapRealm; Platform.maybeMidgame(() => startStage(r, s), { grace: !boss, light: r === 0 });
+      };
+      grid.appendChild(el);
+    }
+    Icons.hydrate($('realmHead')); Icons.hydrate(grid);
+    fitScreen();
+  }
+
+  /* ------------------------------------------------------- Winterfest */
+  function hatThumb(id, size = 34) { return `<canvas class="hat-thumb" data-hat="${id}" width="${size}" height="${size}"></canvas>`; }
+  function drawHatThumbs(root) {
+    root.querySelectorAll('canvas[data-hat]').forEach(cv => {
+      const n = +cv.getAttribute('width'), dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = n * dpr; cv.height = n * dpr; cv.style.width = cv.style.height = n + 'px';
+      const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const sc = n / 52;   // frame the head and hat: the head sits ~100 units above the feet
+      Cosmetics.drawMannequin(g, n / 2 - 1, n * 0.66 + 100 * sc, sc, Cosmetics.colour().id, cv.dataset.hat, 0);
+    });
+  }
+  // the Winterfest chapter screen: event header, reward track, a 2 x 10 stage grid and a detail panel,
+  // in the same panel language as the campaign screens
+  const WF_COL = { gifts: '#f2c46b', snowman: '#8fd3ff', brawl: '#8be0a4', boss: '#ff6b7d' };
+  let wfSel = null;
+  function renderWinterMap() {
+    renderTabs();
+    const ev = Meta.liveEvent();
+    const cleared = WINTER_STAGES.filter(w => winterStars(w.i) > 0).length, stars = WINTER_STAGES.reduce((t, w) => t + winterStars(w.i), 0);
+    const firstOpen = WINTER_STAGES.find(w => !winterStars(w.i)) || WINTER_STAGES[WINTER_COUNT - 1];
+    if (wfSel == null || !winterOpen(wfSel)) wfSel = firstOpen.i;
+    $('realmHead').innerHTML = `<div class="wf-head">
+        <div class="wf-brand">
+          <small class="wf-kicker"><i class="live-dot"></i>LIMITED EVENT · ENDS IN <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b></small>
+          <h3>WINTERFEST</h3>
+          <p>20 stages · new game modes · exclusive hats</p>
+        </div>
+        <div class="wf-stats">
+          <div><b>${cleared}<small>/${WINTER_COUNT}</small></b><span>CLEARED</span></div>
+          <div><b>${stars}<small>/${WINTER_COUNT * 3}</small></b><span>STARS</span></div>
+        </div>
+      </div>`;
+    const grid = $('stageGrid');
+    grid.className = 'stage-grid winter-v2';
+    const track = `<div class="wf-track card ol">
+      <span class="wf-track-l">REWARDS</span>
+      <div class="wf-rail"><div class="wf-bar"><i style="width:${cleared / WINTER_COUNT * 100}%"></i></div>
+      ${Object.entries(WINTER_MILESTONES).map(([i, h]) => { const got = Cosmetics.ownsHat(h); return `<div class="wf-reward ol${got ? ' got' : ''}" style="left:${(+i + 1) / WINTER_COUNT * 100}%" title="${HAT_BY_ID[h].name} · stage ${+i + 1}"><span class="pic">${hatThumb(h, 34)}</span><span class="txt"><b>${HAT_BY_ID[h].name.toUpperCase()}</b><small>${got ? 'EARNED' : 'STAGE ' + (+i + 1)}</small></span></div>`; }).join('')}</div></div>`;
+    const tiles = WINTER_STAGES.map(w => {
+      const open = winterOpen(w.i), st = winterStars(w.i), hat = WINTER_MILESTONES[w.i], M = WINTER_MODES[w.mode];
+      const cls = ['wf-tile', 'ol', w.mode, open ? '' : 'locked', winterDateLocked(w.i) ? 'dated' : '', st ? 'done' : '', w === firstOpen && !st ? 'current' : '', w.i === wfSel ? 'sel' : ''].join(' ');
+      return `<button type="button" class="${cls}" data-i="${w.i}" style="--c:${WF_COL[w.mode]}" title="${M.name}${w.twist !== 'none' ? ' · ' + TWISTS[w.twist].name : ''}">
+        <span class="no">${open ? (w.mode === 'boss' ? ic('crown') : w.i + 1) : ic('lock')}</span>
+        <span class="md">${ic(M.icon)}</span>
+        <span class="st">${[1, 2, 3].map(k => `<i class="${k <= st ? 'on' : ''}"></i>`).join('')}</span>
+        ${winterDateLocked(w.i) ? '<span class="dt">DEC 15</span>' : ''}${hat ? `<span class="rw${Cosmetics.ownsHat(hat) ? ' got' : ''}" title="Reward: ${HAT_BY_ID[hat].name}">${ic('gift')}</span>` : ''}</button>`;
+    }).join('');
+    grid.innerHTML = `${track}<div class="wf-main">
+        <div class="wf-board card ol"><div class="wf-tiles">${tiles}</div>
+          <div class="wf-legend">${['gifts', 'snowman', 'brawl', 'boss'].map(m => `<span style="--c:${WF_COL[m]}"><i></i>${WINTER_MODES[m].name.toUpperCase()}</span>`).join('')}<span class="rwk">${ic('gift')}HAT REWARD</span></div></div>
+        <div class="wf-detail card ol" id="wfDetail"></div>
+      </div>`;
+    Icons.hydrate($('realmHead')); Icons.hydrate(grid); drawHatThumbs(grid);
+    grid.querySelectorAll('.wf-tile').forEach(b => {
+      b.onclick = () => {
+        const i = +b.dataset.i;
+        if (!winterOpen(i)) { Sfx.denied(); toast(winterLockMsg(i)); } else Sfx.click();
+        wfSel = i;
+        grid.querySelectorAll('.wf-tile.sel').forEach(x => x.classList.remove('sel'));
+        b.classList.add('sel');
+        renderWinterDetail();
+      };
+      b.ondblclick = () => { if (winterOpen(+b.dataset.i)) Platform.maybeMidgame(() => startWinter(+b.dataset.i)); };
+    });
+    renderWinterDetail();
+    fitScreen();
+  }
+  function renderWinterDetail() {
+    const det = $('wfDetail');
+    if (!det) return;
+    const w = WINTER_STAGES[wfSel], M = WINTER_MODES[w.mode], open = winterOpen(w.i), st = winterStars(w.i), hat = WINTER_MILESTONES[w.i];
+    const tw = TWISTS[w.twist];
+    const boss = w.mode === 'boss' ? WINTER_BOSSES[w.i < 10 ? 'gloomgrump' : 'frostbeard'] : null;
+    const firstTime = w.i === 0 && !Save.data.winter.tutDone;
+    const gems = 14 + w.i * 2 + (st ? 0 : 20);
+    det.style.setProperty('--c', WF_COL[w.mode]);
+    det.innerHTML = `<div class="wfd-top">
+        <span class="wfd-ic">${ic(M.icon)}</span>
+        <div><small>STAGE ${winterLabel(w.i)}${boss ? ' · BOSS' : ''}</small><h3>${boss ? boss.name.toUpperCase() : M.name.toUpperCase()}</h3></div>
+      </div>
+      <div class="wfd-body">
+        <div class="wfd-row"><span class="k">GOAL</span><span class="v">${firstTime ? 'Guided how-to: grab presents, defend a snowman, see the rewards' : boss ? `${boss.title}. Defeat them` : M.goal(w.n)}</span></div>
+        <div class="wfd-row"><span class="k">MODE</span><span class="v">${M.name}</span></div>
+        <div class="wfd-row"><span class="k">TWIST</span><span class="v">${w.twist === 'none' || firstTime ? 'None' : `<b>${tw.name}</b> · ${tw.desc}`}</span></div>
+        <div class="wfd-row"><span class="k">BEST</span><span class="v stars">${[1, 2, 3].map(k => `<span class="ic${k <= st ? ' on' : ''}" data-icon="star"></span>`).join('')}</span></div>
+        <div class="wfd-row"><span class="k">REWARD</span><span class="v rw">${ic('gem', 'gem')}<b>${gems}</b>${hat ? `<span class="hatrw${Cosmetics.ownsHat(hat) ? ' got' : ''}">${hatThumb(hat, 22)}${HAT_BY_ID[hat].name}${Cosmetics.ownsHat(hat) ? ' · earned' : ''}</span>` : ''}</span></div>
+      </div>
+      <button class="btn primary wfd-play" id="wfdPlay" ${open ? '' : 'disabled'}>${open ? ic('play') : ic('lock')}<b>${open ? (st ? 'PLAY AGAIN' : 'PLAY') : winterLockMsg(w.i)}</b></button>`;
+    Icons.hydrate(det); drawHatThumbs(det);
+    const pb = det.querySelector('#wfdPlay');
+    if (pb && open) pb.onclick = () => { Sfx.click(); Platform.maybeMidgame(() => startWinter(w.i)); };
+  }
+  function startWinter(i) {
+    if (!Meta.winterLive()) { toast('WINTERFEST HAS ENDED'); return; }
+    const tutorial = i === 0 && !Save.data.winter.tutDone;
+    // first time into the event: its intro cinematic plays, then the guided how-to begins
+    if (tutorial && !Save.data.intros.winterfest) { playEventIntro('winterfest', () => startWinter(i)); return; }
+    lastStart = { mode: 'event', i };
+    closeModal(); show(null);
+    Game.start({ mode: 'event', i, tutorial });
+    hudCache = {};
+    buildHud();
+    const w = WINTER_STAGES[i], M = WINTER_MODES[w.mode];
+    setChip('frost', `WINTERFEST ${winterLabel(i)}`);
+    if (tutorial) return;
+    banner(w.mode === 'boss' ? 'BOSS STAGE' : M.name.toUpperCase(), w.mode === 'boss' ? 'boss' : '');
+    setTimeout(() => { if (Game.state === 'play') toast(M.goal(w.n).toUpperCase()); }, 1100);
+    if (w.twist !== 'none') setTimeout(() => { if (Game.state === 'play') toast(`${TWISTS[w.twist].name.toUpperCase()} · ${TWISTS[w.twist].desc}`); }, 3000);
+  }
+  /* ------------------------------------------------------- event intros
+     A short cinematic that plays the first time a player enters an event, before its how-to.
+     For a future event: add an entry here (its backdrop realm, a colour, and its beats), then call
+     playEventIntro('<key>', start) where that event's first stage starts. Each plays once per player
+     (Save.data.intros), and can always be skipped. Beat kinds:
+       line  { t, kicker?, text }        a caption: small kicker over a large line
+       eyes  { t }                       pairs of glowing eyes blinking in the dark at the bottom
+       title { t, text, sub }            the event title, with a light sweep across it
+     t is when the beat starts (s); each lasts until the next one. */
+  const EVENT_INTROS = {
+    winterfest: {
+      realm: () => WINTER_REALM, color: '#bfeaff', accent: '#ff5a6e', len: 12.5,
+      beats: [
+        { t: 0.6, kind: 'line', kicker: 'EVERY DECEMBER', text: 'The islands fall quiet under the snow' },
+        { t: 3.6, kind: 'eyes', kicker: 'BUT IN THE DRIFTS', text: 'Something has been waiting' },
+        { t: 6.6, kind: 'line', kicker: 'THE KRAMPLINGS ARE LOOSE', text: 'And every present is gone' },
+        { t: 9.2, kind: 'title', text: 'WINTERFEST' },
+      ],
+    },
+  };
+  function playEventIntro(key, then) {
+    const I = EVENT_INTROS[key];
+    const finish = () => { Save.data.intros[key] = true; Save.save(); then && then(); };
+    if (!I || matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
+    closeModal();
+    for (const id of ['home', 'map', 'codex', 'forge', 'hub']) $(id).classList.add('hidden');
+    $('hud').classList.add('hidden');
+    Game.idleScene(I.realm());
+    const el = document.createElement('div');
+    el.id = 'cine'; el.style.setProperty('--cc', I.color); el.style.setProperty('--ca', I.accent);
+    el.innerHTML = `<canvas></canvas><i class="cb top"></i><i class="cb bot"></i><div class="cine-cap"><small></small><b></b></div>
+      <div class="ttl"><h1></h1><p></p></div><button class="btn small cine-skip" type="button"><b>SKIP</b></button>`;
+    document.body.appendChild(el);
+    // the trailer shows the event's landscape alone (no arena, no fighters): its backdrop is drawn
+    // straight onto the trailer canvas, framed to cover the screen
+    $('stage').style.visibility = 'hidden';
+    const cv = el.querySelector('canvas'), g = cv.getContext('2d');
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    let land = null;
+    const size = () => {
+      cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+      const k = Math.max(innerWidth / W, innerHeight / H), vw = innerWidth / k, vh = innerHeight / k;
+      land = Backdrop.render(I.realm(), { x0: (W - vw) / 2, y0: (H - vh) / 2, w: vw, h: vh }, Math.min(2, k * dpr));
+    };
+    size(); addEventListener('resize', size);
+    // a few large, soft flakes close to the lens, spread evenly (golden-ratio sequence) in three depths
+    const flakes = Array.from({ length: 36 }, (_, i) => ({ x: (i * 0.618034) % 1, y: (i * 0.754878) % 1, z: [0.4, 0.65, 1][i % 3], ph: i * 1.7 }));
+    // three pairs of eyes, each peeking from the foot of a chosen pine in the mid treeline, opening one
+    // at a time (world positions; mapped through the push-in when drawn)
+    let eyes = null;
+    const pickEyes = () => {
+      const T = WINTER_TREES.slice().sort((a, b) => a.x - b.x);
+      if (!T.length) return [];
+      const at = fx => T.reduce((best, t) => Math.abs(t.x - W * fx) < Math.abs(best.x - W * fx) ? t : best, T[0]);
+      return [[0.3, 0.2], [0.76, 1.15], [0.12, 2.1]].map(([fx, on]) => { const t = at(fx); return { wx: t.x + 4, wy: t.y - t.h * 0.2, on, s: t.h / 100 }; });
+    };
+    const cap = el.querySelector('.cine-cap'), ttl = el.querySelector('.ttl');
+    let t0 = performance.now(), raf = 0, beatIdx = -1, done = false;
+    const end = () => {
+      if (done) return; done = true;
+      cancelAnimationFrame(raf); removeEventListener('resize', size);
+      el.classList.add('out');
+      setTimeout(() => { el.remove(); $('stage').style.visibility = ''; Backdrop.invalidate(); for (const f of Game.dev.all()) f.hidden = false; const hero = Game.dev.player(); if (hero) hero.hidden = false; finish(); }, 600);
+    };
+    el.querySelector('.cine-skip').onclick = () => { Sfx.click(); end(); };
+    Sfx.whoosh();
+    const frame = now => {
+      const t = (now - t0) / 1000;
+      if (t >= I.len) { end(); return; }
+      // an empty landscape: the menu's demo fighters stay out of shot
+      for (const f of Game.dev.all()) f.hidden = true; const hero = Game.dev.player(); if (hero) hero.hidden = true;
+      // the current beat
+      let bi = -1; for (let i = 0; i < I.beats.length; i++) if (t >= I.beats[i].t) bi = i;
+      if (bi !== beatIdx) {
+        beatIdx = bi; const B = I.beats[bi];
+        cap.classList.remove('in'); ttl.classList.remove('in');
+        if (B) {
+          if (B.kind === 'title') { ttl.querySelector('h1').textContent = B.text; ttl.querySelector('p').textContent = B.sub || ''; requestAnimationFrame(() => ttl.classList.add('in')); Sfx.unlock(); }
+          else { cap.querySelector('small').textContent = B.kicker || ''; cap.querySelector('b').textContent = B.text || ''; requestAnimationFrame(() => cap.classList.add('in')); Sfx.whoosh(); }
+        }
+      }
+      const B = I.beats[beatIdx];
+      const W2 = cv.width, H2 = cv.height;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W2, H2);
+      // slow push-in on the landscape (eased), anchored a little below centre
+      let toScr = null;
+      if (land) {
+        const u = Math.min(1, t / I.len), e = 1 - Math.pow(1 - u, 2), z = 1.14 - 0.14 * e;
+        const dw = W2 * z, dh = H2 * z, dx = (W2 - dw) / 2, dy = (H2 - dh) * 0.62 - H2 * 0.03 * (1 - e);
+        g.drawImage(land, dx, dy, dw, dh);
+        const kk = Math.max(innerWidth / W, innerHeight / H), vw = innerWidth / kk, vh = innerHeight / kk, vx = (W - vw) / 2, vy = (H - vh) / 2;
+        toScr = (wx, wy) => [dx + (wx - vx) / vw * dw, dy + (wy - vy) / vh * dh, dw / vw];
+      }
+      // vignette that opens from black at the start and closes at the end
+      const open = Math.min(1, t / 1.4), close = Math.max(0, (t - (I.len - 1)) / 1);
+      const vg = g.createRadialGradient(W2 / 2, H2 * 0.45, Math.min(W2, H2) * (0.15 + 0.4 * open), W2 / 2, H2 * 0.45, Math.max(W2, H2) * 0.75);
+      vg.addColorStop(0, 'rgba(4,6,14,0)'); vg.addColorStop(1, 'rgba(4,6,14,0.85)');
+      g.fillStyle = vg; g.fillRect(0, 0, W2, H2);
+      g.fillStyle = `rgba(4,6,14,${Math.max(1 - open * 1.2, close)})`; g.fillRect(0, 0, W2, H2);
+      // close, soft snow drifting across the lens
+      for (const f of flakes) {
+        const x = ((f.x + t * 0.008 * f.z + Math.sin(t * 0.5 + f.ph) * 0.004) % 1) * W2, y = ((f.y + t * 0.035 * f.z) % 1) * H2, r = f.z * 3.2 * dpr;
+        const fg = g.createRadialGradient(x, y, 0, x, y, r * 2);
+        fg.addColorStop(0, `rgba(238,246,255,${0.2 + f.z * 0.45})`); fg.addColorStop(1, 'rgba(238,246,255,0)');
+        g.fillStyle = fg; g.beginPath(); g.arc(x, y, r * 2, 0, TAU); g.fill();
+      }
+      g.globalAlpha = 1;
+      // eyes in the drifts
+      if (B && B.kind === 'eyes') {
+        const k = Math.min(1, (t - B.t) / 0.8);
+        if (!eyes) eyes = pickEyes();
+        for (const e of eyes) {
+          if (t - B.t < e.on || !toScr) continue;
+          const [x, y, sc] = toScr(e.wx, e.wy), open = Math.min(1, (t - B.t - e.on) / 0.35);
+          const blink = (((t - B.t - e.on) % 2.6) > 2.45 ? 0.1 : 1) * open, r = 2.6 * sc * e.s, gap = 9 * sc * e.s;
+          for (const dx of [-gap / 2, gap / 2]) {
+            g.globalAlpha = k * blink * 0.5; Glow.draw(g, I.accent, x + dx, y, r * 6, 1);
+            g.globalAlpha = k * blink; g.fillStyle = '#ffd2d8'; g.beginPath(); g.ellipse(x + dx, y, r, r * 0.55 * open, 0, 0, TAU); g.fill();
+          }
+        }
+        g.globalAlpha = 1;
+      }
+      // the title's light sweep
+      if (B && B.kind === 'title') {
+        const u = (t - B.t) / 1.6;
+        if (u > 0 && u < 1) {
+          const sx = (-0.3 + u * 1.6) * W2;
+          const lg = g.createLinearGradient(sx - 160 * dpr, 0, sx + 160 * dpr, 0);
+          lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,0.22)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+          g.globalCompositeOperation = 'lighter'; g.fillStyle = lg; g.fillRect(0, H2 * 0.3, W2, H2 * 0.3); g.globalCompositeOperation = 'source-over';
+        }
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  }
+
+  // the first-time how-to: cards between its three short parts (the game pauses on each)
+  const WF_CARDS = {
+    welcome: { icon: 'snow', title: 'WELCOME TO WINTERFEST', text: 'Winterfest is here all December, with its own 20-stage chapter and new game modes. Each stage shows its goal at the top of the screen.',
+      extra: () => `<div class="wf-modes">${['gifts', 'snowman', 'brawl', 'boss'].map(m => `<div>${ic(WINTER_MODES[m].icon)}<b>${WINTER_MODES[m].name.toUpperCase()}</b></div>`).join('')}</div><p class="wf-next">First up: <b>Gift Rush</b>. Grab the 3 glowing presents.</p>`, btn: 'GRAB THE PRESENTS' },
+    snowman: { icon: 'snowman', title: 'SNOWMAN DEFENCE', text: 'Kramplings march on the snowman to smash it. Knock them away and keep it standing until the timer runs out. If it falls, the stage is lost.', btn: 'DEFEND IT' },
+    rewards: { icon: 'gift', title: 'EXCLUSIVE REWARDS', text: 'Clear stages 5, 10, 15 and 20 to win exclusive hats. Daily Winterfest quests pay Snowflakes: trade them in the Event tab for exclusive colours and the Pom Beanie. Everything you earn is yours to keep.',
+      extra: () => `<div class="wf-prizes">${Object.values(WINTER_MILESTONES).map(h => hatThumb(h, 46)).join('')}${COLOURS.filter(c => c.event).map(c => `<span class="sw" style="--c:${c.body}"></span>`).join('')}</div>`, btn: 'START WINTERFEST' },
+  };
+  function eventCard(key, go) {
+    const C = WF_CARDS[key];
+    modal(`<div class="wf-card-ic">${ic(C.icon)}</div><h2>${C.title}</h2><p class="tip">${C.text}</p>${C.extra ? C.extra() : ''}
+      <div class="actions"><button class="btn primary" id="wfGo"><b>${C.btn}</b></button></div>`, sh => {
+      drawHatThumbs(sh);
+      sh.querySelector('#wfGo').onclick = () => { Sfx.click(); closeModal(); go(); if (key === 'welcome') toast('GRAB THE 3 PRESENTS'); };
+    }, 'wf-card');
+  }
+
+  /* --------------------------------------------------- element browser */
+  // Shared by the Elements screen and the loadout picker. Built to stay readable with
+  // any number of elements: a search box, filter chips with live counts, an A-Z sort and
+  // a dense auto-filling grid of tiles that scrolls on its own while the rest stays put.
+  const SHOWS = [['all', 'ALL'], ['owned', 'OWNED'], ['locked', 'LOCKED'], ['event', 'EVENT']];
+  const TYPES = [['all', 'ANY'], ['melee', 'MELEE'], ['ranged', 'RANGED']];
+  const mainType = e => (e.moves[0].type === 'melee' ? 'melee' : 'ranged');
+  function elMatch(e, f, skipShow) {
+    const open = Save.elementOpen(e.id);
+    if (!skipShow && ((f.show === 'owned' && !open) || (f.show === 'locked' && open) || (f.show === 'event' && !e.event))) return false;
+    if (f.type !== 'all' && mainType(e) !== f.type) return false;
+    const q = f.q.trim().toLowerCase();
+    if (q && !(e.name.toLowerCase().includes(q) || e.moves.some(m => m.name.toLowerCase().includes(q)))) return false;
+    return true;
+  }
+  function elList(f) {
+    const list = ELEMENTS.filter(e => elMatch(e, f));
+    if (f.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
+    return list;
+  }
+  function chipsHtml(f) {
+    const pool = ELEMENTS.filter(e => elMatch(e, f, true));
+    const n = { all: pool.length, owned: pool.filter(e => Save.elementOpen(e.id)).length, event: pool.filter(e => e.event).length };
+    n.locked = n.all - n.owned;
+    return `<div class="chips show" role="group" aria-label="Show">${SHOWS.map(([k, l]) => `<button type="button" class="chip${f.show === k ? ' on' : ''}" data-show="${k}" aria-pressed="${f.show === k}">${l}<i>${n[k]}</i></button>`).join('')}</div>
+      <div class="chips tail"><button type="button" class="chip${f.type !== 'all' ? ' on' : ''}" data-type title="Main attack: tap to cycle">${ic(f.type === 'melee' ? 'fist' : f.type === 'ranged' ? 'fireball' : 'swirl')}${TYPES.find(t => t[0] === f.type)[1]}</button><button type="button" class="chip" data-sort title="Sort order: tap to switch">${ic('ranks')}${f.sort === 'name' ? 'A–Z' : 'PRICE'}</button></div>`;
+  }
+  function mountTools(root, f, onChange) {
+    root.innerHTML = `<label class="search">${ic('search')}<input type="search" placeholder="Search elements or moves" value="${esc(f.q)}" autocomplete="off" spellcheck="false" maxlength="24" aria-label="Search elements"><button type="button" class="clear${f.q ? '' : ' hidden'}" aria-label="Clear search">${ic('close')}</button></label><div class="tool-chips"></div>`;
+    const inp = root.querySelector('input'), clr = root.querySelector('.clear'), chips = root.querySelector('.tool-chips');
+    const drawChips = () => {
+      chips.innerHTML = chipsHtml(f);
+      Icons.hydrate(chips);
+      chips.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { Sfx.click(); f.show = b.dataset.show; update(); });
+      chips.querySelector('[data-type]').onclick = () => { Sfx.click(); f.type = TYPES[(TYPES.findIndex(t => t[0] === f.type) + 1) % TYPES.length][0]; update(); };
+      chips.querySelector('[data-sort]').onclick = () => { Sfx.click(); f.sort = f.sort === 'name' ? 'price' : 'name'; update(); };
+    };
+    const update = () => { clr.classList.toggle('hidden', !f.q); drawChips(); onChange(); };
+    inp.oninput = () => { f.q = inp.value; update(); };
+    inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' && f.q) { e.preventDefault(); inp.value = ''; f.q = ''; update(); } };
+    clr.onclick = () => { Sfx.click(); inp.value = ''; f.q = ''; update(); inp.focus(); };
+    Icons.hydrate(root);
+    drawChips();
+  }
+  function tileHtml(e, { on = false, slot = 0 } = {}) {
+    const open = Save.elementOpen(e.id);
+    const cost = open ? '' : e.event
+      ? `<i class="et-cost ev">${ic('token')}${e.tokenPrice}</i>`
+      : `<i class="et-cost">${ic('gem', 'gem')}${fmt(e.price)}</i>`;
+    return `<button type="button" class="et${on ? ' on' : ''}${open ? '' : ' locked'}${e.event ? ' event' : ''}" data-el="${e.id}" style="--c:${e.color}" title="${e.name}" aria-label="${e.name}${open ? '' : ', locked'}${slot ? ', equipped in slot ' + slot : ''}">
+      ${hex(e.id, open ? '' : 'locked')}<b>${e.name.toUpperCase()}</b>${cost}${slot ? `<i class="et-slot">${slot}</i>` : ''}${open ? '' : `<span class="et-lock">${ic('lock')}</span>`}${e.event ? '<i class="et-ev" aria-hidden="true"></i>' : ''}</button>`;
+  }
+  const emptyHtml = f => `<div class="et-empty">${ic('search')}<b>NO MATCHES</b><small>${f.q ? `Nothing called "${esc(f.q)}"` : 'Nothing fits these filters'}</small></div>`;
+
+  /* ---------------------------------------------------- loadout editor */
+  const loFilter = { q: '', show: 'all', type: 'all', sort: 'price' };
+  function openLoadout(after, back) {
+    let sel = Save.loadout().slice();
+    const inFight = Game.state === 'play';
+    applyAccentTheme(sel[0]);
+    modal(`
+      <div class="lo-head">
+        <button type="button" class="round sheet-back" id="loBack" aria-label="Back">${ic('back')}</button>
+        <h2>YOUR ELEMENTS</h2>
+        <div class="lo-slots" id="loSlots"></div>
+      </div>
+      <div class="el-tools compact" id="loTools"></div>
+      <div class="el-grid lo-grid" id="loGrid"></div>
+      <div class="lo-foot"><button class="btn primary" id="loDone"><b>DONE</b></button></div>`, sh => {
+      const slots = sh.querySelector('#loSlots'), grid = sh.querySelector('#loGrid');
+      const drawSlots = () => {
+        slots.innerHTML = [0, 1, 2].map(i => `<button type="button" class="lo-slot" data-slot="${i}" aria-label="${sel[i] ? `Remove ${NAME(sel[i])} from slot ${i + 1}` : `Slot ${i + 1} empty`}" ${sel[i] ? '' : 'disabled'}>${sel[i] ? hex(sel[i]) : '<span class="empty"></span>'}<small>${sel[i] ? `${i + 1} · ${NAME(sel[i])}` : `${i + 1} · EMPTY`}</small></button>`).join('');
+        Icons.hydrate(slots);
+        slots.querySelectorAll('.lo-slot:not(:disabled)').forEach(slot => slot.onclick = () => {
+          Sfx.click();
+          sel.splice(Number(slot.dataset.slot), 1);
+          refresh();
+        });
+      };
+      const drawGrid = () => {
+        const list = elList(loFilter);
+        const own = list.filter(e => Save.elementOpen(e.id)), locked = list.filter(e => !Save.elementOpen(e.id));
+        grid.innerHTML = !list.length ? emptyHtml(loFilter)
+          : own.map(e => tileHtml(e, { on: sel.includes(e.id), slot: sel.indexOf(e.id) + 1 })).join('')
+            + (locked.length ? `<div class="et-divider"><span>${ic('lock')}LOCKED · ${locked.length}</span><small>${inFight ? 'Unlock them from the Elements menu' : 'Tap one to see how to unlock it'}</small></div>${locked.map(e => tileHtml(e)).join('')}` : '');
+        Icons.hydrate(grid);
+        grid.querySelectorAll('.et').forEach(b => b.onclick = () => {
+          const id = b.dataset.el;
+          if (!Save.elementOpen(id)) {
+            if (inFight) { Sfx.denied(); toast('UNLOCK IT FROM THE ELEMENTS MENU'); return; }
+            Sfx.click(); closeModal(); codexSel = id; openCodex(); return;
+          }
+          Sfx.click();
+          if (sel.includes(id)) sel = sel.filter(x => x !== id);
+          else if (sel.length < 3) sel.push(id);
+          else { sel.shift(); sel.push(id); }
+          refresh();
+        });
+      };
+      // nothing equipped: DONE greys out, and only explains itself when pressed
+      const refresh = () => { applyAccentTheme(sel[0]); drawSlots(); drawGrid(); sh.querySelector('#loDone').classList.toggle('is-off', !sel.length); };
+      mountTools(sh.querySelector('#loTools'), loFilter, drawGrid);
+      refresh();
+      nudgeScroll(grid, 'y');
+      // the back arrow saves like DONE, but with nothing equipped it discards the edits
+      sh.querySelector('#loBack').onclick = () => {
+        if (sel.length) { sh.querySelector('#loDone').click(); return; }
+        Sfx.click(); applyAccentTheme();
+        toast('CHANGES DISCARDED');
+        back ? back() : (after ? after() : closeModal());
+      };
+      sh.querySelector('#loDone').onclick = () => {
+        if (!sel.length) { Sfx.denied(); toast('EQUIP AT LEAST ONE ELEMENT'); return; }
+        Sfx.click(); Save.setLoadout(sel);
+        applyAccentTheme();
+        if (current === 'home') refreshHome();
+        if (current === 'codex') renderCodex();
+        after ? after() : closeModal();
+      };
+    }, 'wide loadout');
+  }
+
+  /* -------------------------------------------------------------- codex */
+  const cxFilter = { q: '', show: 'all', type: 'all', sort: 'price' };
+  function openCodex(tab) {
+    show('codex');
+    mountTools($('codexTools'), cxFilter, renderCodexList);
+    renderCodex();
+    setShopTab(tab || 'elements');
+    const on = $('codexList').querySelector('.et.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
+    nudgeScroll($('codexList'), 'y');
+  }
+
+  /* --------------------------------------------------------------- shop */
+  // the Shop: Elements (the element browser above) plus Items, Accessories and Colours
+  let shopTab = 'elements';
+  const shopSel = { items: ITEMS[0].id, hats: HATS[0].id, colours: 'snow' };
+  function setShopTab(t) {
+    shopTab = t;
+    $('shopTabs').querySelectorAll('button').forEach(b => {
+      b.classList.toggle('active', b.dataset.shop === t);
+      b.onclick = () => { if (shopTab !== b.dataset.shop) { Sfx.click(); setShopTab(b.dataset.shop); } };
+    });
+    Icons.hydrate($('shopTabs'));
+    const els = t === 'elements';
+    $('codex').querySelector('.codex').classList.toggle('hidden', !els);
+    $('shopPane').classList.toggle('hidden', els);
+    $('codexCountPill').classList.toggle('ghost', !els);   // keeps its space, so the bar doesn't shift
+    if (!els) renderShop();
+    fitScreen();
+  }
+  const tokIc = () => ic('snow', 'tok');
+  function shopStatus(kind, def) {
+    const owned = kind === 'hat' ? Cosmetics.ownsHat(def.id) : Cosmetics.ownsColour(def.id);
+    const worn = kind === 'hat' ? Cosmetics.hat() === def.id : Cosmetics.colour().id === def.id;
+    if (worn) return `<span class="sh-st worn">${ic('check')}WORN</span>`;
+    if (owned) return '<span class="sh-st owned">OWNED</span>';
+    if (def.event) return `<span class="sh-st ev">${tokIc()}${def.tokens ? def.tokens : 'EVENT'}</span>`;
+    return `<span class="sh-st price${Save.data.essence >= def.price ? ' can' : ''}">${ic('gem', 'gem')}${def.price}</span>`;
+  }
+  // shop item art: static on the cards and slots, gently animated in the detail panel
+  function sizeCanvas(cv) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 40, h = cv.clientHeight || 40;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return [g, w, h];
+  }
+  function paintItems(root) {
+    root.querySelectorAll('canvas[data-item]').forEach(cv => { const [g, w, h] = sizeCanvas(cv); Cosmetics.drawItem(g, cv.dataset.item, w / 2, h / 2, Math.min(w, h) * 0.42); });
+  }
+  function liveItem(cv, id) {
+    if (!cv) return;
+    const [g, w, h] = sizeCanvas(cv), t0 = performance.now();
+    const tick = now => {
+      if (!cv.isConnected) return;
+      const t = (now - t0) / 1000;
+      g.clearRect(0, 0, w, h);
+      Cosmetics.drawItem(g, id, w / 2, h / 2 + Math.sin(t * 1.6) * h * 0.02, Math.min(w, h) * 0.4, t);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  function renderShop() {
+    const grid = $('shopGrid');
+    if (shopTab === 'items') {
+      const armed = Cosmetics.armed();
+      grid.className = 'shop-grid items';
+      grid.innerHTML = ITEMS.map(it => `<button type="button" class="sh-card item${shopSel.items === it.id ? ' on' : ''}${armed.includes(it.id) ? ' armed' : ''}" data-id="${it.id}" style="--c:${it.color}">
+        <span class="sh-item-ic"><canvas data-item="${it.id}"></canvas></span><b>${it.name.toUpperCase()}</b>
+        <span class="sh-count">×${Cosmetics.count(it.id)}</span>${armed.includes(it.id) ? '<span class="sh-armed">ARMED</span>' : ''}
+        <span class="sh-st price${Save.data.essence >= it.price ? ' can' : ''}">${ic('gem', 'gem')}${it.price}</span></button>`).join('');
+    } else {
+      const kind = shopTab === 'hats' ? 'hat' : 'colour', list = shopTab === 'hats' ? HATS : COLOURS;
+      grid.className = 'shop-grid ' + shopTab;
+      grid.innerHTML = (kind === 'hat' ? [`<button type="button" class="sh-card none${!Cosmetics.hat() ? ' worn-c' : ''}${shopSel.hats === null ? ' on' : ''}" data-id=""><canvas class="sh-thumb" data-thumb="hat:"></canvas><b>NONE</b>${!Cosmetics.hat() ? `<span class="sh-st worn">${ic('check')}WORN</span>` : '<span class="sh-st owned">TAKE OFF</span>'}</button>`] : []).concat(list.map(d => `<button type="button" class="sh-card${(shopTab === 'hats' ? shopSel.hats : shopSel.colours) === d.id ? ' on' : ''}${d.event ? ' event' : ''}" data-id="${d.id}">
+        ${d.event ? `<span class="sh-flag">${ic('snow')}</span>` : ''}<canvas class="sh-thumb" data-thumb="${kind}:${d.id}"></canvas><b>${d.name.toUpperCase()}</b>${shopStatus(kind, d)}</button>`)).join('');
+      // static thumbnails: the hero wearing it (hats on the current colour, colours with the current hat)
+      grid.querySelectorAll('canvas[data-thumb]').forEach(cv => {
+        const [k, id] = cv.dataset.thumb.split(':');
+        const dpr = Math.min(2, window.devicePixelRatio || 1), w = 76, h = 76;
+        cv.width = w * dpr; cv.height = h * dpr;
+        const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (k === 'hat') Cosmetics.drawMannequin(g, w / 2 - 2, h * 1.55, 0.78, Cosmetics.colour().id, id || null, 0);
+        else Cosmetics.drawMannequin(g, w / 2 - 2, h * 0.98, 0.5, id, Cosmetics.hat(), 0);
+      });
+    }
+    Icons.hydrate(grid); paintItems(grid);
+    grid.querySelectorAll('.sh-card').forEach(b => b.onclick = () => {
+      Sfx.click();
+      const id = b.dataset.id || null;
+      shopSel[shopTab] = id;
+      grid.querySelectorAll('.sh-card.on').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      renderShopDetail();
+    });
+    renderShopDetail();
+    document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
+  }
+  // a random item for a rewarded ad, every few hours (items are never event exclusives)
+  function freeItemRow() {
+    if (!Platform.rewardedAvailable) return '';
+    const left = (Save.data.ads.freeItemAt || 0) + FREE_ITEM_GAP - Date.now();
+    return left > 0 ? `<div class="sd-free"><span>NEXT FREE ITEM IN <b>${Meta.fmtLeft(left)}</b></span></div>`
+      : `<div class="sd-free"><span>A random item, on us</span>${adBtn('sdFree', 'FREE ITEM', ' small')}</div>`;
+  }
+  function renderShopDetail() {
+    const det = $('shopDetail');
+    if (shopTab === 'items') {
+      const it = ITEM_BY_ID[shopSel.items], n = Cosmetics.count(it.id), armed = Cosmetics.armed();
+      const isArmed = armed.includes(it.id);
+      det.innerHTML = `<div class="sd-item" style="--c:${it.color}"><span class="sh-item-ic big"><canvas id="sdItem"></canvas></span></div>
+        <div class="sd-body"><small class="kicker">ONE-RUN BOOST</small><h3>${it.name.toUpperCase()}</h3><p>${it.desc}.</p>
+          <div class="sd-own">YOU HAVE <b>${n}</b></div>
+          <div class="sd-btns">
+            <button class="btn${Save.data.essence >= it.price ? ' primary' : ''}" id="sdBuy">${ic('gem')}<b>BUY · ${it.price}</b></button>
+            <button class="btn${isArmed ? ' primary' : ''}" id="sdArm" ${!n && !isArmed ? 'disabled' : ''}><b>${isArmed ? 'ARMED · TAP TO DISARM' : 'ARM FOR NEXT RUN'}</b></button>
+          </div>
+          ${freeItemRow()}
+          <div class="sd-slots"><small>ARMED FOR YOUR NEXT RUN (${armed.length}/${ITEM_ARM_MAX})</small><div>${[0, 1].map(k => armed[k] ? `<span class="slot" style="--c:${ITEM_BY_ID[armed[k]].color}"><canvas data-item="${armed[k]}"></canvas>${ITEM_BY_ID[armed[k]].name.toUpperCase()}</span>` : '<span class="slot empty">EMPTY</span>').join('')}</div>
+          <p class="fine">Armed items are used up when your next stage, Endless run or Winterfest stage starts. They are never used in the Arena.</p></div>
+        </div>`;
+      Icons.hydrate(det); paintItems(det); liveItem(det.querySelector('#sdItem'), it.id);
+      const fr = det.querySelector('#sdFree');
+      if (fr) fr.onclick = () => { Sfx.click(); fr.disabled = true; Platform.rewarded(ok => {
+        if (!ok) { fr.disabled = false; toast('AD UNAVAILABLE'); return; }
+        const pickIt = pick(ITEMS); Save.data.items.n[pickIt.id] = (Save.data.items.n[pickIt.id] || 0) + 1;
+        Save.data.ads.freeItemAt = Date.now(); Save.save();
+        Sfx.unlock(); toast(`YOU GOT ${pickIt.name.toUpperCase()}`); renderShop();
+      }); };
+      det.querySelector('#sdBuy').onclick = () => {
+        if (Cosmetics.buyItem(it.id)) { Sfx.pickup(); toast(`PURCHASED ${it.name.toUpperCase()}`); renderShop(); }
+        else needGems(it.price - Save.data.essence, () => renderShop());
+      };
+      det.querySelector('#sdArm').onclick = () => {
+        if (Cosmetics.toggleArm(it.id)) { Sfx.click(); renderShop(); }
+        else { Sfx.denied(); toast(n ? `ONLY ${ITEM_ARM_MAX} ITEMS CAN BE ARMED` : 'BUY ONE FIRST'); }
+      };
+      return;
+    }
+    const kind = shopTab === 'hats' ? 'hat' : 'colour';
+    const id = shopTab === 'hats' ? shopSel.hats : shopSel.colours;
+    const def = id ? (kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id]) : null;
+    const owned = !def || (kind === 'hat' ? Cosmetics.ownsHat(id) : Cosmetics.ownsColour(id));
+    const worn = kind === 'hat' ? Cosmetics.hat() === id : Cosmetics.colour().id === id;
+    const evLive = Meta.winterLive();
+    let btns = '';
+    if (!def) btns = `<button class="btn${Cosmetics.hat() ? ' primary' : ''}" id="sdEquip" ${Cosmetics.hat() ? '' : 'disabled'}><b>${Cosmetics.hat() ? 'TAKE OFF YOUR HAT' : 'NOTHING WORN'}</b></button>`;
+    else if (owned) btns = worn ? (kind === 'hat' ? '<button class="btn" id="sdUnequip"><b>TAKE OFF</b></button>' : '<button class="btn" disabled><b>WORN</b></button>') : '<button class="btn primary" id="sdEquip"><b>WEAR IT</b></button>';
+    else if (def.event) btns = evLive ? `<button class="btn primary" id="sdEvent">${ic('snow')}<b>GO TO WINTERFEST</b></button>` : '<button class="btn" disabled><b>RETURNS IN DECEMBER</b></button>';
+    else btns = `<button class="btn${Save.data.essence >= def.price ? ' primary' : ''}" id="sdBuy">${ic('gem')}<b>BUY · ${def.price}</b></button>`;
+    const how = def && def.event ? (def.how ? def.how + '.' : `Trade ${def.tokens} Snowflakes in the Winterfest token shop.`) : '';
+    det.innerHTML = `<div class="sd-preview"><canvas id="sdCanvas"></canvas></div>
+      <div class="sd-body">
+        <small class="kicker">${def && def.event ? `${ic('snow')}WINTERFEST EXCLUSIVE` : kind === 'hat' ? 'ACCESSORY' : 'CHARACTER COLOUR'}</small>
+        <h3>${def ? def.name.toUpperCase() : 'NO HAT'}</h3>
+        <p>${def && def.event ? `Exclusive to Winterfest (every December). ${how}` : kind === 'hat' ? (def ? 'Worn on your hero in every fight.' : 'Go bare-headed: just your element band.') : 'Your hero\'s body colour in every fight.'}</p>
+        <div class="sd-btns">${btns}</div>
+      </div>`;
+    Icons.hydrate(det);
+    const look = () => ({ colour: kind === 'colour' && def ? def.id : Cosmetics.colour().id, hat: kind === 'hat' ? id : Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color });
+    Cosmetics.liveMannequin(det.querySelector('#sdCanvas'), look);
+    const on = (sel, fn) => { const b = det.querySelector(sel); if (b) b.onclick = fn; };
+    on('#sdBuy', () => {
+      if (Cosmetics.buy(kind, id)) { Sfx.unlock(); Cosmetics.equip(kind, id); toast(`PURCHASED ${def.name.toUpperCase()}`); renderShop(); }
+      else needGems(def.price - Save.data.essence, () => renderShop());
+    });
+    on('#sdEquip', () => { Sfx.click(); Cosmetics.equip(kind, def ? id : null); renderShop(); });
+    on('#sdUnequip', () => { Sfx.click(); Cosmetics.equip('hat', null); renderShop(); });
+    on('#sdEvent', () => { Sfx.click(); openHub('event'); });
+  }
+  function renderCodex() { renderCodexList(); renderCodexDetail(); }
+  function renderCodexList() {
+    const list = $('codexList');
+    const els = elList(cxFilter), lo = Save.loadout();
+    list.innerHTML = els.length ? els.map(e => tileHtml(e, { on: e.id === codexSel, slot: lo.indexOf(e.id) + 1 })).join('') : emptyHtml(cxFilter);
+    Icons.hydrate(list);
+    list.querySelectorAll('.et').forEach(b => b.onclick = () => {
+      Sfx.click(); codexSel = b.dataset.el;
+      list.querySelectorAll('.et.on').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      renderCodexDetail();
+      // stacked layout: bring the details into view
+      if (getComputedStyle($('codex').querySelector('.codex')).gridTemplateColumns.split(' ').length < 2) $('codexDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('codexCount').textContent = Save.unlockedElements().length + '/' + ELEMENTS.length;
+  }
+  // Locked element: watch one ad to try it for the next stage, Arena match or Endless run.
+  // One trial at a time and a few a day; the button is simply absent otherwise (or with an ad blocker).
+  function trialBtn(e) {
+    if (Save.trial === e.id) return '<button class="btn small primary" disabled><b>TRIAL READY</b></button>';
+    if (!Platform.rewardedAvailable || Save.trial || Save.trialsLeft() <= 0) return '';
+    return `<button class="btn small primary rw-offer" id="tryEl">${adTag()}<b>TRY ONCE</b></button>`;
+  }
+  function renderCodexDetail() {
+    const e = ELEMENT_BY_ID[codexSel] || ELEMENTS[0];
+    const open = Save.elementOpen(e.id);
+    const lo = Save.loadout(), slot = lo.indexOf(e.id) + 1;
+    if (open) Game.setPreviewElement(e.id);
+    const det = $('codexDetail');
+    det.style.setProperty('--c', e.color);
+    let unlock = '';
+    if (!open && e.event) {
+      const ev = Meta.elementEvent(e.id);
+      unlock = `<div class="buy-row ev" style="--ec:${ev ? ev.color : e.color}">${ic('token')}<p>${!ev ? 'Exclusive to an event.'
+        : ev.live ? `Exclusive to the <b>${ev.name}</b> event, live for <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>. Earn tokens from event quests and Arena matches.`
+        : ev.upcoming ? `Exclusive to the <b>${ev.name}</b> event, which starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>.`
+        : `Exclusive to the <b>${ev.name}</b> event, which has ended.`}</p>${ev && ev.live ? '<button class="btn primary" id="goEvent"><b>GO TO EVENT</b></button>' : ''}</div>`;
+    } else if (!open) {
+      unlock = `<div class="buy-row"><p>Unlock ${e.name} with gems from battles, pickups and stage clears.</p><button class="btn${Save.data.essence >= e.price ? ' primary' : ''}" id="buyEl">${ic('gem')}<b>UNLOCK · ${e.price}</b></button></div>`;
+    }
+    const tags = [mainType(e) === 'melee' ? '<span class="melee">MELEE</span>' : '<span class="ranged">RANGED</span>', e.event ? '<span class="evt">EVENT EXCLUSIVE</span>' : '', slot ? `<span class="eq">EQUIPPED · SLOT ${slot}</span>` : ''].join('');
+    det.innerHTML = `
+      <div class="cd-head">${hex(e.id, open ? '' : 'locked')}<div class="cd-title"><h3>${e.name.toUpperCase()}</h3><div class="cd-tags">${tags}</div><p>${e.blurb}</p></div>
+        <div class="cd-btns"><button class="btn small preview-btn" id="previewEl">${ic('play')}<b>PREVIEW</b></button>${open ? `<button class="btn small${slot ? '' : ' primary'}" id="equipEl"><b>${slot ? 'UNEQUIP' : 'EQUIP'}</b></button>` : trialBtn(e)}</div></div>
+      ${unlock}
+      <div class="moves">${e.moves.map((mv, i) => `
+        <div class="move"${open ? '' : ' style="opacity:.55"'}>
+          <div class="move-top"><span class="move-ic" style="--c:${e.color};--d:${e.deep}">${ic(mv.icon)}</span>
+            <div><h4>${mv.name.toUpperCase()}</h4><div class="tags"><span>${i === 0 ? 'MAIN' : 'POWER ' + i}</span>${mv.type === 'melee' ? '<span class="melee">MELEE</span>' : mv.type === 'ranged' ? '<span class="ranged">RANGED</span>' : ''}</div></div></div>
+          <p>${mv.desc}</p>
+          <div class="meta">${mv.dmg ? `<span>${mv.dmg}${mv.count ? '×' + mv.count : ''} DMG</span>` : ''}<span>${mv.cd}S</span><kbd>${KEYS[i]}</kbd></div>
+        </div>`).join('')}</div>
+      ${(() => {
+        const mine = COMBOS.filter(cb => cb.b === e.id || cb.a.includes(e.id));
+        if (!mine.length) return '';
+        return `<div class="combos"><h4>COMBOS · ${mine.length}</h4><div class="combo-grid">${mine.map(cb => `
+          <div class="combo-card">
+            ${(() => { const alts = cb.b === e.id ? cb.a.filter(id => ELEMENT_BY_ID[id]).slice(0, 3) : [e.id];
+              // alternatives overlap in one short row ("any of these + that"), so the card never wraps
+              return `<div class="pair" title="${alts.map(NAME).join(' or ')} + ${NAME(cb.b)}"><span class="alts${alts.length > 1 ? ' many' : ''}">${alts.map(id => hex(id)).join('')}</span><span class="plus">+</span>${hex(cb.b)}</div>`; })()}
+            <div><b>${cb.name.toUpperCase()}</b><p>${cb.desc}</p></div>
+          </div>`).join('')}</div></div>`;
+      })()}`;
+    Icons.hydrate(det);
+    requestAnimationFrame(fitScreen);
+    det.scrollTop = 0;
+    det.querySelector('#previewEl').onclick = () => { Sfx.click(); previewFrom = 'codex'; openPreview(e); };
+    const eq = det.querySelector('#equipEl');
+    if (eq) eq.onclick = () => {
+      let l = Save.loadout();
+      if (l.includes(e.id)) {
+        if (l.length <= 1) { Sfx.denied(); toast('KEEP AT LEAST ONE ELEMENT EQUIPPED'); return; }
+        l = l.filter(x => x !== e.id);
+      } else { if (l.length >= 3) l.shift(); l.push(e.id); }
+      Sfx.click(); Save.setLoadout(l); applyAccentTheme(); renderCodex();
+      toast(l.includes(e.id) ? `${e.name.toUpperCase()} EQUIPPED` : `${e.name.toUpperCase()} UNEQUIPPED`);
+    };
+    const tr = det.querySelector('#tryEl');
+    if (tr) tr.onclick = () => { Sfx.click(); tr.disabled = true; Platform.rewarded(ok => {
+      if (ok) { Save.setTrial(e.id); Sfx.unlock(); toast(`${e.name.toUpperCase()} TRIAL READY · NEXT STAGE, ARENA MATCH OR ENDLESS RUN`); renderCodex(); }
+      else { tr.disabled = false; toast('AD UNAVAILABLE'); }
+    }); };
+    const go = det.querySelector('#goEvent');
+    if (go) go.onclick = () => { Sfx.click(); openHub('event'); };
+    const buy = det.querySelector('#buyEl');
+    if (buy) buy.onclick = () => {
+      if (Save.buyElement(e.id)) {
+        Sfx.unlock();
+        const l = Save.loadout(); if (l.length < 3 && !l.includes(e.id)) Save.setLoadout(l.concat(e.id));
+        toast(`PURCHASED ${e.name.toUpperCase()}`);
+        show('codex'); renderCodex();
+      } else needGems(e.price - Save.data.essence, () => renderCodexDetail());
+    };
+  }
+
+  /* ------------------------------------------------------------ preview */
+  // watch an element's whole kit in action before buying or equipping it
+  let previewFrom = 'codex';
+  function openPreview(e) {
+    if (current !== 'hub') previewFrom = 'codex';
+    const bar = $('previewBar');
+    bar.style.setProperty('--c', e.color);
+    bar.innerHTML = `<div class="pv-head">${hex(e.id)}<div><small>PREVIEW</small><b>${e.name.toUpperCase()}</b></div></div>
+      <div class="pv-moves">${e.moves.map((mv, i) => `<div class="pv-move" data-i="${i}"><span class="move-ic" style="--c:${e.color};--d:${e.deep}">${Icons.svg(mv.icon)}</span><div><b>${mv.name.toUpperCase()}</b><small>${i === 0 ? 'MAIN ATTACK' : 'POWER ' + i}</small></div></div>`).join('')}</div>
+      <button class="btn primary small" id="pvBack"><b>BACK</b></button>`;
+    Icons.hydrate(bar);
+    document.body.classList.add('previewing');
+    $(previewFrom).classList.add('hidden');
+    bar.classList.remove('hidden');
+    Game.hooks.onPreviewMove = slot => bar.querySelectorAll('.pv-move').forEach(m => m.classList.toggle('on', +m.dataset.i === slot));
+    Game.startPreview(e.id);
+    $('pvBack').onclick = () => { Sfx.click(); closePreview(); };
+  }
+  function closePreview() {
+    if (!document.body.classList.contains('previewing')) return;
+    Game.stopPreview();
+    Game.hooks.onPreviewMove = null;
+    document.body.classList.remove('previewing');
+    $('previewBar').classList.add('hidden');
+    $(previewFrom).classList.remove('hidden');
+    if (previewFrom === 'hub') renderHub(); else renderCodex();
+  }
+
+  /* ---------------------------------------------------------- live hub */
+  // tier emblem: a shield in the tier colour with its division
+  let badgeN = 0;
+  function tierBadge(t, cls = '') {
+    const id = 'tb' + (++badgeN);
+    const mark = t.div < 0 ? '' : t.div ? `<text x="24" y="26" text-anchor="middle" dominant-baseline="central" font-size="${t.div === 3 ? 12 : 14}" font-weight="900" fill="#fff" font-family="Rubik, sans-serif">${['', 'I', 'II', 'III'][t.div]}</text>`
+      : '<path d="m24 18 2.6 5.4 5.9.8-4.3 4.1 1 5.9L24 31.4l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="#fff"/>';
+    return `<svg class="tier-badge ${cls}" viewBox="0 0 48 52" aria-label="${t.label}" role="img"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.color}"/><stop offset="1" stop-color="${mixHex(t.color, '#101320', 0.55)}"/></linearGradient></defs>
+      <path d="M24 2 44 9v17c0 12-9 20-20 24C13 46 4 38 4 26V9z" fill="url(#${id})" stroke="rgba(255,255,255,.55)" stroke-width="2"/>
+      <path d="M24 8 38 13v13c0 8.5-6 14.5-14 17.5C16 40.5 10 34.5 10 26V13z" fill="rgba(0,0,0,.24)"/>${mark}</svg>`;
+  }
+  const QUEST_ICON = { kills: 'sword', ringouts: 'burst', stages: 'map', stars3: 'star', duels: 'swords', duelWins: 'trophy', endlessKills: 'infinity', combo: 'bolt', gems: 'gem' };
+  const until = (ts, pre = '') => `<b data-until="${ts}" data-pre="${pre}">${pre}${Meta.fmtLeft(ts - Date.now())}</b>`;
+  function questRow(q, reward, claimAttr, swap) {
+    const pct = Math.round(q.prog / q.n * 100);
+    const icon = q.el ? hex(q.el) : `<span class="q-ic">${ic(QUEST_ICON[q.type] || 'scroll')}</span>`;
+    const right = q.claimed ? `<span class="q-done">${ic('check')}</span>`
+      : q.done ? `<button class="btn small primary claim" ${claimAttr}>${reward}<b>CLAIM</b></button>`
+      : `<span class="q-rw">${reward}</span>${swap ? `<button class="btn small rw-offer q-swap" data-swap="${q.i}" title="Watch a short ad to swap this quest (once a day)">${adTag()}<b>SWAP</b></button>` : ''}`;
+    return `<div class="quest${q.done ? ' done' : ''}${q.claimed ? ' claimed' : ''}">${icon}
+      <div class="q-body"><b>${q.text}</b><div class="q-bar"><i style="width:${pct}%"></i></div><small>${fmt(q.prog)} / ${fmt(q.n)}</small></div>${right}</div>`;
+  }
+  const gemRw = n => `<span class="rw">${ic('gem', 'gem')}${n}</span>`;
+  const tokRw = n => `<span class="rw tok">${ic('token')}${n}</span>`;
+
+  let hubTab = 'event';
+  function openHub(tab) { if (tab) hubTab = tab; show('hub'); renderHub(); }
+  function renderHub() {
+    const c = Meta.claimable();
+    $('hubTabs').querySelectorAll('button').forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === hubTab);
+      const dot = b.querySelector('.dot');
+      if (dot) dot.classList.toggle('hidden', !(b.dataset.tab === 'event' ? c.event : c.daily));
+      b.onclick = () => { Sfx.click(); hubTab = b.dataset.tab; renderHub(); };
+    });
+    const body = $('hubBody');
+    body.innerHTML = hubTab === 'event' ? eventTab() : hubTab === 'quests' ? questsTab() : ranksTab();
+    if (hubTab === 'ranks') loadLeaderboard();
+    Icons.hydrate(body); Icons.hydrate($('hubTabs')); drawHatThumbs(body);
+    document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
+    bindHub(body);
+    fitScreen();
+  }
+
+  function eventTab() {
+    const st = Meta.eventState();
+    if (!st) return `<div class="hub-empty card">${ic('clock')}<h3>NO EVENT RIGHT NOW</h3><p>There's no event running at the moment. New events bring exclusive rewards, event quests and tokens. Check back soon.</p></div>`;
+    if (st.ev.kind === 'winterfest') return winterTab(st);
+    const ev = st.ev, el = ELEMENT_BY_ID[ev.element];
+    const pct = Math.min(100, Math.round(st.tokens / st.price * 100));
+    const doneN = st.quests.filter(q => q.claimed).length;
+    const cta = st.owned
+      ? `<button class="btn primary" id="evEquip"><b>${Save.loadout().includes(el.id) ? 'EQUIPPED' : 'EQUIP ' + NAME(el.id)}</b></button>`
+      : `<button class="btn${st.tokens >= st.price ? ' primary' : ''}" id="evBuy">${ic('token')}<b>UNLOCK · ${st.price}</b></button>`;
+    return `<div class="hub-grid event-tab" style="--ec:${ev.color};--ed:${ev.deep}">
+      <div class="ev-hero card">
+        <div class="ev-art" style="background:radial-gradient(60% 50% at 50% 46%, ${ev.color}40, transparent 72%), linear-gradient(180deg, #171c2c, #0b0e16)">
+          <span class="ev-glow" style="background:radial-gradient(closest-side, ${ev.color}66, ${ev.deep}22 60%, transparent)"></span>
+          <span class="ev-grid" style="background-image:linear-gradient(${ev.color}55 1px, transparent 1px), linear-gradient(90deg, ${ev.deep}55 1px, transparent 1px)"></span>
+          ${hex(el.id, 'ev-hex')}<span class="ev-floor"></span></div>
+        <div class="ev-info">
+          <span class="kicker"><i class="live-dot"></i>LIVE EVENT · ENDS IN ${until(ev.end)}</span>
+          <h3>${ev.name.toUpperCase()}</h3>
+          <p class="ev-tag">${ev.tagline}</p>
+          <div class="ev-el"><small>EXCLUSIVE ELEMENT</small><b>${NAME(el.id)}</b><div class="ev-moves">${el.moves.map((mv, i) => `<span class="ev-move" title="${mv.name}"><span class="move-ic" style="--c:${el.color};--d:${el.deep}">${ic(mv.icon)}</span><small>${i ? 'POWER ' + i : 'MAIN'}</small><b>${mv.name.toUpperCase()}</b></span>`).join('')}</div></div>
+          <div class="ev-progress" data-part="evprog">
+            <div class="tok-line"><span class="tok-bal">${ic('token')}<b>${fmt(st.tokens)}</b><small>/ ${st.price} TOKENS</small></span>${st.owned ? `<span class="owned">${ic('check')}OWNED</span>` : ''}</div>
+            <div class="bar-track"><i style="width:${st.owned ? 100 : pct}%"></i></div>
+          </div>
+          <div class="ev-cta" data-part="evcta">${cta}<button class="btn" id="evPreview">${ic('play')}<b>PREVIEW</b></button></div>
+        </div>
+      </div>
+      <div class="hub-col">
+        <div class="card panel">
+          <div class="panel-head"><h4>${ic('scroll')}DAILY EVENT QUESTS</h4><small>NEW QUESTS IN ${until(st.refresh)}</small></div>
+          <div class="quest-list" data-part="evq">${st.quests.map(q => questRow(q, tokRw(q.tokens), `data-evq="${q.i}"`)).join('')}</div>
+          <p class="fine" data-part="evqn">${doneN}/${st.quests.length} claimed today · up to ${st.quests.reduce((t, q) => t + q.tokens, 0)} tokens a day</p>
+        </div>
+        <div class="card panel">
+          <div class="panel-head"><h4>${ic('shop')}TOKEN SHOP</h4></div>
+          <div class="shop-row" data-part="shop"><span class="q-ic gemc">${ic('gem')}</span><div><b>GEM CACHE</b><small>+${st.cache.gems} gems · buy as often as you like</small></div><button class="btn small${st.tokens >= st.cache.cost ? ' primary' : ''}" id="evCache">${ic('token')}<b>${st.cache.cost}</b></button></div>
+          <p class="fine">Tokens come only from daily event quests. They expire when the event ends. Unlock the element before then: it's only available during this event, and it's yours to keep.</p>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function winterTab(st) {
+    const ev = st.ev, ch = st.chapter, doneN = st.quests.filter(q => q.claimed).length;
+    const snow = n => `<span class="tok-rw">${ic('snow')}<b>${n}</b></span>`;
+    const rewards = Object.entries(WINTER_MILESTONES).map(([i, h]) => {
+      const got = Cosmetics.ownsHat(h);
+      return `<div class="wfh-rw ol${got ? ' got' : ''}"><span class="pic">${hatThumb(h, 40)}</span><div><b>${HAT_BY_ID[h].name.toUpperCase()}</b><small>${got ? `${ic('check')}EARNED` : 'CLEAR STAGE ' + (+i + 1)}</small></div></div>`;
+    }).join('');
+    const shop = st.shop.map(it => {
+      const preview = it.kind === 'hat' ? hatThumb(it.id, 52) : `<span class="sw" style="--c:${COLOUR_BY_ID[it.id].body}"></span>`;
+      return `<div class="wfh-item ol${it.owned ? ' owned' : ''}"><span class="pv">${preview}</span><b>${it.name.toUpperCase()}</b><small>${it.kind === 'hat' ? 'HAT' : 'COLOUR'}</small>
+        ${it.owned ? `<span class="own">${ic('check')}OWNED</span>` : `<button class="btn small${st.tokens >= it.cost ? ' primary' : ''}" data-wfbuy="${it.kind}:${it.id}">${ic('snow')}<b>${it.cost}</b></button>`}</div>`;
+    }).join('') + `<div class="wfh-item ol cache"><span class="pv"><span class="q-ic gemc">${ic('gem')}</span></span><b>GEM CACHE</b><small>+${st.cache.gems} GEMS</small><button class="btn small${st.tokens >= st.cache.cost ? ' primary' : ''}" id="evCache">${ic('snow')}<b>${st.cache.cost}</b></button></div>`;
+    return `<div class="hub-grid event-tab wfh">
+      <div class="hub-col wfh-left">
+        <div class="wfh-hero ol">
+          <div class="wfh-banner"><span class="aur"></span><span class="mark">${ic('snow')}</span>
+            <div class="ttl"><small><i class="live-dot"></i>LIMITED EVENT · ENDS IN <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b></small><h3>WINTERFEST</h3></div></div>
+          <p class="wfh-tag">${ev.tagline}</p>
+          <div class="wfh-stats">
+            <div><b>${ch.cleared}<small>/${ch.total}</small></b><span>STAGES CLEARED</span></div>
+            <div><b>${ch.stars}<small>/${ch.total * 3}</small></b><span>STARS</span></div>
+            <div data-part="evbal"><b class="tk">${ic('snow')}${fmt(st.tokens)}</b><span>SNOWFLAKES</span></div>
+          </div>
+          <div class="wfh-sec">CHAPTER REWARDS</div>
+          <div class="wfh-rws">${rewards}</div>
+          <div class="wfh-sec wfh-msec">GAME MODES</div>
+          <div class="wfh-modes">${['gifts', 'snowman', 'brawl', 'boss'].map(m => `<span style="--c:${WF_COL[m]}">${ic(WINTER_MODES[m].icon)}<b>${WINTER_MODES[m].name.toUpperCase()}</b></span>`).join('')}</div>
+          <button class="btn primary wfh-play" id="wfPlay">${ic('play')}<b>${ch.cleared ? 'CONTINUE' : 'PLAY'} WINTERFEST</b></button>
+        </div>
+      </div>
+      <div class="hub-col">
+        <div class="card panel ol wfh-panel">
+          <div class="panel-head"><h4>${ic('scroll')}DAILY QUESTS</h4><small>NEW IN ${until(st.refresh)}</small></div>
+          <div class="quest-list" data-part="evq">${st.quests.map(q => questRow(q, snow(q.tokens), `data-evq="${q.i}"`)).join('')}</div>
+          <p class="fine" data-part="evqn">${doneN}/${st.quests.length} claimed today · up to ${st.quests.reduce((t, q) => t + q.tokens, 0)} Snowflakes a day</p>
+        </div>
+        <div class="card panel ol wfh-panel">
+          <div class="panel-head"><h4>${ic('shop')}SNOWFLAKE SHOP</h4><small>EXCLUSIVE · YOURS TO KEEP</small></div>
+          <div class="wfh-shop" data-part="shop">${shop}</div>
+          <p class="fine">Snowflakes come only from Winterfest quests and melt when the event ends.</p>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function questsTab() {
+    const d = Meta.dailyState();
+    const claimed = d.list.filter(q => q.claimed).length;
+    return `<div class="hub-grid quests-tab">
+      <div class="card panel">
+        <div class="panel-head"><h4>${ic('scroll')}DAILY QUESTS</h4><small>NEW QUESTS IN ${until(Date.now() + d.left)}</small></div>
+        <div class="quest-list" data-part="dq">${d.list.map(q => questRow(q, gemRw(q.gems), `data-dq="${q.i}"`, d.canReroll && Platform.rewardedAvailable && !q.done && !q.claimed)).join('')}</div>
+        <div data-part="bonus" class="bonus${d.bonus ? ' claimed' : d.bonusReady ? ' ready' : ''}">
+          <span class="q-ic gift">${ic('gift')}</span>
+          <div class="q-body"><b>DAILY CHEST</b><small>Claim all three quests to open it</small><div class="pips">${[0, 1, 2].map(i => `<i class="${i < claimed ? 'on' : ''}"></i>`).join('')}</div></div>
+          ${d.bonus ? `<span class="q-done">${ic('check')}</span>` : d.bonusReady ? `<button class="btn small claim" id="dqBonus">${gemRw(d.bonusGems)}<b>OPEN</b></button>${Platform.rewardedAvailable ? `<button class="btn small claim rw-offer" id="dqBonusAd">${adTag()}<b>OPEN ×2</b></button>` : Platform.adBlock ? '<span class="rw-note">×2 off · ad blocker</span>' : ''}` : `<span class="q-rw">${gemRw(d.bonusGems)}</span>`}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function ranksTab() {
+    Meta.syncSeason();
+    const a = Save.data.arena, t = Meta.tierOf(a.trophies);
+    const games = a.wins + a.losses;
+    const recs = [
+      ['trophy', 'PEAK TROPHIES', fmt(a.peak)], ['infinity', 'ENDLESS BEST', fmt(Save.data.endlessBest)],
+      ['star', 'STARS', `${Save.totalStars()}/${TOTAL_STAGES * 3}`], ['crown', 'BOSSES BEATEN', fmt(Save.data.stats.bosses)],
+      ['sword', 'FOES DEFEATED', fmt(Save.data.stats.kills)], ['burst', 'RING OUTS', fmt(Save.data.stats.ringouts)],
+      ['swirl', 'ELEMENTS', `${Save.unlockedElements().length}/${ELEMENTS.length}`], ['bolt', 'BEST STREAK', fmt(a.bestStreak)],
+    ];
+    const strip = Meta.TIERS.map(T => {
+      const tt = Meta.tierOf(T.min), here = tt.i === t.i, reached = T.min <= a.peak;
+      return `<div class="tier-cell${here ? ' here' : ''}${reached ? ' reached' : ''}" style="--tc:${T.color}">${here ? '<span class="you">YOU</span>' : ''}${tierBadge(Object.assign({}, tt, { div: T.id === 'legend' ? 0 : -1, label: T.name }), 'sm')}<b>${T.name.toUpperCase()}</b><small>${fmt(T.min)}+</small><span class="rw">${T.reward ? `${ic('gem', 'gem')}${T.reward}` : '&nbsp;'}</span></div>`;
+    }).join('');
+    return `<div class="hub-grid ranks-tab">
+      <div class="hub-col" id="rkLeft">
+        <div class="card rank-hero" style="--tc:${t.color}">
+          ${tierBadge(t, 'xl')}
+          <div class="rk-info">
+            ${seasonChip()}<small>ARENA RANK</small><h3>${t.label}</h3>
+            <div class="trophies">${ic('trophy')}<b>${fmt(a.trophies)}</b><small>TROPHIES</small></div>
+            <div class="bar-track"><i style="width:${Math.round(t.pct * 100)}%"></i></div>
+            <small class="to-next">${t.next ? `${t.next.min - a.trophies} TO ${t.next.name.toUpperCase()}` : 'TOP TIER REACHED'}</small>
+          </div>
+          <div class="rk-stats">
+            <div><b>${a.wins}</b><small>WINS</small></div><div><b>${a.losses}</b><small>LOSSES</small></div>
+            <div><b>${games ? Math.round(a.wins / games * 100) : 0}%</b><small>WIN RATE</small></div><div><b>${a.streak > 0 ? a.streak : 0}</b><small>STREAK</small></div>
+          </div>
+          <button class="btn primary" id="rkPlay">${ic('swords')}<b>PLAY ARENA</b></button>
+        </div>
+      </div>
+      <div class="hub-col">
+        <div class="card panel">
+          <div class="panel-head"><h4>${ic('trophy')}ARENA TIERS</h4><small>GEMS ON FIRST PROMOTION</small></div>
+          <div class="tier-strip">${strip}</div>
+        </div>
+        <div class="card panel">
+          <div class="panel-head"><h4>${ic('ranks')}PERSONAL RECORDS</h4></div>
+          <div class="records">${recs.map(([i, l, v]) => `<div>${ic(i)}<b>${v}</b><small>${l}</small></div>`).join('')}</div>
+        </div>
+      </div>
+    </div>`;
+  }
+  // CrazyGames only, and only with real entries: a top-10 panel under your rank card
+  function loadLeaderboard() {
+    if (!Platform.hasSdk) return;
+    Platform.fetchLeaderboard().then(rows => {
+      const left = $('rkLeft');
+      if (!rows || !rows.length || !left || hubTab !== 'ranks') return;
+      const panel = document.createElement('div');
+      panel.className = 'card panel lb-panel';
+      panel.innerHTML = `<div class="panel-head"><h4>${ic('ranks')}LEADERBOARD</h4><small>TOP 10</small></div>
+        <div class="lb">${rows.slice(0, 10).map((r, i) => {
+          const rank = r.rank || i + 1, tt = Meta.tierOf(r.score || 0);
+          return `<div class="lb-row${rank <= 3 ? ' top top' + rank : ''}" style="--tc:${tt.color}"><span class="lb-rank">${rank <= 3 ? ic('crown') : ''}<b>${rank}</b></span><span class="lb-name"><b>${esc(String(r.name || ''))}</b><small>${tt.label}</small></span><span class="lb-tro">${ic('trophy')}${fmt(r.score || 0)}</span></div>`;
+        }).join('')}</div>`;
+      left.appendChild(panel);
+      Icons.hydrate(panel);
+    }).catch(() => {});
+  }
+  function softRefreshHub() {
+    const body = $('hubBody'), tmp = document.createElement('div');
+    tmp.innerHTML = hubTab === 'event' ? eventTab() : hubTab === 'quests' ? questsTab() : ranksTab();
+    const fresh = [...tmp.querySelectorAll('[data-part]')];
+    if (!fresh.length || fresh.some(n => !body.querySelector(`[data-part="${n.dataset.part}"]`))) { renderHub(); return; }
+    for (const n of fresh) body.querySelector(`[data-part="${n.dataset.part}"]`).replaceWith(n);
+    Icons.hydrate(body); drawHatThumbs(body);
+    const c = Meta.claimable();
+    $('hubTabs').querySelectorAll('button').forEach(b => { const dot = b.querySelector('.dot'); if (dot) dot.classList.toggle('hidden', !(b.dataset.tab === 'event' ? c.event : c.daily)); });
+    document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
+    bindHub(body);
+    fitScreen();
+  }
+  function bindHub(body) {
+    const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => b.onclick = e => fn(b, e));
+    on('[data-evq]', b => { const n = Meta.claimEvent(+b.dataset.evq); if (n) { Sfx.pickup(); toast(`YOU GOT ${n} EVENT TOKENS`); softRefreshHub(); } });
+    on('[data-swap]', b => { Sfx.click(); b.disabled = true; Platform.rewarded(ok => {
+      if (ok && Meta.rerollDaily(+b.dataset.swap)) { Sfx.pickup(); toast('QUEST SWAPPED'); renderHub(); }
+      else { b.disabled = false; if (!ok) toast('AD UNAVAILABLE'); }
+    }); });
+    on('[data-dq]', b => { const n = Meta.claimDaily(+b.dataset.dq); if (n) { Sfx.pickup(); toast(`YOU GOT ${n} GEMS`); softRefreshHub(); } });
+    on('#dqBonusAd', b => { Sfx.click(); b.disabled = true; Platform.rewarded(ok => {
+      if (!ok) { b.disabled = false; toast('AD UNAVAILABLE'); return; }
+      const n = Meta.claimBonus(); if (!n) return;
+      Save.data.essence += n; Save.save();
+      Sfx.unlock(); toast(`YOU GOT ${n * 2} GEMS`); softRefreshHub();
+    }); });
+    on('#dqBonus', () => { const n = Meta.claimBonus(); if (n) { Sfx.unlock(); toast(`YOU GOT ${n} GEMS`); softRefreshHub(); } });
+    on('#rkPlay', () => { Sfx.click(); openArena(); });
+    on('#wfPlay', () => { Sfx.click(); mapMode = 'event'; openMap(); Game.idleScene(WINTER_REALM); });
+    on('[data-wfbuy]', b => {
+      const [kind, id] = b.dataset.wfbuy.split(':');
+      if (Meta.buyEventCosmetic(kind, id)) { Sfx.unlock(); Cosmetics.equip(kind, id); toast(`PURCHASED ${(kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id]).name.toUpperCase()}`); renderHub(); }
+      else { Sfx.denied(); toast('NOT ENOUGH SNOWFLAKES'); }
+    });
+    on('#evCache', () => { if (Meta.buyCache()) { Sfx.pickup(); toast('GEM CACHE OPENED'); softRefreshHub(); } else { Sfx.denied(); toast('NOT ENOUGH TOKENS'); } });
+    on('#evBuy', () => {
+      const st = Meta.eventState(); if (!st) return;
+      const el = ELEMENT_BY_ID[st.ev.element];
+      if (Meta.buyEventElement()) {
+        Sfx.unlock();
+        const l = Save.loadout(); if (l.length < 3 && !l.includes(el.id)) Save.setLoadout(l.concat(el.id));
+        toast(`OBTAINED ${el.name.toUpperCase()}`); softRefreshHub();
+      } else { Sfx.denied(); toast(`NEED ${st.price - st.tokens} MORE TOKENS`); }
+    });
+    on('#evEquip', () => {
+      const st = Meta.eventState(); if (!st) return;
+      const id = st.ev.element; let l = Save.loadout();
+      if (l.includes(id)) return;
+      if (l.length >= 3) l.shift(); l.push(id);
+      Sfx.click(); Save.setLoadout(l); applyAccentTheme(); toast(`${NAME(id)} EQUIPPED`); softRefreshHub();
+    });
+    on('#evPreview', () => { Sfx.click(); const st = Meta.eventState(); if (!st) return; previewFrom = 'hub'; openPreview(ELEMENT_BY_ID[st.ev.element]); });
+  }
+
+  // home: the live rail on the right (event, quests, rank)
+  function refreshRail() {
+    const es = Meta.eventState(), ds = Meta.dailyState(), c = Meta.claimable(), a = Save.data.arena, t = Meta.tierOf(a.trophies);
+    const badge = n => (n ? '<i class="badge" aria-label="Rewards to claim"></i>' : '');
+    const ev = $('railEvent');
+    ev.classList.toggle('hidden', !es);   // no event, no card
+    if (es) {
+      ev.style.setProperty('--c', es.ev.color);
+      ev.innerHTML = `<span class="rc-gl">${es.ev.element ? elementIcon(es.ev.element) : ic('snow')}</span><span class="rc-t"><small><i class="live-dot"></i>EVENT · ${until(es.ev.end)}</small><b>${es.ev.name.toUpperCase()}</b></span>${badge(c.event)}`;
+    }
+    $('railQuests').innerHTML = `<span class="rc-gl">${ic('scroll')}</span><span class="rc-t"><small>QUESTS</small><b>${ds.list.filter(q => q.done).length}/${ds.list.length} DONE</b></span>${badge(c.daily)}`;
+    $('railRanks').style.setProperty('--c', t.color);
+    $('railRanks').innerHTML = `<span class="rc-gl">${tierBadge(t, 'sm')}</span><span class="rc-t"><small>RANKS</small><b>${t.label}</b></span>`;
+    Icons.hydrate($('homeRail'));
+  }
+  // countdowns tick quietly wherever they are on screen
+  setInterval(() => {
+    document.querySelectorAll('[data-until]').forEach(el => { if (el.offsetParent !== null) el.textContent = (el.dataset.pre || '') + Meta.fmtLeft(+el.dataset.until - Date.now()); });
+  }, 15000);
+
+  /* ------------------------------------------------------------- arena */
+  let mmToken = 0;
+  function seasonChip() {
+    const S = Meta.seasonOf();
+    return `<span class="season-chip ol">${ic('trophy')}SEASON ${S.n}<i></i>ENDS IN <b data-until="${S.end}">${Meta.fmtLeft(S.end - Date.now())}</b></span>`;
+  }
+  // a season ended since the last visit: a short summary with the reward
+  // daily login gift: shown once a day on the main menu, with an optional ad to double it
+  function maybeStreak() {
+    if (!Save.data.tutorialDone || current !== 'home' || modalOpen()) return false;
+    const g = Meta.takeStreak();
+    if (!g) return false;
+    const cells = g.table.map((n, i) => `<div class="stk ol${i + 1 < g.day ? ' got' : i + 1 === g.day ? ' now' : ''}"><small>DAY ${i + 1}</small>${ic('gem', 'gem')}<b>${n}</b></div>`).join('');
+    modal(`<h2>DAILY GIFT</h2><p class="sub">DAY ${g.day} OF 7 · MISSING A DAY NEVER RESETS IT</p>
+      <div class="stk-row">${cells}</div>
+      <div class="actions"><button class="btn${Platform.rewardedAvailable ? '' : ' primary'}" id="stkOk"><b>COLLECT ${g.gems}</b></button>${Platform.rewardedAvailable ? adBtn('stkAd', `COLLECT ${g.gems * 2}`, ' primary') : ''}</div>`, sh => {
+      Icons.hydrate(sh);
+      const done = () => { closeModal(); document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); }); };
+      sh.querySelector('#stkOk').onclick = () => { Sfx.pickup(); toast(`YOU GOT ${g.gems} GEMS`); done(); };
+      const ad = sh.querySelector('#stkAd');
+      if (ad) ad.onclick = () => { Sfx.click(); ad.disabled = true; Platform.rewarded(ok => {
+        if (ok) { Save.data.essence += g.gems; Save.save(); Sfx.unlock(); toast(`YOU GOT ${g.gems * 2} GEMS`); done(); }
+        else { ad.disabled = false; toast('AD UNAVAILABLE'); }
+      }); };
+    }, 'streak');
+    return true;
+  }
+  function maybeSeasonSummary(then) {
+    const p = Meta.takeSeasonSummary();
+    if (!p) return false;
+    modal(`<div class="ssn-top" style="--tc:${p.color}"><small>SEASON ${p.ended} COMPLETE</small><h2>${p.tier}</h2><p>Your best rank this season</p></div>
+      <div class="ssn-stats"><div><b>${fmt(p.peak)}</b><small>SEASON PEAK</small></div><div><b>${fmt(p.before)} → ${fmt(p.after)}</b><small>TROPHIES RESET</small></div><div class="rw"><b>${ic('gem', 'gem')}+${p.reward}</b><small>SEASON REWARD</small></div></div>
+      <p class="tip">Season ${p.next} has begun. Trophies were halved, and tier rewards can be earned again as you climb.</p>
+      <div class="actions"><button class="btn primary" id="ssnGo"><b>START SEASON ${p.next}</b></button></div>`, sh => {
+      Icons.hydrate(sh);
+      sh.querySelector('#ssnGo').onclick = () => { Sfx.click(); closeModal(); document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); }); then && then(); };
+    }, 'season');
+    Sfx.unlock();
+    return true;
+  }
+  function openArena() {
+    if (maybeSeasonSummary(() => openArena())) return;
+    const a = Save.data.arena, t = Meta.tierOf(a.trophies);
+    mmToken++;
+    modal(`
+      <h2>${ic('swords')} ARENA</h2>
+      ${seasonChip()}
+      <p class="sub">1V1 · BEST OF 3 · KNOCK OUT OR RING OUT YOUR RIVAL</p>
+      <div class="mm-card" style="--tc:${t.color}">
+        ${tierBadge(t, 'lg')}
+        <div class="mm-rank"><small>YOUR RANK</small><b>${t.label}</b><span>${ic('trophy')}${fmt(a.trophies)} TROPHIES</span></div>
+        <div class="mm-lo"><small>YOUR ELEMENTS</small><div>${Save.loadout().map(id => hex(id)).join('')}<button class="btn small" id="mmLo"><b>CHANGE</b></button></div></div>
+      </div>
+      <div class="mm-stakes">
+        <div class="win"><small>WIN</small><b>${ic('trophy')}+30</b><b>${ic('gem', 'gem')}+${30 + t.i * 8}</b></div>
+        <div class="loss"><small>LOSS</small><b>${ic('trophy')}${a.trophies === 0 ? '0' : '−' + (a.trophies < Meta.TIERS[1].min ? 9 : 18)}</b><b>${ic('gem', 'gem')}+10</b></div>
+      </div>
+      <div class="actions" id="mmActions"><button class="btn" id="mmBack"><b>BACK</b></button><button class="btn primary" id="mmFind">${ic('swords')}<b>FIGHT</b></button></div>
+`, sh => {
+      sh.querySelector('#mmBack').onclick = () => { Sfx.click(); mmToken++; closeModal(); if (current === 'home') refreshHome(); };
+      sh.querySelector('#mmLo').onclick = () => { Sfx.click(); openLoadout(() => openArena()); };
+      sh.querySelector('#mmFind').onclick = e => { Sfx.click(); e.currentTarget.disabled = true; Platform.maybeMidgame(() => { if (modalOpen()) enterDuel(); }, { grace: true }); };
+    }, 'arena');
+  }
+  // straight into the fight: the bars cover the switch and lift on round 1
+  function enterDuel() {
+    const token = ++mmToken;
+    Meta.findMatch().then(rival => {
+      if (token !== mmToken) return;
+      closeModal();
+      barWipe(() => startDuel(rival));
+    });
+  }
+  // bar transition: bars drop to cover the screen, the swap happens behind them, then they lift
+  function barWipe(mid) {
+    const b = $('bars');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { mid(); return; }
+    b.className = 'in';
+    Sfx.whoosh();
+    setTimeout(() => {
+      mid();
+      // hold the cover a beat so the arena is built before the bars lift
+      setTimeout(() => { b.className = 'out'; setTimeout(() => { b.className = ''; }, 1500); }, 220);
+    }, 1300);
+  }
+  // your own name on the versus screen: your CrazyGames username if logged in, otherwise YOU
+  const myName = () => String((Platform.user && Platform.user.username) || 'YOU').toUpperCase().slice(0, 16);
+  const roundText = r => `ROUND ${r.n} · ${r.me} – ${r.them}`;
+  function startDuel(rival) {
+    lastStart = { mode: 'duel', rival };
+    closeModal(); show(null);
+    Game.start({ mode: 'duel', rival });
+    hudCache = {};
+    buildHud();
+    setChip(rival.element, 'ARENA · ' + rival.name.toUpperCase());
+    $('waveDots').innerHTML = ''; $('chipSub').textContent = roundText({ n: 1, me: 0, them: 0 });
+    banner('ROUND 1');
+  }
+  function forfeitDuel() {
+    const rv = lastStart && lastStart.rival;
+    const r = Meta.recordDuel(false, rv);
+    Meta.track('duels');
+    toast(`MATCH FORFEITED ${r.delta} TROPHIES`);
+  }
+
+  /* -------------------------------------------------------------- forge */
+  function openForge() { show('forge'); renderForge(); nudgeScroll($('forge'), 'y'); }
+  function renderForge() {
+    const grid = $('forgeGrid');
+    grid.innerHTML = '';
+    for (const u of UPGRADES) {
+      const lv = Save.data.upgrades[u.id];
+      const cost = Save.upgradeCost(u.id);
+      const card = document.createElement('div');
+      card.className = 'card up';
+      card.style.setProperty('--c', u.color);
+      card.innerHTML = `<div class="up-top"><span class="up-ic"><span class="ic" data-icon="${u.icon === 'shield' ? 'shieldUi' : u.icon}"></span></span><div><h4>${u.name.toUpperCase()}</h4><p>${u.desc}</p></div></div>
+        <div class="meter">${Array.from({ length: u.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div>`;
+      const b = document.createElement('button');
+      if (cost == null) { b.className = 'btn'; b.innerHTML = '<b>MAXED</b>'; b.disabled = true; }
+      else {
+        b.className = 'btn' + (Save.data.essence >= cost ? ' primary' : '');
+        b.innerHTML = `<span class="ic" data-icon="gem"></span><b>${cost}</b>`;
+        b.onclick = () => {
+          if (Save.buy(u.id)) { Sfx.pickup(); show('forge'); renderForge(); }
+          else needGems(cost - Save.data.essence, () => renderForge());
+        };
+      }
+      card.appendChild(b);
+      grid.appendChild(card);
+    }
+    Icons.hydrate(grid);
+    fitScreen();
+  }
+
+  /* -------------------------------------------------------------- modal */
+  // keep: re-render the open sheet in place (no pop animation, scroll kept)
+  function modal(html, onOpen, cls = '', keep = false) {
+    const m = $('modal'), s = $('sheet');
+    const top = s.scrollTop;
+    s.className = 'sheet ' + cls;
+    s.innerHTML = html;
+    Icons.hydrate(s);
+    m.classList.remove('hidden');
+    if (keep) s.scrollTop = top;
+    else { s.scrollTop = 0; s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; if (!/\b(streak)\b/.test(cls)) nudgeScroll(s, 'y'); }
+    onOpen && onOpen(s);
+  }
+
+  // touch screens: a scrollable menu left untouched for a moment shows a small scroll nudge and a hint
+  const nudges = new Map();
+  function nudgeScroll(el, axis) {
+    if (!document.body.classList.contains('touch') || !el) return;
+    clearTimeout(nudges.get(el));
+    const hint = el.querySelector(':scope > .scroll-hint'); if (hint) hint.remove();
+    let touched = false;
+    const stop = () => { touched = true; clearTimeout(nudges.get(el)); const h = el.querySelector(':scope > .scroll-hint'); if (h) h.classList.add('gone'); };
+    el.addEventListener('scroll', stop, { once: true, passive: true });
+    el.addEventListener('pointerdown', stop, { once: true, passive: true });
+    nudges.set(el, setTimeout(() => {
+      const more = axis === 'y' ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
+      if (touched || more < 24 || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return;
+      el.removeEventListener('scroll', stop);
+      const d = Math.min(70, more);
+      el.scrollTo(axis === 'y' ? { top: d, behavior: 'smooth' } : { left: d, behavior: 'smooth' });
+      setTimeout(() => el.scrollTo(axis === 'y' ? { top: 0, behavior: 'smooth' } : { left: 0, behavior: 'smooth' }), 520);
+      if (axis === 'y') {
+        const h = document.createElement('div');
+        h.className = 'scroll-hint';
+        h.innerHTML = '<span>SCROLL FOR MORE</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        el.appendChild(h);
+        setTimeout(() => el.addEventListener('scroll', () => h.classList.add('gone'), { once: true, passive: true }), 1100);
+        setTimeout(() => h.classList.add('gone'), 5000);
+        new MutationObserver((_, ob) => { if (h.classList.contains('gone')) { ob.disconnect(); setTimeout(() => h.remove(), 380); } }).observe(h, { attributes: true, attributeFilter: ['class'] });
+      }
+    }, 2600));
+  }
+  function closeModal() { $('modal').classList.add('hidden'); }
+  const modalOpen = () => !$('modal').classList.contains('hidden');
+
+  function openSettings(fromPause) {
+    const st = Save.data.settings;
+    const rows = [['sfx', 'SOUND'], ['music', 'MUSIC'], ['shake', 'SCREEN SHAKE'], ['numbers', 'DAMAGE NUMBERS']];
+    modal(`
+      <h2>SETTINGS</h2>
+      <div class="toggles">${rows.map(([k, label]) => `<button class="toggle${st[k] ? ' on' : ''}" data-k="${k}">${label}<span class="sw"></span></button>`).join('')}</div>
+      ${document.body.classList.contains('touch') ? '' : `<div class="keys">
+        <span><kbd>${key('KeyA')}</kbd><kbd>${key('KeyD')}</kbd></span><span>Move, <kbd>${key('KeyS')}</kbd> to drop through</span>
+        <span><kbd>${key('KeyW')}</kbd><kbd>SPACE</kbd></span><span>Jump, again in the air</span>
+        <span><kbd>CLICK</kbd></span><span>Main attack toward the cursor</span>
+        <span><kbd>${KEYS[1]}</kbd><kbd>${KEYS[2]}</kbd></span><span>Element powers</span>
+        <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Swap element</span>
+        <span><kbd>${key('KeyP')}</kbd></span><span>Pause</span>
+      </div>`}
+      ${Platform.hasSdk ? '<button class="link-btn" id="setPrivacy">Privacy &amp; Terms</button>' : ''}
+      <div class="actions"><button class="btn primary" id="setBack"><b>${fromPause ? 'BACK' : 'DONE'}</b></button><button class="btn danger" id="setReset"><b>RESET</b></button></div>`, s => {
+      const pv = s.querySelector('#setPrivacy');
+      if (pv) pv.onclick = () => { Sfx.click(); openPrivacy(fromPause); };   // only on CrazyGames (SDK present)
+      s.querySelectorAll('.toggle').forEach(t => t.onclick = () => {
+        const k = t.dataset.k;
+        st[k] = !st[k];
+        t.classList.toggle('on', st[k]);
+        applySettings(); Save.save(); Sfx.click();
+      });
+      s.querySelector('#setBack').onclick = () => { Sfx.click(); fromPause ? openPause() : closeModal(); };
+      s.querySelector('#setReset').onclick = () => confirmReset(fromPause);
+    });
+  }
+
+  function confirmReset(fromPause) {
+    modal(`<h2 class="lose">RESET PROGRESS?</h2><p class="tip">Stars, gems, upgrades and elements will be erased.</p>
+      <div class="actions"><button class="btn" id="rsNo"><b>CANCEL</b></button><button class="btn danger" id="rsYes"><b>ERASE</b></button></div>`, s => {
+      s.querySelector('#rsNo').onclick = () => openSettings(fromPause);
+      s.querySelector('#rsYes').onclick = () => { Save.reset(); applySettings(); closeModal(); Game.idleScene(0); show('home'); toast('PROGRESS RESET'); };
+    });
+  }
+
+  function applySettings() { const st = Save.data.settings; Sfx.setSfx(st.sfx); Sfx.setMusic(st.music); }
+
+  function openPause() {
+    if (Game.state !== 'play') return;
+    // the Arena never pauses: its menu opens over the running match (like a real online match)
+    if (Game.mode !== 'duel') { Game.paused = true; Platform.gameplayStop(); }
+    else { Game.setKey('left', false); Game.setKey('right', false); Game.release('attack'); }   // let go of held controls
+    const label = Game.mode === 'stage' ? `${REALMS[lastStart.r].name.toUpperCase()} · ${stageLabel(lastStart.r, lastStart.s)}` : Game.mode === 'tutorial' ? 'TRAINING' : Game.mode === 'test' ? 'TESTING' : Game.mode === 'duel' ? `ARENA${lastStart && lastStart.rival ? ' · VS ' + esc(lastStart.rival.name.toUpperCase()) : ''}` : 'ENDLESS';
+    if (Game.mode === 'duel') {
+      // an Arena match cannot be restarted or re-equipped mid-fight; leaving it is a forfeit
+      modal(`
+        <h2>MATCH MENU</h2>
+        <p class="sub">${label}</p>
+        <div class="pause-stack">
+          <button class="btn primary" id="pResume"><b>BACK TO THE FIGHT</b></button>
+          <button class="btn" id="pSettings"><b>SETTINGS</b></button>
+          <button class="btn danger" id="pQuit"><b>FORFEIT MATCH</b></button>
+        </div>
+        <p class="fine center">The match keeps going while this menu is open. Forfeiting counts as a loss.</p>`, s => {
+        s.querySelector('#pResume').onclick = resume;
+        s.querySelector('#pSettings').onclick = () => openSettings(true);
+        s.querySelector('#pQuit').onclick = () => { Sfx.click(); closeModal(); forfeitDuel(); Game.quit(); Game.idleScene(0); show('home'); };
+      }, 'pause');
+      return;
+    }
+    modal(`
+      <h2>PAUSED</h2>
+      <p class="sub">${label}</p>
+      <div class="pause-stack">
+        <button class="btn primary" id="pResume"><b>RESUME</b></button>
+        <button class="btn" id="pRestart"><b>RESTART</b></button>
+        <button class="btn" id="pLoadout"><b>CHANGE ELEMENTS</b></button>
+        <button class="btn" id="pSettings"><b>SETTINGS</b></button>
+        <button class="btn danger" id="pQuit"><b>QUIT TO MENU</b></button>
+      </div>`, s => {
+      s.querySelector('#pResume').onclick = resume;
+      s.querySelector('#pRestart').onclick = () => { Sfx.click(); closeModal(); Game.quit(); relaunch(); };
+      s.querySelector('#pLoadout').onclick = () => { Sfx.click(); openLoadout(() => { closeModal(); Game.quit(); relaunch(); toast('RESTARTED WITH NEW ELEMENTS'); }, openPause); };
+      s.querySelector('#pSettings').onclick = () => openSettings(true);
+      s.querySelector('#pQuit').onclick = () => {
+        Sfx.click(); closeModal();
+        // Quit always returns to the actual home screen, not back to stage selection.
+        Game.quit();
+        Game.idleScene(0);
+        show('home');
+      };
+    }, 'pause');
+  }
+  function resume() {
+    Sfx.click(); closeModal();
+    if (!Game.paused) return;
+    Game.paused = false;
+    if (Game.state === 'play') Platform.gameplayStart();
+  }
+
+  /* ------------------------------------------------------------ results */
+  // Result buttons: with ad offers, the offers sit on one row with the main action (RETRY /
+  // NEXT / AGAIN) and the menu-type buttons share the row below; without offers, one row.
+  function resultActions(secondary, primary, offers) {
+    if (!offers) return `<div class="actions result-actions">${secondary}${primary}</div>`;
+    return `<div class="actions result-actions has-offers"><div class="act-row act-main">${offers}${primary}</div><div class="act-row">${secondary}</div></div>`;
+  }
+
+  // No midgame is launched on its own at the end of a run (CrazyGames review): midgames
+  // come from the buttons that start the next run (Next, Retry, Again, Play, Endless,
+  // Find Match, a stage in Stages).
+  function showResult(res) {
+    $('bossBar').classList.add('hidden');
+    renderResult(res);
+  }
+  function renderResult(res) {
+    const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.ringouts}</b><small>RING OUTS</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div></div>`;
+    const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} CLEAR BONUS</small>` : ''}</div>`;
+    const hasRewardOpportunity = (!res.won && res.canRevive) || res.essence > 0;
+    // dying offers one revive per run (the game allows one revive a run, and Retry starts a new
+    // run, so it comes back); a win offers double gems
+    const offerRevive = Platform.rewardedAvailable && !res.won && res.canRevive;
+    res.revOffered = offerRevive;
+    // one ad offer per screen at most: a revive replaces double-gems on that defeat
+    const offers = offerRevive ? adBtn('rRevive', 'REVIVE') : Platform.rewardedAvailable && res.essence > 0 ? adBtn('rDouble', 'DOUBLE GEMS') : '';
+    const adRow = !Platform.rewardedAvailable && Platform.adBlock && hasRewardOpportunity ? '<p class="fine center">Optional ad rewards are unavailable while an ad blocker is active. The game remains fully playable.</p>' : '';
+    const bindAds = sh => {
+      const d = sh.querySelector('#rDouble');
+      if (d) d.onclick = () => { Sfx.click(); d.disabled = true; Platform.rewarded(ok => {
+        if (ok) { Save.data.essence += res.essence; Save.save(); sh.querySelector('#payoutNum').textContent = '+' + res.essence * 2; toast('GEMS DOUBLED!'); d.remove(); }
+        else { d.disabled = false; toast('AD UNAVAILABLE'); }
+      }); };
+      const rv = sh.querySelector('#rRevive');
+      if (rv) rv.onclick = () => { Sfx.click(); rv.disabled = true; Platform.rewarded(ok => {
+        if (ok && Game.revive()) { closeModal(); banner('REVIVED!'); }
+        else { rv.disabled = false; toast('AD UNAVAILABLE'); }
+      }); };
+    };
+    if (res.mode !== 'duel') Meta.track('gems', res.essence);
+    if (res.mode === 'duel') { showDuelResult(res, tiles); return; }
+    if (res.mode === 'event') { showWinterResult(res, tiles, reward, adRow, offers, bindAds); return; }
+    if (res.mode === 'endless') {
+      modal(`
+        <h2 class="${res.best ? 'win' : ''}">${res.best ? 'NEW RECORD!' : 'RUN OVER'}</h2>
+        <div class="result-content">
+          <p class="sub">${res.kills} DEFEATED · BEST ${res.bestKills}</p>
+          ${tiles}${reward}${adRow}
+        </div>
+        ${resultActions('<button class="btn" id="rMenu"><b>HOME</b></button>', '<button class="btn primary" id="rAgain"><b>AGAIN</b></button>', offers)}`, s => {
+        bindAds(s);
+        s.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(0); show('home'); };
+        s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startEndless(), { kind: 'retry' }); };
+      }, 'result');
+      return;
+    }
+    const { r, s } = res;
+    const boss = s === STAGES_PER_REALM - 1;
+    if (res.won) {
+      Meta.track('stages');
+      if (res.stars >= 3) Meta.track('stars3');
+      const nextR = s + 1 < STAGES_PER_REALM ? r : r + 1;
+      const nextS = s + 1 < STAGES_PER_REALM ? s + 1 : 0;
+      const hasNext = nextR < REALMS.length;
+      const u = res.unlocked;
+      modal(`
+        <h2 class="win">${boss ? 'REALM CONQUERED!' : 'VICTORY!'}</h2>
+        <div class="result-content">
+          <div class="big-stars">${[1, 2, 3].map(k => `<span class="ic${k <= res.stars ? ' on' : ''}" data-icon="star"></span>`).join('')}</div>
+          <p class="sub">${REALMS[r].name.toUpperCase()} · STAGE ${stageLabel(r, s)}</p>
+          ${tiles}${reward}${adRow}
+          ${u ? `<div class="unlock" style="--c:${u.color}">${hex(u.id)}<div><small>NEW ELEMENT UNLOCKED</small><b>${u.name.toUpperCase()}</b><p>${u.blurb}</p></div></div>` : ''}
+          ${boss && res.firstClear && hasNext ? `<p class="sub">${REALMS[nextR].name.toUpperCase()} IS NOW OPEN</p>` : ''}
+        </div>
+        ${hasNext
+          ? resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rRetry"><b>RETRY</b></button>', '<button class="btn primary" id="rNext"><b>NEXT</b></button>', offers)
+          : resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
+        bindAds(sh);
+        sh.querySelector('#rMenu').onclick = boss ? () => Platform.maybeMidgame(toMenu, { kind: 'boss', light: r === 0 }) : toMenu;
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s), { kind: boss ? 'boss' : 'retry', light: r === 0 }); };
+        const nb = sh.querySelector('#rNext');
+        if (nb) nb.onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(nextR, nextS), boss ? { kind: 'boss', light: r === 0 } : { grace: true, light: nextR === 0 }); };
+      }, 'result');
+    } else {
+      modal(`
+        <h2 class="lose">DEFEATED</h2>
+        <div class="result-content">
+          <p class="sub">${REALMS[r].name.toUpperCase()} · STAGE ${stageLabel(r, s)}</p>
+          ${tiles}${reward}${adRow}
+          <p class="tip">${pick(TIPS)}</p>
+        </div>
+        ${resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rForge"><b>UPGRADES</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
+        bindAds(sh);
+        sh.querySelector('#rMenu').onclick = toMenu;
+        sh.querySelector('#rForge').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(r); returnTo = 'map'; openForge(); };
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s), { kind: 'retry', light: r === 0 }); };
+      }, 'result');
+    }
+  }
+
+  function showDuelResult(res, tiles) {
+    const rv = res.rival;
+    const r = Meta.recordDuel(res.won, rv);
+    // a lost match can be shielded with a rewarded ad: the trophies come back (3 a day)
+    const ads = Save.data.ads, dn = Math.floor(Date.now() / 86400000);
+    if (ads.shieldDay !== dn) { ads.shieldDay = dn; ads.shieldN = 0; }
+    const shield = !res.won && r.delta < 0 && ads.shieldN < SHIELD_CAP;
+    Meta.track('duels');
+    if (res.won) Meta.track('duelWins');
+    modal(`
+      <h2 class="${res.won ? 'win' : 'lose'}">${res.won ? 'VICTORY!' : 'DEFEAT'}</h2>
+      <div class="result-content">
+        <p class="sub">ARENA · VS ${esc(rv.name.toUpperCase())}${res.rounds ? ` · ROUNDS ${res.rounds.me} – ${res.rounds.them}` : ''}</p>
+        <div class="trophy-delta ${res.won ? 'gain' : 'drop'}" style="--tc:${r.tier.color}">${tierBadge(r.tier, 'md')}<div><b>${ic('trophy')}${r.delta > 0 ? '+' : ''}${r.delta}</b><small>${fmt(r.trophies)} TROPHIES · ${r.tier.label}</small></div></div>
+        ${tiles}
+        <div class="payout">${ic('gem')}<span id="payoutNum">+${r.gems + res.essence}</span>${r.tierGems ? `<small>INCL. ${r.tierGems} PROMOTION REWARD</small>` : ''}</div>
+        ${!Platform.rewardedAvailable && Platform.adBlock ? '<p class="fine center">Optional ad rewards are unavailable while an ad blocker is active.</p>' : ''}
+        ${r.promoted ? `<div class="unlock" style="--c:${r.promoted.color}">${tierBadge(r.tier, 'md')}<div><small>PROMOTED</small><b>${r.promoted.name.toUpperCase()}</b><p>You reached a new Arena tier.</p></div></div>` : ''}
+      </div>
+      ${resultActions('<button class="btn" id="rMenu"><b>HOME</b></button><button class="btn" id="rRanks"><b>RANKS</b></button>', '<button class="btn primary" id="rAgain"><b>NEXT MATCH</b></button>', !Platform.rewardedAvailable ? '' : shield ? adBtn('rShield', 'KEEP TROPHIES') : adBtn('rDouble', 'DOUBLE GEMS'))}`, sh => {
+      if (r.promoted) { Sfx.unlock(); }
+      const dbl = sh.querySelector('#rDouble'), total = r.gems + res.essence;
+      if (dbl) dbl.onclick = () => { Sfx.click(); dbl.disabled = true; Platform.rewarded(ok => {
+        if (ok) { Save.data.essence += total; Save.save(); sh.querySelector('#payoutNum').textContent = '+' + total * 2; toast('GEMS DOUBLED!'); dbl.remove(); }
+        else { dbl.disabled = false; toast('AD UNAVAILABLE'); }
+      }); };
+      const sb = sh.querySelector('#rShield');
+      if (sb) sb.onclick = () => { Sfx.click(); sb.disabled = true; Platform.rewarded(ok => {
+        if (!ok) { sb.disabled = false; toast('AD UNAVAILABLE'); return; }
+        const a = Save.data.arena; a.trophies -= r.delta; Save.data.ads.shieldN++; Save.save();
+        const d = sh.querySelector('.trophy-delta b'); if (d) d.innerHTML = `${ic('trophy')}0`;
+        const sm = sh.querySelector('.trophy-delta small'); if (sm) sm.textContent = `${fmt(a.trophies)} TROPHIES · ${r.tier.label}`;
+        Sfx.unlock(); toast('TROPHIES KEPT'); sb.remove();
+      }); };
+      sh.querySelector('#rMenu').onclick = toMenu;
+      sh.querySelector('#rRanks').onclick = () => { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); openHub('ranks'); };
+      sh.querySelector('#rAgain').onclick = () => { Sfx.click(); Game.quit(); Game.idleScene(0); show('home'); openArena(); };
+    }, 'result');
+  }
+
+  /* --------------------------------------------------------------- run */
+  function startStage(r, s) {
+    lastStart = { mode: 'stage', r, s };
+    closeModal(); show(null);
+    Game.start({ mode: 'stage', r, s });
+    hudCache = {};
+    buildHud();
+    const realm = REALMS[r];
+    setChip(realm.element, `${realm.name.toUpperCase()} ${stageLabel(r, s)}`);
+    banner(s === STAGES_PER_REALM - 1 ? 'BOSS STAGE' : `STAGE ${stageLabel(r, s)}`, s === STAGES_PER_REALM - 1 ? 'boss' : '');
+  }
+  // stage twists: a badge on the stage card, and a heads-up when the stage starts
+  function startEndless() {
+    lastStart = { mode: 'endless' };
+    closeModal(); show(null);
+    Game.start({ mode: 'endless' });
+    hudCache = {};
+    buildHud();
+    setChip('none', 'ENDLESS');
+    banner('ENDLESS');
+  }
+  /* ----------------------------------------------------------- tutorial */
+  /* ---------------------------------------------------------- tutorial */
+  // one action per step, shown as a picture of the input (keycaps / mouse on desktop,
+  // the real on-screen button pulsing on touch) plus a two- or three-word label
+  const cap = k => `<span class="cap${k.length > 2 ? ' wide' : ''}">${k}</span>`;
+  const MOUSE = '<svg class="mouse" viewBox="0 0 26 36"><rect x="2" y="2" width="22" height="32" rx="11" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 2.6V15H2.6v-2A10.4 10.4 0 0 1 13 2.6z" fill="var(--acc)"/><path d="M13 3v12M2.5 15h21" stroke="currentColor" stroke-width="2"/></svg>';
+  const GOAL = '<svg class="goal" viewBox="0 0 80 44"><g fill="#8fd46b"><rect x="2" y="22" width="9" height="9"/><rect x="12" y="22" width="9" height="9"/><rect x="22" y="22" width="9" height="9"/><rect x="32" y="22" width="9" height="9"/></g><g fill="#6b5848"><rect x="12" y="32" width="9" height="9"/><rect x="22" y="32" width="9" height="9"/></g><g stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"><circle cx="14" cy="5" r="3.2" fill="#fff"/><path d="M14 8v7M14 15l-3 6M14 15l3 6M14 11l6-2"/></g><g stroke="#ff5a6a" stroke-width="3" stroke-linecap="round" fill="none"><circle cx="58" cy="14" r="3.2" fill="#ff5a6a"/><path d="M56 17l-4 6M52 23l-5 3M52 23l1 6M55 19l5-4"/></g><path d="M66 20q10 6 8 20" stroke="#fff" stroke-width="2.4" fill="none" stroke-dasharray="3 3"/><path d="M69 37l5 5 4-6" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>';
+  const JOY = '<svg class="joyv" viewBox="0 0 64 44"><circle cx="32" cy="22" r="19" fill="rgba(255,255,255,.08)" stroke="currentColor" stroke-width="2.4"/><circle class="k" cx="32" cy="22" r="9" fill="var(--acc)"/><path d="M8 22H2m4-4-4 4 4 4M56 22h6m-4-4 4 4-4 4" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const TUT = [
+    { label: 'MOVE', key: () => cap(key('KeyA')) + cap(key('KeyD')), touchKey: () => JOY, focus: '.joy', done: t => t.moved > 0 },
+    { label: 'DOUBLE JUMP', key: () => cap('SPACE') + cap('SPACE'), focus: '.orb-jump', icon: 'up', done: t => t.jumped >= 2 },
+    { label: 'HIT THE DUMMY', key: () => MOUSE, focus: '.orb-main', icon: 'palm', count: t => `${Math.min(3, t.hits)}/3`, done: t => t.hits >= 3 },
+    { label: 'USE A POWER', key: () => cap(KEYS[1]) + cap(KEYS[2]), focus: '.orb-p1, .orb-p2', icon: 'burst', done: t => t.powers >= 1 },
+    { label: 'KNOCK THE DUMMY OFF', key: () => GOAL, touchKey: () => GOAL, done: t => (t.ringouts || 0) >= 1 },
+  ];
+  let tutIdx = 0, tutLast = 0, tutWait = 0;
+  function startTutorial() {
+    lastStart = { mode: 'tutorial' };
+    closeModal(); show(null);
+    Game.start({ mode: 'tutorial' });
+    hudCache = {};
+    buildHud();
+    setChip('wind', 'TRAINING');
+    $('waveDots').innerHTML = ''; $('chipSub').textContent = 'LEARN THE BASICS';
+    tutIdx = 0; tutWait = 0; tutLast = performance.now();
     $('tutDots').innerHTML = TUT.map(() => '<i></i>').join('');
     $('tut').classList.remove('hidden', 'done', 'ok');
-    $('tutSkip').onclick = () => { Sfx.play('ui'); endTut(); };
+    $('tutSkip').onclick = () => { Sfx.click(); endTutorial(); };
     renderTut();
   }
   function renderTut() {
-    const step = TUT[Math.min(U.tut.i, TUT.length - 1)];
-    const touch = isTouch();
-    showTutKey(touch ? (step.tkey ? step.tkey() : `<span class="tut-btn">${Icons.svg('play')}</span>`) : step.key());
-    U.tut.dynKey = step.dynamic ? step.dynamic() : null;
-    $('tutText').textContent = touch ? step.touch : step.label;
-    $('tutHint').textContent = touch ? step.thint : step.hint;
+    const touch = document.body.classList.contains('touch');
+    const step = TUT[Math.min(tutIdx, TUT.length - 1)];
+    $('tutVis').innerHTML = touch ? (step.touchKey ? step.touchKey() : `<span class="tut-btn">${Icons.svg(step.icon)}</span>`) : step.key();
+    $('tutText').textContent = step.label;
     $('tutCount').textContent = '';
-    $('tutDots').querySelectorAll('i').forEach((d, i) => { d.className = i < U.tut.i ? 'on' : i === U.tut.i ? 'cur' : ''; });
+    $('tutDots').querySelectorAll('i').forEach((d, i) => { d.className = i < tutIdx ? 'on' : i === tutIdx ? 'cur' : ''; });
     document.querySelectorAll('.tut-focus').forEach(el => el.classList.remove('tut-focus'));
     if (touch && step.focus) document.querySelectorAll(step.focus).forEach(el => el.classList.add('tut-focus'));
-    if (step.start) step.start();
   }
-  // the key picture fades in each time it changes
-  function showTutKey(html) { $('tutVis').innerHTML = `<span class="tv-in">${html}</span>`; }
-  function tutTick(dt) {
-    const t = U.tut;
-    if (!t || !Game.cfg || !Game.cfg.tutorial || Game.state !== 'fight') return;
-    const f = Game.fighters[0];
-    // lenient: any press counts, and attacks count whether or not they land
-    if (f.input.x !== 0 || f.dashT > 0) t.moved = true;
-    if (!f.root.grounded) t.jumped = true;
-    if (f.action && f.action !== t.lastAct) {
-      t.lastAct = f.action;
-      const k = f.action.key;
-      if (k === 'l1' || k === 'l2' || k === 'airL') t.light++;
-      if (k === 'h' || k === 'airH' || k === 'hEnd') t.heavy++;
-      if (k === 'hEnd') t.ender++;
-      if ((k === 'sp1' || k === 'sp2') && t.i >= 5) t.special++;
-      if (k === 'super' && t.i >= 7) t.superUsed = true;
-    }
-    if (t.i === 6) { const o = Game.fighters[1]; if (f.input.x === -(Math.sign(o.root.x - f.root.x) || f.facing)) t.guardHeld += dt; }
-    if (t.wait > 0) { t.wait -= dt; if (t.wait <= 0) { $('tut').classList.remove('ok'); renderTut(); } return; }
-    const step = TUT[t.i];
+  function tutTick() {
+    const run = Game.run;
+    if (!run || !run.tut) return;
+    const now = performance.now(), dt = (now - tutLast) / 1000; tutLast = now;
+    if (tutWait > 0) { tutWait -= dt; if (tutWait <= 0) { $('tut').classList.remove('ok'); renderTut(); } return; }
+    const step = TUT[tutIdx];
     if (!step) return;
-    // the guard key follows the opponent: if they cross over, the key flips
-    if (step.dynamic) { const k = step.dynamic(); if (k !== t.dynKey) { t.dynKey = k; showTutKey(isTouch() ? step.tkey() : step.key()); } }
-    if (step.count) $('tutCount').textContent = step.count(t);
-    if (step.done(t)) {
-      t.i++; Sfx.play('coin');
+    if (step.count) $('tutCount').textContent = step.count(run.tut);
+    if (step.done(run.tut, dt)) {
+      tutIdx++; Sfx.pickup();
       $('tut').classList.add('ok');
-      if (t.i >= TUT.length) {
+      $('tutDots').querySelectorAll('i').forEach((d, i) => { if (i < tutIdx) d.className = 'on'; });
+      if (tutIdx >= TUT.length) {
+        document.querySelectorAll('.tut-focus').forEach(el => el.classList.remove('tut-focus'));
         $('tut').classList.add('done');
-        showTutKey(`<span class="tut-btn go">${Icons.svg('check')}</span>`);
-        $('tutText').textContent = 'READY! NOW WIN THE FIGHT';
-        $('tutHint').textContent = 'Everything you just learned, for real this time.';
+        $('tutVis').innerHTML = `<span class="tut-btn go">${Icons.svg('check')}</span>`;
+        $('tutText').textContent = 'READY! FIRST BATTLE';
         $('tutCount').textContent = '';
-        setTimeout(endTut, 1500);
+        setTimeout(endTutorial, 1300);
         return;
       }
-      t.wait = 0.6;
+      tutWait = 0.55;
     }
   }
-  function endTut() {
-    if (!U.tut) return;
-    U.tut = null;
+  function endTutorial() {
+    if (lastStart && lastStart.mode !== 'tutorial') return;
     $('tut').classList.add('hidden');
     document.querySelectorAll('.tut-focus').forEach(el => el.classList.remove('tut-focus'));
-    if (Game.cfg && Game.cfg.tutorial) {
-      Game.ctrls[1] = cpu(1); Game.ctrls[1].reset(Game.fighters[1]);
-      Game.endTutorial();
-    }
-  }
-  function onFightHit(att, def, spec, r, act) {
-    if (!U.fightOn) return;
-    // mission events from the player's own hits and blocks
-    if (att.side === 0 && r === 'hit') {
-      const fin = act ? act.key === 'hEnd' && !act.mFin && (act.mFin = true) : spec.name && spec.name === att.def.moves.hEnd.name;
-      if (fin) { mission('finisher'); if (U.run && U.run.mode !== 'training') for (const C of Events.track('finisher')) toast(`EVENT CHALLENGE DONE · ${C.text.toUpperCase()}`); }
-      if (def.lastHit && def.lastHit.bf) mission('bf');
-      const c = Game.combo[0];
-      if (c && c.n === 6) mission('combo6');
-    }
-    if (def.side === 0 && r === 'block') mission('block');
-    if (U.run && U.run.mode === 'training' && att.side === 0 && r === 'hit') trialHit(att, def, spec, act);
-    const t = U.tut;
-    if (t && def.side === 0 && r === 'block') t.blocked++;
-    // tips the first time something matters
-    if (att.side === 0 && r === 'hit' && att.action && att.action.key === 'hEnd' && !att.action.move.far && def.mode === 'tumble') tip('air', isTouch() ? '<b>LAUNCHED!</b> Tap JUMP right away to chase them and keep the combo going.' : '<b>LAUNCHED!</b> Press <kbd>W</kbd> right away to jump after them, then click, click, right-click in the air.');
-    if (att.side === 0 && r === 'hit' && def.lastHit && def.lastHit.bf) tip('bf', '<b>BLACK SPARK!</b> Heavy hits can crit for double damage.');
-    if (att.side === 0 && r === 'block') { U.blocks = (U.blocks || []).filter(x => performance.now() - x < 4000); U.blocks.push(performance.now()); if (U.blocks.length >= 3) tip('throw', isTouch() ? 'They keep guarding. <b>Throws</b> beat guard: get close and tap LIGHT + HEAVY.' : 'They keep guarding. <b>Throw</b> them: click <b>both mouse buttons</b> together up close.'); }
+    Save.data.tutorialDone = true; Save.data.seenHelp = true; Save.save();
+    Game.quit();
+    const [r, s] = Save.nextStage();
+    startStage(r, s);
   }
 
-  /* ------------------------------------------------------------ tips */
-  function coach(html, dur = 4.5) {
-    const c = $('coach');
-    $('coachText').innerHTML = html;
-    c.classList.remove('hidden', 'show'); void c.offsetWidth; c.classList.add('show');
-    clearTimeout(U.coachT); U.coachT = setTimeout(() => c.classList.add('hidden'), dur * 1000);
-  }
-  function tip(id, html) {
-    if (Save.data.tips[id] || U.tut) return;
-    Save.data.tips[id] = 1; Save.save();
-    coach(html, 5);
-  }
-  function tipsTick() {
-    if (!U.fightOn || Game.state !== 'fight' || (Game.cfg && (Game.cfg.tutorial || Game.cfg.training)) || U.tut) return;
-    const f = Game.fighters[0];
-    const touch = isTouch();
-    if (f.meter >= 100) tip('super', touch ? '<b>SUPER READY!</b> Tap the glowing SUPER button.' : '<b>SUPER READY!</b> Press <kbd>F</kbd>. Land it as the knockout for a FINISHER.');
-    if (f.guard < 40) tip('guard', 'Your <b>guard gauge</b> is cracking. Stop blocking: attack, jump or dash out!');
-    if (f.mode === 'tumble') tip('down', "Knocked down! You're safe on the ground, but they can hit you again <b>as soon as you're up</b>. Guard or jump away.");
-    if (Game.combo[0] && Game.combo[0].n >= 2 && Save.data.tips.dash) tip('cancel', touch ? 'Combo tip: LIGHT, LIGHT, then a <b>SPECIAL</b> cancels straight into it.' : 'Combo tip: click, click, then <b>Q or E</b>. Specials cancel out of hits that connect.');
-    if (Game.stateT > 3 && !Save.data.tips.dash && U.run && U.run.mode === 'level' && U.run.L.i >= 1) tip('dash', touch ? 'Flick the stick twice to <b>DASH</b>.' : 'Tap <kbd>A</kbd> or <kbd>D</kbd> twice to <b>DASH</b>.');
-  }
-  function onWave(k) {
-    const f = Game.fighters[1], el = $('hs1');
-    el.style.setProperty('--c', f.def.color);
-    el.querySelector('.pt').style.setProperty('--c', f.def.color);
-    el.querySelector('img').src = Portraits.url(f.def);
-    el.querySelector('.nm b').textContent = f.def.name;
-    el.querySelector('.nm small').textContent = f.def.title;
-    $('sm1').style.setProperty('--c', f.def.color);
-    U.hudCache = {};
-    renderWaveDots();
-  }
-  function renderWaveDots() {
-    const w = Game.cfg && Game.cfg.waves;
-    const el = $('waveDots');
-    if (!w || w.length < 2) { el.innerHTML = ''; return; }
-    el.innerHTML = w.map((_, i) => `<i class="${i < Game.wave ? 'done' : i === Game.wave ? 'now' : ''}"></i>`).join('');
-  }
-  function levelIntroTick() {
-    const li = U.levelIntro;
-    if (!li || !U.fightOn || Game.state !== 'fight') return;
-    U.levelIntro = null;
-    const L = li.L, tw = TWISTS[L.twist];
-    if (li.tut) { startTut(); return; }
-    const bits = [];
-    if (L.twist !== 'classic') bits.push(`<b>${tw.name}:</b> ${tw.desc}`);
-    if (L.recruit && !Save.owned(L.recruit)) bits.push(`Beat <b>${BY_ID[L.recruit].name}</b> to recruit them!`);
-    if (L.boss) bits.push('<b>BOSS:</b> best of three rounds.');
-    if (bits.length) coach(bits.join('<br>'), 4);
-  }
-  /* ------------------------------------------------------------ ascent
-     A roguelite climb: one-round floors against the CPU, health and meter
-     carry over, a card choice after every win, a boss every fifth floor.
-     Healing: 25% after each floor, 50% after a boss, plus the healing cards. */
-  const isBossFloor = fl => fl % 5 === 0;
-  function startAscent(id) {
-    U.run = { mode: 'ascent', p1: id, floor: 1, hp: 1, meter: 0, coins: 0, cards: {}, coinMul: 1, phoenixSpent: false };
-    Save.data.ascentRuns = (Save.data.ascentRuns || 0) + 1; Save.save();
-    ascentFloor();
-  }
-  function cardCount(r) { return Object.values(r.cards).reduce((a, b) => a + b, 0); }
-  // the cards that still act in a fight (a spent Phoenix stays in the deck, burnt)
-  function liveCards(r) { const c = Object.assign({}, r.cards); if (r.phoenixSpent) delete c.phoenix; return c; }
-  function ascentFloor() {
-    const r = U.run, fl = r.floor, boss = isBossFloor(fl);
-    const pool = ROSTER.filter(f => f.id !== r.p1).map(f => f.id);
-    const oid = pick(pool);
-    const lv = Math.min(8, 1 + Math.floor((fl - 1) / 2));
-    const foe = Meta.base();
-    foe.hp = boss ? 1.45 + fl * 0.02 : 1 + Math.min(0.4, fl * 0.025);
-    foe.dmg = 1 + Math.min(0.3, fl * 0.015);
-    r.cur = { id: oid, lv, boss };
-    const mods = Meta.modsFor(r.p1, { upgrades: true, cards: liveCards(r) });
-    versusSheet(r.p1, oid, `${boss ? 'BOSS · ' : ''}FLOOR ${fl}`, () => beginFight({ p1: r.p1, p2: oid, ctrls: [human(0), cpu(lv)], stage: pick(STAGE_IDS), mode: 'ascent', toWin: 1,
-      hpStart: [r.hp, 1], healFrom: r.healFrom != null ? [r.healFrom, null] : null, meter0: r.meter, mods: [mods, foe], scale: boss ? [1, 1.1] : null, fastIntro: fl > 1, roundSub: boss ? 'BOSS FLOOR' : 'FLOOR ' + fl,
-      chip: `ASCENT · FLOOR ${fl}${boss ? ' · BOSS' : ''} · ${cardCount(r)} ${cardCount(r) === 1 ? 'CARD' : 'CARDS'}`, onEnd: res => setTimeout(() => ascentEnd(res), 700) }), null, 1.4);
-  }
-  // the run's deck as small chips, edged in each card's rarity colour
-  function cardChips(r) {
-    const list = Object.entries(r.cards).filter(([, n]) => n > 0);
-    return list.length ? `<div class="card-chips">${list.map(([id, n]) => { const C = Meta.CARD[id], R = Meta.RARITY[C.rar]; return `<span class="r-${C.rar}${id === 'phoenix' && r.phoenixSpent ? ' spent' : ''}" style="--c:${C.col};--rc:${R.col}">${ic(C.icon)}${C.name}${n > 1 ? ' ×' + n : ''}</span>`; }).join('')}</div>` : '';
-  }
-  // one card: rarity banner with pips, art, name, rules text, stack note, key
-  // health after the fight, and the heal on top of it, as one bar
-  function healBar(from, to) {
-    return `<div class="heal-bar"><span>${ic('heal')}HEALTH</span><div class="hb"><i class="was" style="width:${Math.round(from * 100)}%"></i><i class="gain" style="left:${Math.round(from * 100)}%;width:${Math.max(0, Math.round((to - from) * 100))}%"></i></div><b>${Math.round(to * 100)}%</b></div>`;
-  }
-  function cardHtml(C, r, k) {
-    const R = Meta.RARITY[C.rar], have = r.cards[C.id] || 0;
-    const note = C.now && !C.apply ? 'INSTANT' : have ? `STACK ${have + 1} / ${C.max}` : C.max > 1 ? `STACKS ×${C.max}` : 'UNIQUE';
-    return `<button class="rcard r-${C.rar}" data-b="${C.id}" style="--c:${C.col};--rc:${R.col};--i:${k}">
-      <span class="rc-edge"></span><span class="rc-frame"></span>
-      <span class="rc-rar">${'<i></i>'.repeat(R.pips)}<b>${R.name}</b>${'<i></i>'.repeat(R.pips)}</span>
-      <span class="rc-art"><span class="rc-pattern"></span><span class="rc-rays"></span><span class="rc-ic">${ic(C.icon)}</span><span class="rc-tag">${C.tag || ''}</span></span>
-      <span class="rc-plate"><b class="rc-name">${C.name}</b></span>
-      <small class="rc-desc">${C.desc}</small>
-      <em class="rc-note">${note}</em><kbd>${k + 1}</kbd>
-      <span class="rc-foil"></span><span class="rc-shine"></span><span class="rc-spark"></span><span class="rc-glare"></span>
-    </button>`;
-  }
-  // cards tilt toward the pointer and a glare follows it, like a real foil card
-  function cardTilt(root) {
-    root.querySelectorAll('.rcard').forEach(el => {
-      el.addEventListener('pointermove', e => {
-        const b = el.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
-        el.style.setProperty('--mx', (x * 100).toFixed(1) + '%'); el.style.setProperty('--my', (y * 100).toFixed(1) + '%');
-        el.style.setProperty('--ry', ((x - 0.5) * 14).toFixed(2) + 'deg'); el.style.setProperty('--rx', ((0.5 - y) * 10).toFixed(2) + 'deg');
-      });
-      el.addEventListener('pointerleave', () => { el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); });
-    });
-  }
-  function ascentEnd(res) {
-    const r = U.run;
-    const me = Game.fighters[0];
-    if (me && me.phoenixUsed) r.phoenixSpent = true;
-    // Midas Touch: the coins knocked out of the foe this floor
-    const midas = me && me.midasCoins ? me.midasCoins : 0;
-    if (midas) { Save.addCoins(midas); r.coins += midas; }
-    if (res.winner === 0) {
-      const fl = r.floor, boss = isBossFloor(fl);
-      const c = Math.round((15 + fl * 4 + (boss ? 60 : 0) + res.stats.finishers * 15) * (r.coinMul || 1));
-      Save.addCoins(c); r.coins += c;
-      if (fl > Save.data.ascentBest) { Save.data.ascentBest = fl; Save.save(); if (fl > 1) Platform.happytime(); }
-      mission('floor');
-      if (Save.dailyReady()) { Save.data.daily = Save.today(); Save.addCoins(100); r.coins += 100; toast('FIRST WIN TODAY +100 COINS'); }
-      recordMatch(res, r.p1);
-      const heal = boss ? 0.5 : 0.25;
-      r.healFrom = res.hp[0];
-      mission('streak', r.streak);
-      r.hp = Math.min(1, res.hp[0] + heal);
-      r.meter = me ? me.meter : 0;
-      r.floor++;
-      Sfx.play(boss ? 'perfect' : 'coin');
-      // the decision: one of three cards, rarer after a boss
-      const offer = Meta.offer(r.cards, { floor: fl, boss });
-      if (!offer.length) { ascentFloor(); return; }
-      const legend = offer.some(C => C.rar === 'legendary');
-      openSheet(`<h2 class="win">FLOOR ${fl} CLEARED</h2><p class="sub">+${c + midas} COINS${boss ? ' · BOSS BONUS' : ''} · ${ic('heal')} HEALTH +${Math.round(heal * 100)}%</p>
-        ${healBar(r.healFrom, r.hp)}
-        <p class="tip">${boss ? 'Boss reward: rarer cards. ' : ''}Pick a card for the rest of the run</p>
-        <div class="rcards">${offer.map((C, k) => cardHtml(C, r, k)).join('')}</div>
-        ${cardChips(r)}`, 'result wide cards' + (legend ? ' legend' : ''));
-      if (legend) setTimeout(() => Sfx.play('perfect'), 350);
-      let picked = false;
-      const choose = id => {
-        if (picked) return; picked = true;
-        const C = Meta.CARD[id];
-        Sfx.play(C.rar === 'legendary' || C.rar === 'epic' ? 'unlock' : 'ui');
-        r.cards[id] = (r.cards[id] || 0) + 1;
-        if (C.rar !== 'common') mission('card');
-        if (C.rar === 'legendary') Platform.happytime();
-        if (C.now) { C.now(r); const hb = $('sheet').querySelector('.heal-bar'); if (hb) hb.outerHTML = healBar(r.healFrom, r.hp); hydrate($('sheet')); }
-        window.removeEventListener('keydown', keys, true);
-        const el = $('sheet').querySelector(`.rcard[data-b="${id}"]`);
-        if (el) { el.classList.add('chosen'); $('sheet').classList.add('picking'); }
-        setTimeout(ascentFloor, 420);
-      };
-      const keys = e => { const k = +e.key; if (k >= 1 && k <= offer.length) { e.preventDefault(); choose(offer[k - 1].id); } };
-      window.addEventListener('keydown', keys, true);
-      $('sheet').querySelectorAll('.rcard').forEach(b => { b.onclick = () => choose(b.dataset.b); });
-      cardTilt($('sheet'));
-    } else {
-      recordMatch(res, r.p1);
-      const cleared = r.floor - 1, best = cleared >= Save.data.ascentBest && cleared > 0;
-      openSheet(`<h2 class="lose">RUN OVER</h2><p class="sub">${BY_ID[r.p1].name} · ASCENT</p>
-        <div class="big-count">${cleared}</div><p class="sub">${cleared === 1 ? 'FLOOR' : 'FLOORS'} CLEARED · ${best ? 'NEW BEST!' : 'BEST ' + Save.data.ascentBest}</p>
-        ${cardChips(r)}
-        ${xpLine()}
-        <div class="payout">${ic('coins', 'coin')}${fmt(r.coins)}<small>COINS THIS RUN</small></div>
-        <p class="hint">Spend coins on upgrades in FIGHTERS to climb higher.</p>
-        <div class="actions"><button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rUpg"><b>UPGRADES</b></button><button class="btn primary" id="rRetry"><b>CLIMB AGAIN</b></button></div>`, 'result');
-      $('rRetry').onclick = () => { Sfx.play('fight'); startAscent(r.p1); };
-      $('rUpg').onclick = () => { Sfx.play('ui'); closeSheet(); endFight(); openSelect('roster'); U.sel.view = r.p1; renderSelect(); };
-      $('rMenu').onclick = () => { Sfx.play('uiBack'); quitToMenu(); };
-    }
+  function relaunch() { if (!lastStart) return; if (lastStart.mode === 'duel') { startDuel(lastStart.rival); return; } if (lastStart.mode === 'event') { startWinter(lastStart.i); return; } lastStart.mode === 'stage' ? startStage(lastStart.r, lastStart.s) : lastStart.mode === 'tutorial' ? startTutorial() : lastStart.mode === 'test' ? startTesting() : startEndless(); }
+
+  // Testing ground: the tutorial island with a dummy that respawns; no waves, no rewards
+  function startTesting() {
+    lastStart = { mode: 'test' };
+    closeModal(); show(null);
+    Game.start({ mode: 'test' });
+    hudCache = {};
+    buildHud();
+    setChip('wind', 'TESTING');
+    $('waveDots').innerHTML = ''; $('chipSub').textContent = 'TRY YOUR ELEMENTS';
+    $('tut').classList.add('hidden');
   }
 
-  function startSurvival(id) {
-    U.run = { mode: 'survival', p1: id, streak: 0, hp: 1, coins: 0, meter: 0 };
-    survivalFight();
+  function fadeEmblem(e, el) {
+    clearTimeout(e._fade);
+    e.classList.add('em-out');
+    e._fade = setTimeout(() => { e.style.setProperty('--c', colorOf(el)); e.innerHTML = elementIcon(el); e.classList.remove('em-out'); }, 160);
   }
-  function survivalFight() {
-    const r = U.run;
-    const pool = ROSTER.filter(f => f.id !== r.p1).map(f => f.id);
-    const oid = r.streak > 0 && r.streak % 5 === 4 ? (r.p1 === 'saibo' ? pick(pool) : 'saibo') : pick(pool.filter(x => x !== 'saibo'));
-    const lv = Math.min(8, 1 + Math.floor(r.streak / 2));
-    r.cur = { id: oid, lv };
-    versusSheet(r.p1, oid, `STREAK ${r.streak} · CPU LV ${lv}`, () => beginFight({ p1: r.p1, p2: oid, ctrls: [human(0), cpu(lv)], stage: pick(STAGE_IDS), mode: 'survival', toWin: 1, mods: [Meta.modsFor(r.p1, { upgrades: true }), null],
-      hpStart: [r.hp, 1], healFrom: r.healFrom != null ? [r.healFrom, null] : null, meter0: r.meter, fastIntro: r.streak > 0, chip: `SURVIVAL · STREAK ${r.streak} · CPU LV ${lv}`, onEnd: res => setTimeout(() => survivalEnd(res), 700) }), null, 1.6);
-  }
-  function survivalEnd(res) {
-    const r = U.run;
-    if (res.winner === 0) {
-      r.streak++;
-      // healing between fights: 35%, +10% for a super finish, and a full
-      // breather every fifth win
-      const breather = r.streak % 5 === 0;
-      r.healFrom = res.hp[0];
-      r.hp = breather ? 1 : Math.min(1, res.hp[0] + 0.35 + (res.stats.finishers ? 0.1 : 0));
-      r.meter = Game.fighters[0] ? Game.fighters[0].meter : 0;
-      const c = 20 + Math.min(40, r.streak * 4) + res.stats.finishers * 15;
-      Save.addCoins(c); r.coins += c;
-      if (Save.dailyReady()) { Save.data.daily = Save.today(); Save.addCoins(100); r.coins += 100; toast('FIRST WIN TODAY +100 COINS'); }
-      recordMatch(res, r.p1);
-      toast(`STREAK ${r.streak} · +${c} COINS · ${breather ? 'BREATHER: FULL HEALTH' : 'HEALTH +' + (res.stats.finishers ? 45 : 35) + '%'}`);
-      Sfx.play('coin');
-      survivalFight();
-    } else {
-      recordMatch(res, r.p1);
-      const best = r.streak > Save.data.survivalBest;
-      if (best) { Save.data.survivalBest = r.streak; Save.save(); Platform.happytime(); }
-      openSheet(`<h2 class="lose">KNOCKED OUT</h2><p class="sub">${BY_ID[r.p1].name} · SURVIVAL</p>
-        <div class="big-count">${r.streak}</div><p class="sub">${best ? 'NEW BEST STREAK!' : 'BEST ' + Save.data.survivalBest}</p>
-        ${xpLine()}
-        <div class="payout">${ic('coins', 'coin')}<span id="rCoins">${fmt(r.coins)}</span><small>COINS THIS RUN</small></div>
-        <div class="actions"><button class="btn primary" id="rAgain"><b>AGAIN</b></button><button class="btn" id="rMenu"><b>MENU</b></button></div>`, 'result');
-      $('rAgain').onclick = () => { Sfx.play('ui'); startSurvival(r.p1); };
-      $('rMenu').onclick = () => { Sfx.play('uiBack'); quitToMenu(); };
-    }
-  }
-
-  function startTraining(id, dummy) {
-    U.run = { mode: 'training', p1: id, dummy: dummy || 'kaze', dmode: 'stand', meter: true };
-    beginFight(trainingCfg());
-  }
-  /* --------------------------------------------------------------- trials
-     Five combo challenges per fighter, shown as a checklist in Training.
-     Each one pays coins the first time it's cleared. */
-  function renderTrials() {
-    const el = $('trials'), r = U.run;
-    if (!r || r.mode !== 'training') { el.classList.add('hidden'); return; }
-    const done = Meta.trialsDone(r.p1);
-    el.classList.remove('hidden');
-    el.innerHTML = `<b>TRIALS ${done.length}/${Meta.TRIALS.length}</b>${Meta.TRIALS.map(T => `<div class="trial ${done.includes(T.id) ? 'done' : ''}">${ic(done.includes(T.id) ? 'check' : 'target')}<span><em>${T.name}</em>${T.desc}</span></div>`).join('')}`;
-    hydrate(el);
-  }
-  function trialHit(att, def, spec, act) {
-    const cm = Game.combo[att.side] || { n: 1, uses: {} };
-    const uses = cm.uses || {};
-    // a ranged finisher lands through its projectile (no action): match it by name
-    const key = act ? act.key : (spec.name && spec.name === att.def.moves.hEnd.name ? 'hEnd' : null);
-    const h = { key, kind: spec.kind || 'light', combo: cm.n || 1, juggled: def.mode === 'tumble', usedNormal: ['l1', 'l2', 'h', 'hEnd'].some(k => uses[k]) };
-    for (const T of Meta.TRIALS) {
-      if (Meta.trialsDone(att.def.id).includes(T.id) || !T.check(h)) continue;
-      if (Meta.clearTrial(att.def.id, T.id)) {
-        Sfx.play('unlock'); toast(`TRIAL CLEARED · ${T.name} · +${Meta.TRIAL_PAY} COINS`); coinsUI();
-        renderTrials();
-      }
-    }
-  }
-
-  function trainingCfg() {
-    const r = U.run;
-    return { p1: r.p1, p2: r.dummy, ctrls: [human(0), new DummyCtrl(r.dmode)], stage: 'lab', mode: 'training', toWin: 99, training: true, trainingMeter: r.meter,
-      chip: 'TRAINING · PRESS P FOR DUMMY OPTIONS', onEnd: () => {} };
-  }
-
-  function versusSheet(a, b, label, go, run, dur = 2.4) {
-    const cur = U.run && U.run.cur;
-    const A = Skins.def(a, Skins.equipped(a)), B = Skins.def(b, cur && cur.id === b ? cur.skin : null);
-    const side = (def, cls, who) => `<div class="vs-side ${cls}" style="--c:${def.color}"><small>${who}</small>${pt(def, 'vs-pt')}<b>${def.name}</b><span>${def.title}</span></div>`;
-    const sh = openSheet(`<div class="vs">${side(A, 'you', 'PLAYER 1')}<div class="vs-mid"><b>VS</b><small>${esc(label)}</small></div>${side(B, 'rival', cur && cur.label ? cur.label : cur && cur.boss ? 'BOSS' : 'CPU')}</div>
-      <p class="hint">${('ontouchstart' in window) ? 'TAP' : 'CLICK'} TO START</p>`, 'versus');
-    let started = false;
-    const start = () => { if (started) return; started = true; clearTimeout(U.vsT); go(); };
-    // attach after this event finishes, so the click that opened the sheet doesn't also skip it
-    setTimeout(() => { if (!started && $('sheet') === sh) { sh.onclick = start; U.sheetDismiss = start; } }, 0);
-    clearTimeout(U.vsT);
-    U.vsT = setTimeout(start, dur * 1000);
-  }
-
-  function endFight() {
-    U.fightOn = false;
-    if (U.tut) { U.tut = null; }
-    $('tut').classList.add('hidden'); $('coach').classList.add('hidden');
-    Input.enable(false);
-    Input.setTwoPlayer(false);
-    document.body.classList.remove('vs2');
-    Game.paused = false;
-    $('hud').classList.add('hidden');
-  }
-  function quitToMenu() {
-    closeSheet();
-    U.run = null;
-    transition(() => { endFight(); show('home'); startDemo(); });
+  function setChip(el, title) {
+    const e = $('chipEmblem');
+    e.style.setProperty('--c', colorOf(el));
+    e.innerHTML = elementIcon(el);
+    $('chipTitle').textContent = title;
   }
 
   /* --------------------------------------------------------------- HUD */
-  function buildHud(cfg) {
-    for (let i = 0; i < 2; i++) $('combo' + i).classList.add('hidden');
-    for (let i = 0; i < 2; i++) {
-      const def = BY_ID[i ? cfg.p2 : cfg.p1];
-      const el = $('hs' + i);
-      el.style.setProperty('--c', def.color);
-      el.querySelector('.pt').style.setProperty('--c', def.color);
-      el.querySelector('img').src = Portraits.url(def);
-      el.querySelector('.nm b').textContent = def.name;
-      el.querySelector('.nm small').textContent = cfg.training && i === 1 ? 'DUMMY' : def.title;
-      const tw = cfg.training ? 0 : cfg.toWin || 2;
-      el.querySelector('.wins').innerHTML = Array.from({ length: tw }, () => '<i></i>').join('');
-      $('sm' + i).style.setProperty('--c', def.color);
-    }
-    $('hudChip').textContent = cfg.chip || '';
-    $('hudChip').classList.toggle('hidden', !cfg.chip);
-    clearTimeout(U.chipT); U.chipT = setTimeout(() => $('hudChip').classList.add('hidden'), 4000);
-    const def = BY_ID[cfg.p1], m = def.moves;
-    const sk = (k, mv) => `<div class="skill" data-k="${k}" style="--c:${def.color};--d:${shade(def.color)}"><span class="sk-icon move-ic">${Icons.svg(mv.icon || 'fist')}</span><b class="sk-name">${esc(mv.name)}</b><kbd>${KEYS[k]}</kbd><span class="sk-cd"></span></div>`;
-    // the bar only shows what needs tracking: the two specials and their cooldowns
-    // (the super has its own meter in the corner)
-    $('skillbar').innerHTML = sk('sp1', m.sp1) + sk('sp2', m.sp2);
-    const orb = (cls, k, icon, lbl, c) => `<button class="orb ${cls}" data-k="${k}" style="--c:${c || def.color};--d:${shade(c || def.color)}"><span class="ring"></span><span class="orb-icon">${Icons.svg(icon)}</span><span class="lbl">${lbl}</span></button>`;
-    $('orbs').innerHTML = orb('orb-l', 'l', 'jab', 'LIGHT', '#ffc933') + orb('orb-h', 'h', 'burst', 'HEAVY', '#ff8a4a') + orb('orb-s1', 's1', m.sp1.icon, 'SP 1') + orb('orb-s2', 's2', m.sp2.icon, 'SP 2') + orb('orb-sup', 'sup', m.super.icon, 'SUPER') + orb('orb-j', 'jump', 'up', 'JUMP', '#e9ecf4');
-    $('orbs').querySelectorAll('.orb').forEach(b => {
-      b.addEventListener('pointerdown', e => { e.preventDefault(); Sfx.ensure(); document.body.classList.add('touch'); b.classList.add('down'); Input.touchPress(b.dataset.k); });
-      const up = () => b.classList.remove('down');
-      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
-    });
-    U.hudCache = {};
-    renderTrials();
+  function buildHud() {
+    const h = Game.hud();
+    const dock = $('dock');
+    dock.innerHTML = h.loadout.map((id, i) => `<div class="dock-slot" data-i="${i}">${hex(id)}<kbd>${i + 1}</kbd></div>`).join('');
+    dock.querySelectorAll('.dock-slot').forEach(d => d.addEventListener('pointerdown', e => {
+      e.stopPropagation(); e.preventDefault();
+      if (Game.selectSlot(+d.dataset.i)) Sfx.click();
+    }));
+    dock.classList.toggle('hidden', h.loadout.length < 2);
+    refreshAbilities(h);
   }
 
-  U.tick = function () {
-    if (!U.fightOn && Game.running && Game.fighters.length === 2) previewTick();
-    if (!U.fightOn || !Game.running || Game.fighters.length < 2) return;
-    const now = performance.now(), dt = Math.min(0.05, (now - (U.lastTick || now)) / 1000); U.lastTick = now;
-    if (!Game.paused && !U.modalOpen()) { levelIntroTick(); tutTick(dt); tipsTick(); }
-    const H = U.hudCache || (U.hudCache = {});
-    for (let i = 0; i < 2; i++) {
-      const f = Game.fighters[i], el = $('hs' + i);
-      const hp = clamp(f.hp / f.maxHp, 0, 1), lag = clamp((Game.hpShown ? Game.hpShown[i] : f.hp) / f.maxHp, 0, 1);
-      const key = `${hp.toFixed(3)}|${lag.toFixed(3)}|${Math.round(f.guard)}|${Math.round(f.meter)}|${Game.wins[i]}`;
-      if (H['h' + i] !== key) {
-        H['h' + i] = key;
-        el.querySelector('.fill').style.transform = `scaleX(${hp})`;
-        el.querySelector('.lag').style.transform = `scaleX(${lag})`;
-        el.querySelector('.hp').classList.toggle('low', hp < 0.25);
-        el.querySelector('.gd i').style.transform = `scaleX(${clamp(f.guard / 100, 0, 1)})`;
-        el.querySelector('.gd').classList.toggle('low', f.guard < 35);
-        el.querySelectorAll('.wins i').forEach((p, k) => p.classList.toggle('on', k < Game.wins[i]));
-        const sm = $('sm' + i);
-        sm.querySelector('i').style.transform = `scaleX(${clamp(f.meter / 100, 0, 1)})`;
-        const full = f.meter >= 100;
-        if (sm.classList.contains('full') !== full) { sm.classList.toggle('full', full); sm.querySelector('b').textContent = full ? 'READY!' : 'SUPER'; if (full && i === 0) Sfx.play('ui'); }
+  function refreshAbilities(h) {
+    const el = ELEMENT_BY_ID[h.el];
+    $('dock').querySelectorAll('.dock-slot').forEach(d => d.classList.toggle('on', +d.dataset.i === h.elIdx));
+    const orbs = [document.querySelector('.orb-main'), document.querySelector('.orb-p1'), document.querySelector('.orb-p2')];
+    orbs.forEach((b, i) => {
+      b.style.setProperty('--c', el.color);
+      b.querySelector('.orb-icon').style.setProperty('--d', el.deep);
+      b.querySelector('.orb-icon').innerHTML = Icons.svg(h.moves[i].mv.icon);
+      b.title = h.moves[i].mv.name;
+    });
+    // desktop skill bar: the two element powers with name and hotkey
+    document.querySelectorAll('.skill').forEach(sk => {
+      const mv = h.moves[+sk.dataset.i].mv;
+      sk.style.setProperty('--c', el.color);
+      sk.style.setProperty('--d', el.deep);
+      sk.querySelector('.sk-icon').innerHTML = Icons.svg(mv.icon);
+      sk.querySelector('.sk-name').textContent = mv.name.toUpperCase();
+    });
+  }
+
+  function tick() {
+    if (current !== null) return;
+    const h = Game.hud();
+    if (!h) return;
+    if (Game.mode === 'tutorial') tutTick();
+    else if (!$('tut').classList.contains('hidden')) $('tut').classList.add('hidden');
+    const set = (k, v, fn) => { if (hudCache[k] !== v) { hudCache[k] = v; fn(v); } };
+    set('el', h.el + h.elIdx, () => refreshAbilities(h));
+    const orbs = [document.querySelector('.orb-main'), document.querySelector('.orb-p1'), document.querySelector('.orb-p2')];
+    h.moves.forEach((m, i) => {
+      const p = m.left > 0 ? Math.round(m.left / m.full * 50) / 50 : 0;
+      const num = i > 0 && m.left > 0.95 ? Math.ceil(m.left) : '';
+      set('cd' + i, p + ':' + num, () => {
+        orbs[i].style.setProperty('--p', p);
+        orbs[i].classList.toggle('cooling', p > 0);
+        orbs[i].querySelector('.cd-num').textContent = num;
+        if (p === 0 && i > 0 && hudCache['was' + i]) { orbs[i].classList.remove('ready-flash'); void orbs[i].offsetWidth; orbs[i].classList.add('ready-flash'); }
+        const sk = i > 0 && document.querySelector(`.skill[data-i="${i}"]`);
+        if (sk) {
+          sk.style.setProperty('--p', p);
+          sk.classList.toggle('cooling', p > 0);
+          if (p === 0 && hudCache['was' + i]) { sk.classList.remove('ready-flash'); void sk.offsetWidth; sk.classList.add('ready-flash'); }
+        }
+        hudCache['was' + i] = p > 0;
+      });
+    });
+    h.moves.forEach((m, i) => {
+      if (!i) return;
+      const t = m.left > 0.05 ? (m.left >= 1 ? Math.ceil(m.left) : m.left.toFixed(1)) : '';
+      set('skt' + i, t, v => { document.querySelector(`.skill[data-i="${i}"] .sk-cd`).textContent = v; });
+    });
+    if (Game.mode === 'stage') {
+      set('wave', h.wave + ':' + h.waves + ':' + h.left, () => {
+        $('waveDots').innerHTML = Array.from({ length: h.waves }, (_, i) => `<i class="${i < h.wave || (i === h.wave && h.left === 0) ? 'done' : i === h.wave ? 'now' : ''}"></i>`).join('');
+        $('chipSub').textContent = `${h.left} FOE${h.left === 1 ? '' : 'S'} REMAIN`;
+      });
+    } else if (Game.mode === 'endless') {
+      set('endless', h.kills, k => { $('waveDots').innerHTML = ''; $('chipSub').textContent = `${k} DEFEATED · BEST ${Save.data.endlessBest}`; });
+    }
+    else if (Game.mode === 'event' && h.obj) {
+      const o = h.obj;
+      const txt = o.kind === 'gifts' ? `PRESENTS ${o.cur}/${o.max}`
+        : o.kind === 'snowman' ? `SNOWMAN ${Math.ceil(o.hp * 100)}% · ${Math.floor(o.left / 60)}:${String(Math.ceil(o.left) % 60).padStart(2, '0')}`
+        : o.kind === 'tut' ? 'HOW-TO' : `${h.left} FOE${h.left === 1 ? '' : 'S'} REMAIN`;
+      set('evobj', txt + ':' + h.wave + ':' + h.waves, () => {
+        $('waveDots').innerHTML = (o.kind === 'brawl' || o.kind === 'boss') ? Array.from({ length: h.waves }, (_, i) => `<i class="${i < h.wave || (i === h.wave && h.left === 0) ? 'done' : i === h.wave ? 'now' : ''}"></i>`).join('') : '';
+        $('chipSub').textContent = txt;
+        $('stageChip').classList.toggle('wf-urgent', o.kind === 'snowman' && o.hp < 0.3);
+      });
+    }
+    const bb = $('bossBar');
+    if (h.boss) {
+      if (bb.classList.contains('hidden')) {
+        bb.classList.remove('hidden');
+        $('bossName').textContent = h.boss.name.toUpperCase();
+        $('bossTitle').textContent = h.boss.title.toUpperCase();
+        const em = $('bossEmblem'); em.style.setProperty('--c', colorOf(h.boss.el)); em.innerHTML = elementIcon(h.boss.el);
+        hudCache.rivalEl = h.boss.el;
       }
-      const c = Game.combo[i];
-      const cp = $('combo' + i);
-      const n = c && c.n >= 2 ? c.n : 0;
-      if (n) {
-        if (H['c' + i] !== n) { H['c' + i] = n; cp.querySelector('b').textContent = n; cp.querySelector('span').textContent = n >= 16 ? 'SHOWDOWN!' : n >= 12 ? 'AMAZING!' : n >= 8 ? 'GREAT!' : n >= 5 ? 'NICE!' : 'HITS'; cp.querySelector('em').textContent = (c.dmg || 0) + ' DMG'; cp.classList.remove('hidden', 'pop'); void cp.offsetWidth; cp.classList.add('pop'); }
-        H['ct' + i] = performance.now();
-      } else if (H['c' + i] && performance.now() - (H['ct' + i] || 0) > 900) { H['c' + i] = 0; cp.classList.add('hidden'); }
-    }
-    const tm = Game.timer === Infinity ? '∞' : String(Math.ceil(Game.timer));
-    const tk = tm + '|' + Game.round;
-    if (H.t !== tk) { H.t = tk; $('timer').querySelector('b').textContent = tm; $('timer').querySelector('small').textContent = Game.cfg && Game.cfg.training ? 'TRAINING' : 'ROUND ' + Game.round; $('timer').classList.toggle('hurry', Game.timer < 10); }
-    // skills (player 1)
-    const f = Game.fighters[0];
-    document.querySelectorAll('#skillbar .skill, #orbs .orb').forEach(el => {
-      const k = el.dataset.k;
-      let p = 0, txt = '';
-      if (k === 'sp1' || k === 's1' || k === 'sp2' || k === 's2') {
-        const key = k.length === 2 ? 'sp' + k[1] : k;
-        const cd = f.def.moves[key].cd || 2;
-        p = clamp(f.cds[key] / cd, 0, 1);
-        txt = f.cds[key] > 0 ? Math.ceil(f.cds[key]) : '';
-      } else if (k === 'super' || k === 'sup') {
-        p = 1 - clamp(f.meter / 100, 0, 1);
-        el.classList.toggle('ready', f.meter >= 100);
-        txt = f.meter >= 100 ? '' : Math.floor(f.meter) + '%';
-      } else return;
-      const cooling = p > 0;
-      if (el.classList.contains('cooling') && !cooling) { el.classList.remove('ready-flash'); void el.offsetWidth; el.classList.add('ready-flash'); }
-      el.classList.toggle('cooling', cooling);
-      el.style.setProperty('--p', p.toFixed(3));
-      const cdn = el.querySelector('.sk-cd');
-      if (cdn && cdn.textContent !== String(txt)) cdn.textContent = txt;
-    });
-  };
+      // Arena: the emblems show the opponent's equipped element and fade when it swaps
+      if (Game.mode === 'duel') set('rivalEl', h.boss.el, el => { fadeEmblem($('chipEmblem'), el); fadeEmblem($('bossEmblem'), el); });
+      set('boss', Math.round(h.boss.ratio * 300), () => { $('bossFill').style.width = h.boss.ratio * 100 + '%'; });
+    } else if (!bb.classList.contains('hidden')) bb.classList.add('hidden');
+  }
 
-  /* -------------------------------------------------------------- pause */
-  U.openPause = function () {
-    if (!U.fightOn || U.modalOpen() || Game.state === 'over') return;
-    Game.paused = true;
-    Input.enable(false);
-    Sfx.play('ui');
-    const r = U.run || {};
-    const training = r.mode === 'training';
-    const sh = openSheet(`<h2>PAUSED</h2><p class="sub">${esc(($('hudChip').textContent || '').split(' · ').slice(0, 2).join(' · '))}</p>
-      ${training ? `<div class="sd-opts"><div class="row"><small>DUMMY</small><nav class="seg" id="pDummy">${[['stand', 'STAND'], ['guard', 'GUARD'], ['jump', 'JUMP'], ['cpu', 'CPU']].map(([v, l]) => `<button data-v="${v}" class="${r.dmode === v ? 'active' : ''}">${l}</button>`).join('')}</nav></div>
-      <div class="row"><small>METER</small><nav class="seg" id="pMeter"><button data-v="1" class="${r.meter ? 'active' : ''}">INFINITE</button><button data-v="0" class="${!r.meter ? 'active' : ''}">NORMAL</button></nav></div></div>` : ''}
-      <div class="pause-stack">
-        ${r.mode === 'ascent' ? cardChips(r) : ''}
-        <button class="btn primary" id="pRes"><b>RESUME</b></button>
-        <button class="btn" id="pMoves"><b>MOVE LIST</b></button>
-        ${r.mode === 'survival' || r.mode === 'ascent' ? '' : `<button class="btn" id="pRestart"><b>${r.mode === 'level' ? 'RETRY LEVEL' : 'RESTART'}</b></button>`}
-        <button class="btn" id="pSet"><b>SETTINGS</b></button>
-        <button class="btn danger" id="pQuit"><b>${r.mode === 'survival' || r.mode === 'ascent' ? 'QUIT RUN' : 'QUIT'}</b></button>
-      </div>`, 'pause');
-    U.sheetDismiss = () => U.resume();
-    $('pRes').onclick = () => U.resume();
-    $('pMoves').onclick = () => openMoves(BY_ID[Game.cfg.p1], () => U.openPauseAgain());
-    $('pSet').onclick = () => openSettings(() => U.openPauseAgain());
-    $('pQuit').onclick = () => { Game.paused = false; quitToMenu(); };
-    const rs = $('pRestart');
-    if (rs) rs.onclick = () => {
-      Game.paused = false;
-      if (training) beginFight(trainingCfg(), true);
-      else if (r.mode === 'level') playLevel(r.L, true);
-      else if (U.lastCfg) beginFight(Object.assign({}, U.lastCfg, { healFrom: null }), true);
-      else U.resume();
+  function onCombo(n) {
+    const c = $('combo');
+    if (n < 3) { c.classList.add('hidden'); return; }
+    c.classList.remove('hidden');
+    // sit just under the stage chip, whatever its size on this screen
+    const chip = $('stageChip');
+    c.style.top = (chip.offsetTop + chip.offsetHeight + 6) + 'px';
+    $('comboNum').textContent = n + '×';
+    c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
+  }
+
+  let bannerTimer = null;
+  function banner(text, cls = '') {
+    const b = $('banner');
+    b.className = 'banner ' + cls;
+    const span = $('bannerText');
+    span.textContent = text;
+    span.style.animation = 'none'; void span.offsetWidth; span.style.animation = '';
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => b.classList.add('hidden'), 1850);
+  }
+
+  /* ------------------------------------------------------------- coach */
+  function maybeCoach() {
+    const c = $('coach');
+    if (Save.data.seenHelp) { c.classList.add('hidden'); return; }
+    const touch = document.body.classList.contains('touch');
+    const steps = touch
+      ? ['DRAG ON THE LEFT TO MOVE · TAP THE BIG ORB TO ATTACK', 'THE SMALL ORBS ARE YOUR ELEMENT POWERS', 'KNOCK FOES OFF THE ISLANDS · DON\'T FALL YOURSELF!']
+      : ['A / D MOVE · SPACE JUMP · CLICK TO ATTACK', 'Q / E POWERS · 1 2 3 SWAP ELEMENT', 'KNOCK FOES OFF THE ISLANDS · DON\'T FALL YOURSELF!'];
+    coachStep = 0;
+    const next = () => {
+      if (coachStep >= steps.length) { c.classList.add('hidden'); Save.data.seenHelp = true; Save.save(); return; }
+      $('coachText').textContent = steps[coachStep++];
+      c.classList.remove('hidden');
+      setTimeout(next, 4800);
     };
-    if (training) {
-      sh.querySelectorAll('#pDummy button').forEach(b => { b.onclick = () => { r.dmode = b.dataset.v; Game.ctrls[1] = new DummyCtrl(r.dmode); Game.ctrls[1].reset(Game.fighters[1]); U.openPauseAgain(); }; });
-      sh.querySelectorAll('#pMeter button').forEach(b => { b.onclick = () => { r.meter = b.dataset.v === '1'; Game.cfg.trainingMeter = r.meter; U.openPauseAgain(); }; });
-    }
-  };
-  U.openPauseAgain = function () { closeSheet(); Game.paused = false; U.openPause(); };
-  U.resume = function () {
-    U.sheetDismiss = null;
-    closeSheet();
-    Game.paused = false;
-    Input.clearAll();
-    if (U.fightOn) Input.enable(true);
-  };
-  U.padStart = function () { if (U.fightOn) { if (U.modalOpen() && Game.paused) U.resume(); else U.openPause(); } };
-
-  function openMoves(def, back) {
-    const m = def.moves;
-    openSheet(`<h2 style="color:${def.color}">${def.name} · MOVES</h2>
-      <div class="sd-moves">
-        ${['l1', 'l2', 'hEnd'].map((k, i) => `<div class="mv"><span class="move-ic" style="--c:#ffc933;--d:#8a6a10">${Icons.svg(i < 2 ? 'jab' : m.hEnd.icon)}</span><div><b>${esc(m[k].name)}</b><small>${i === 0 ? 'LIGHT' : i === 1 ? 'LIGHT, LIGHT' : 'LIGHT, LIGHT, HEAVY: LAUNCHER'}</small></div><span class="keys2">${seqFor([['l'], ['l', 'l'], ['l', 'l', 'h']][i], def)}</span></div>`).join('')}
-        <div class="mv"><span class="move-ic" style="--c:#ff8a4a;--d:#7a3a1a">${Icons.svg('burst')}</span><div><b>${esc(m.h.name)}</b><small>HEAVY · CAN BLACK SPARK</small></div><span class="keys2">${keyFor('h', def)}</span></div>
-        <div class="mv"><span class="move-ic" style="--c:#8fd6ff;--d:#2a5a7a">${Icons.svg('swords')}</span><div><b>Throw</b><small>CLOSE · BEATS GUARD</small></div><span class="keys2">${keyFor('l', def)}+${keyFor('h', def)}</span></div>
-        ${moveRows(def)}
-      </div>
-      <p class="hint">Cancel any light or heavy that connects into a special, and any of them into the super.</p>
-      <div class="actions"><button class="btn primary" id="mBack"><b>BACK</b></button></div>`, 'wide');
-    $('mBack').onclick = () => { Sfx.play('uiBack'); if (back) back(); else closeSheet(); };
-    U.sheetDismiss = () => { if (back) back(); else closeSheet(); };
+    next();
   }
 
-  /* ----------------------------------------------------------- settings */
-  function openSettings(back) {
-    const st = Save.data.settings;
-    const tg = (k, label) => `<button class="toggle ${st[k] ? 'on' : ''}" data-k="${k}"><span>${label}</span><span class="sw"></span></button>`;
-    const sh = openSheet(`<h2>SETTINGS</h2>
-      <div class="toggles">${tg('sfx', 'SOUND')}${tg('music', 'MUSIC')}${tg('shake', 'SCREEN SHAKE')}${tg('flashes', 'IMPACT FRAMES')}</div>
-      <p class="hint">Impact frames are the black, white and red flash frames on big hits. Turn them off to reduce flashing.</p>
-      <div class="actions"><button class="btn primary" id="sBack"><b>DONE</b></button></div>
-      <button class="link-btn" id="sReset">Reset all progress</button>`);
-    sh.querySelectorAll('.toggle').forEach(b => {
-      b.onclick = () => {
-        const k = b.dataset.k; st[k] = !st[k]; Save.save();
-        b.classList.toggle('on', st[k]);
-        if (k === 'sfx') Sfx.setSfx(st[k]);
-        if (k === 'music') Sfx.setMusic(st[k]);
-        Sfx.play('ui');
-      };
-    });
-    const done = () => { Sfx.play('uiBack'); if (back) back(); else closeSheet(); };
-    $('sBack').onclick = done;
-    U.sheetDismiss = done;
-    $('sReset').onclick = () => {
-      const s2 = openSheet(`<h2 class="lose">RESET PROGRESS?</h2><p class="tip">Coins, unlocked fighters, level stars and records will be erased. Settings are kept.</p>
-        <div class="actions"><button class="btn danger" id="rYes"><b>ERASE</b></button><button class="btn" id="rNo"><b>CANCEL</b></button></div>`);
-      $('rYes').onclick = () => { Save.reset(); toast('PROGRESS RESET'); closeSheet(); if (U.screen === 'home') renderHome(); coinsUI(); };
-      $('rNo').onclick = () => openSettings(back);
-    };
+  /* ------------------------------------------------------------ toasts */
+  function toast(text) {
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = text;
+    $('toasts').appendChild(t);
+    setTimeout(() => t.remove(), 2700);
   }
 
-  // How to Play: four short tabs, each a handful of cards with the real
-  // buttons drawn in. The controls tab follows the device you're on.
-  function openHow(first, tab = 0) {
-    const touch = isTouch();
-    const K = k => `<kbd>${k}</kbd>`, M = side => `<span class="mk">${MOUSE(side)}</span>`;
-    const T = name => `<span class="tk">${name}</span>`;
-    const B = { l: touch ? T('LIGHT') : M('l'), h: touch ? T('HEAVY') : M('r'), j: touch ? T('JUMP') : K('W'), s: touch ? T('SP 1') + T('SP 2') : K('Q') + K('E'), sup: touch ? T('SUPER') : K('F'), away: touch ? 'stick away' : 'hold ' + K('A') + ' / ' + K('D') + ' away' };
-    const arrow = '<span class="seq-ar">›</span>';
-    const card = (icon, title, body, seq) => `<div class="how-card"><span class="how-ic">${ic(icon)}</span><div><h4>${title}</h4>${seq ? `<div class="seq">${seq}</div>` : ''}<p>${body}</p></div></div>`;
-    const tabs = [
-      ['CONTROLS', touch ? `
-        ${card('haste', 'MOVE, DASH, JUMP', 'Slide the stick to walk. Flick it twice to dash. Flick it up, or tap JUMP, to jump.')}
-        ${card('fist', 'ATTACK', 'LIGHT is fast and safe to start with. HEAVY hits harder but is slower.', B.l + B.h)}
-        ${card('burst', 'SPECIALS & SUPER', 'Each special recharges after use; the ring shows when. SUPER glows when your meter is full.', B.s + B.sup)}
-        ${card('shield', 'GUARD', 'Hold the stick away from your opponent to block.')}` : `
-        <div class="ctrl-grid">
-          <span class="hd">ACTION</span><span class="hd">MOUSE + KEYBOARD</span><span class="hd">GAMEPAD</span>
-          <span>Move · dash</span><span>${K('A')}${K('D')} <small>tap twice</small></span><span>Stick</span>
-          <span>Jump</span><span>${K('W')} / ${K('SPACE')}</span><span>A</span>
-          <span>Guard</span><span>Hold away</span><span>Hold away</span>
-          <span>Light · Heavy</span><span>${M('l')} ${M('r')}</span><span>X · Y</span>
-          <span>Specials</span><span>${K('Q')} ${K('E')}</span><span>B · RB</span>
-          <span>Super</span><span>${K('F')} <small>or middle click</small></span><span>RT</span>
-          <span>Throw</span><span>${M('l')}+${M('r')}</span><span>LB</span>
-          <span>Pause · retry</span><span>${K('P')} · ${K('R')}</span><span>START</span>
-        </div>
-`],
-      ['COMBOS', `
-        ${card('swords', 'THE STRING', 'Light, light, then heavy chains into your fighter\'s own finisher. Press each button while the last one is still landing.', B.l + arrow + B.l + arrow + B.h)}
-        ${card('up', 'TAKE IT TO THE AIR', 'After the finisher launches them, jump straight away and chain light, light, heavy in the air. They bounce once per combo.', B.h + arrow + B.j + arrow + B.l + arrow + B.h)}
-        ${card('burst', 'CANCEL INTO SPECIALS', 'A light or heavy that hits can be cancelled into a special, and anything into your super.', B.l + arrow + B.s + arrow + B.sup)}
-        ${card('timestop', "DON'T MASH", 'Mashing light only gives two hits, and the second leaves you open. Long combos also deal less damage as they go.')}`],
-      ['DEFENCE', `
-        ${card('shield', 'GUARD', `Block by holding away (${B.away}). Normals do no chip damage; specials and supers chip a little.`)}
-        ${card('heart', 'GUARD GAUGE', 'Each block drains the gauge under your health. If it empties, your guard breaks and you are stunned. It refills when you stop blocking.')}
-        ${card('fist', 'THROWS', touch ? 'Up close, tap LIGHT and HEAVY together. Throws go straight through a guard.' : 'Up close, click both mouse buttons together. Throws go straight through a guard.')}
-        ${card('target', 'AFTER A STRING', 'When their combo ends, guard or jab first. Pressing buttons after a blocked string gets you hit.')}`],
-      ['MODES & COINS', `
-        ${card('map', 'LEVELS', 'Eight chapters of quick fights. Win with more health for more stars. Some fighters join you when you beat them on a RECRUIT level.')}
-        ${card('coins', 'COINS', 'Earned from wins, stars, finishers, Black Sparks and the first win each day. Spend them on fighters, and some fighters can <b>only</b> be bought with coins.')}
-        ${card('infinity', 'SURVIVAL', 'One fighter, endless opponents. A little health returns after each win.')}
-        ${card('target', 'TRAINING & VERSUS', 'Practise combos on a dummy, or pick any fighter and stage and take on the CPU at the level you choose.')}`],
-    ];
-    const sh = openSheet(`<h2>${first ? 'WELCOME TO RAG SHOWDOWN' : 'HOW TO PLAY'}</h2>
-      <nav class="seg how-tabs">${tabs.map((t, k) => `<button data-k="${k}" class="${k === tab ? 'active' : ''}">${t[0]}</button>`).join('')}</nav>
-      <div class="how-body ${tab === 0 && !touch ? '' : 'cards'}">${tabs[tab][1]}</div>
-      <div class="actions"><button class="btn primary" id="hOk"><b>${first ? "LET'S FIGHT" : 'GOT IT'}</b></button></div>`, 'wide how-sheet');
-    sh.querySelectorAll('.how-tabs button').forEach(b => { b.onclick = () => { Sfx.play('ui'); openHow(first, +b.dataset.k); }; });
-    $('hOk').onclick = () => { Sfx.play('ui'); closeSheet(); };
-    U.sheetDismiss = closeSheet;
-  }
-
-  /* -------------------------------------------------------------- touch */
-  function setupTouch() {
+  /* ----------------------------------------------------- touch controls */
+  function bindTouch() {
     const joy = $('joy'), knob = $('joyKnob'), base = joy.querySelector('.joy-base');
-    let id = null, ox = 0, oy = 0, jumped = false;
-    const place = (el, x, y) => { el.style.left = x + 'px'; el.style.top = y + 'px'; };
+    let jp = null, ox = 0, oy = 0, dropped = false;
     joy.addEventListener('pointerdown', e => {
-      e.preventDefault(); Sfx.ensure(); document.body.classList.add('touch');
-      id = e.pointerId; joy.setPointerCapture(id);
+      if (jp != null) return;
+      e.preventDefault();
+      jp = e.pointerId; ox = e.clientX; oy = e.clientY; dropped = false;
       const r = joy.getBoundingClientRect();
-      ox = e.clientX - r.left; oy = e.clientY - r.top; jumped = false;
-      joy.classList.add('on'); place(base, ox, oy); place(knob, ox, oy);
+      for (const el of [base, knob]) { el.style.left = (ox - r.left) + 'px'; el.style.top = (oy - r.top) + 'px'; }
+      joy.classList.add('on');
+      try { joy.setPointerCapture(jp); } catch (err) { /* ignore */ }
     });
     joy.addEventListener('pointermove', e => {
-      if (e.pointerId !== id) return;
+      if (e.pointerId !== jp) return;
       const r = joy.getBoundingClientRect();
-      let dx = e.clientX - r.left - ox, dy = e.clientY - r.top - oy;
-      const m = Math.hypot(dx, dy), max = 50;
-      if (m > max) { dx = dx / m * max; dy = dy / m * max; }
-      place(knob, ox + dx, oy + dy);
-      Input.setTouchX(Math.abs(dx) > 16 ? Math.sign(dx) : 0);
-      if (dy < -34 && !jumped) { jumped = true; Input.touchPress('jump'); }
-      if (dy > -14) jumped = false;
+      let dx = e.clientX - ox, dy = e.clientY - oy;
+      const max = base.offsetWidth * 0.45 || 54, l = Math.hypot(dx, dy);
+      if (l > max) { dx = dx / l * max; dy = dy / l * max; }
+      knob.style.left = (ox - r.left + dx) + 'px'; knob.style.top = (oy - r.top + dy) + 'px';
+      Game.setJoy(Math.abs(dx) > max * 0.18 ? clamp(dx / (max * 0.78), -1, 1) : 0);
+      // drop-through needs a deliberate, mostly vertical pull
+      if (dy > max * 0.85 && Math.abs(dx) < max * 0.45 && !dropped) { dropped = true; Game.press('drop'); }
+      if (dy < 20) dropped = false;
     });
-    const end = e => { if (e.pointerId !== id) return; id = null; joy.classList.remove('on'); base.style.left = base.style.top = knob.style.left = knob.style.top = ''; Input.setTouchX(0); };
-    joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+    const end = e => { if (e.pointerId !== jp) return; jp = null; joy.classList.remove('on'); Game.setJoy(0); for (const el of [base, knob]) { el.style.left = ''; el.style.top = ''; } };
+    joy.addEventListener('pointerup', end);
+    joy.addEventListener('pointercancel', end);
+
+    document.querySelectorAll('.orb').forEach(b => {
+      const act = b.dataset.act;
+      let pid = null, sx = 0, sy = 0;
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault(); e.stopPropagation();
+        Sfx.ensure();
+        pid = e.pointerId; sx = e.clientX; sy = e.clientY;
+        try { b.setPointerCapture(pid); } catch (err) { /* ignore */ }
+        if (act !== 'p1' && act !== 'p2') Game.press(act);
+      });
+      b.addEventListener('pointermove', e => {
+        if (e.pointerId !== pid || act === 'jump') return;
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        if (Math.hypot(dx, dy) > 22) Game.setDirAim(Math.atan2(dy, dx));
+      });
+      const up = e => {
+        if (e.pointerId !== pid) return;
+        pid = null;
+        if (act === 'p1' || act === 'p2') Game.press(act);
+        Game.release(act);
+        setTimeout(() => Game.setDirAim(null), 60);
+      };
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointercancel', up);
+    });
   }
 
-  // A phone held upright, at any point in the game (menus, fights, sheets):
-  // a full screen asks for landscape. PLAY ANYWAY lets the player carry on in
-  // portrait; turning to landscape and back upright asks again.
-  function checkRotate() {
-    const portrait = window.innerHeight > window.innerWidth && document.body.classList.contains('touch');
-    if (!portrait) U.rotateOk = false;
-    const on = portrait && !U.rotateOk;
-    $('rotate').classList.toggle('hidden', !on);
-    // the game waits while the screen is up, and picks up where it was
-    if (typeof Game === 'undefined') return;
-    if (on && U.fightOn && !Game.paused) { Game.paused = true; U.rotPaused = true; }
-    else if (!on && U.rotPaused) { Game.paused = false; U.rotPaused = false; }
-  }
-  U.checkRotate = checkRotate;
+  /* -------------------------------------------------------------- init */
+  function init() {
+    // no interstitials while someone is still learning the game (first three stages)
+    Icons.hydrate();
+    applyUiScale();
+    loadKeyLayout();
+    if (matchMedia('(pointer: coarse)').matches || /mobile|tablet/.test(Platform.device())) document.body.classList.add('touch');
+    $('btnPlay').onclick = () => { Sfx.ensure(); Sfx.click(); if (!Save.data.tutorialDone) { startTutorial(); return; } const [r, s] = Save.nextStage(); Platform.maybeMidgame(() => startStage(r, s), { grace: s !== STAGES_PER_REALM - 1, light: r === 0 }); };
+    $('btnEndless').onclick = () => { Sfx.ensure(); Sfx.click(); Platform.maybeMidgame(() => startEndless()); };
+    $('btnArena').onclick = () => { Sfx.ensure(); Sfx.click(); openArena(); };
+    document.querySelectorAll('[data-hub]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openHub(b.dataset.hub); });
+    document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
+      Sfx.ensure(); Sfx.click();
+      const k = b.dataset.open;
+      if (k === 'settings') openSettings(false);
+      else if (k === 'loadout') openLoadout();
+      else if (k === 'stages') openMap();
+      else if (k === 'codex') { codexSel = Save.loadout()[0]; openCodex(); }
+      else if (k === 'forge') { returnTo = 'home'; openForge(); }
+    });
+    document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => {
+      Sfx.click();
+      if (b.closest('#forge') && returnTo === 'map') { returnTo = 'home'; openMap(Game.realmIdx); return; }
+      Game.idleScene(b.closest('#map') ? Game.realmIdx : 0);
+      show('home');
+    });
+    $('btnPause').addEventListener('pointerdown', e => { e.stopPropagation(); Sfx.click(); openPause(); });
+    $('modal').addEventListener('pointerdown', e => e.stopPropagation());
+    $('btnRotateOk').onclick = () => { Sfx.click(); $('rotate').classList.add('hidden'); rotateDismissed = true; };
+    $('rotate').onclick = e => { if (e.target === $('rotate')) $('btnRotateOk').click(); };
+    bindTouch();
 
-  // exposed for tests
-  U._tutStep = () => (U.tut ? U.tut.i : 99);
-  U._cardHtml = cardHtml;   // tests render a chosen hand
-  U._openEvent = openEvent;
-  U._renderEvent = () => { if (U.screen === 'event') renderEvent(); renderHome(); };
-  U._cardTilt = cardTilt;
-  U._fullBody = fullBody;
-  U._start = { level: i => playLevel(Campaign.levels[i]), levels: () => openLevels(), ascent: startAscent, survival: startSurvival, training: startTraining, select: openSelect };
-  return U;
-})();
-
-/* training dummy behaviours */
-/* The fighter preview: runs the viewed fighter through their kit against a
-   training dummy, on loop. Clicking a move in the list plays that move next. */
-const PREVIEW_SEQ = [['walk', 0.7], [['l', 'l', 'h'], 1.5], [['s1'], 1.7], [['s2'], 1.9], [['sup'], 3.6]];
-class PreviewCtrl {
-  constructor() { this.human = false; this.i = 0; this.wait = 0.5; this.q = []; this.walkT = 0; }
-  reset() {}
-  play(keys) { this.q = []; this.forced = keys; this.wait = 0; }
-  update(G, f, dt) {
-    const o = G.opp(f);
-    f.input.x = 0;
-    // feed queued presses of a string, a beat apart
-    if (this.q.length) { this.q[0].t -= dt; if (this.q[0].t <= 0) G.press(f.side, this.q.shift().k); return; }
-    if (this.walkT > 0) { this.walkT -= dt; f.input.x = f.facing; if ((o.root.x - f.root.x) * f.facing < 170) this.walkT = 0; return; }
-    this.wait -= dt;
-    if (this.wait > 0 || f.action || !f.canAct || o.mode === 'tumble') return;
-    // set the pair back to a good distance before each move
-    const d = (o.root.x - f.root.x) * f.facing;
-    if (d < 120 || d > 360 || f.root.x < WALL_L + 200 || o.root.x > WALL_R - 200) {
-      G.teleport(f, 640, GROUND); G.teleport(o, 900, GROUND); f.facing = 1; o.facing = -1; this.wait = 0.25; return;
+    Game.hooks.onEnd = res => showResult(res);
+    // arena countdown: 3 · 2 · 1 · FIGHT, each slammed in over the frozen arena
+    let countTimer = 0;
+    Game.hooks.onCount = n => {
+      const c = $('count'), t = $('countText');
+      if (n === 3) { $('banner').classList.add('hidden'); clearTimeout(bannerTimer); }
+      t.textContent = n > 0 ? n : 'FIGHT!';
+      c.className = 'count' + (n > 0 ? '' : ' go');
+      t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+      centreRing(t);
+      clearTimeout(countTimer);
+      countTimer = setTimeout(() => c.classList.add('hidden'), n > 0 ? 760 : 950);
+    };
+    // the ring sits on the glyphs' ink, not the text box (side bearings and line metrics shift it)
+    const ringCtx = document.createElement('canvas').getContext('2d');
+    function centreRing(t) {
+      const cs = getComputedStyle(t), fs = parseFloat(cs.fontSize), ls = parseFloat(cs.letterSpacing) || 0;
+      ringCtx.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
+      const m = ringCtx.measureText(t.textContent);
+      const boxW = t.offsetWidth, boxH = t.offsetHeight;
+      const textW = m.width + ls * t.textContent.length;
+      const startX = (boxW - textW) / 2;
+      const inkCx = startX + (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2;
+      const fa = m.fontBoundingBoxAscent || fs * 0.935, fd = m.fontBoundingBoxDescent || fs * 0.25;
+      const base = (boxH - (fa + fd)) / 2 + fa;
+      const inkCy = base - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+      t.style.setProperty('--rx', (inkCx - boxW / 2).toFixed(1) + 'px');
+      t.style.setProperty('--ry', (inkCy - boxH / 2).toFixed(1) + 'px');
     }
-    let step;
-    if (this.forced) { step = [this.forced, 2.6]; this.forced = null; }
-    else { step = PREVIEW_SEQ[this.i % PREVIEW_SEQ.length]; this.i++; }
-    const [keys, after] = step;
-    this.wait = after;
-    if (keys === 'walk') { this.walkT = 0.6; return; }
-    if (keys.includes('sup')) f.meter = 100;
-    f.cds.sp1 = 0; f.cds.sp2 = 0;
-    keys.forEach((k, n) => this.q.push({ k, t: n ? 0.13 : 0 }));
-  }
-}
+    Game.hooks.onRound = r => {
+      $('chipSub').textContent = roundText(r);
+      if (r.over) banner(r.won ? 'ROUND WON' : 'ROUND LOST', r.won ? '' : 'boss');
+      else { hudCache = {}; buildHud(); banner(r.n === 3 ? 'FINAL ROUND' : `ROUND ${r.n}`); }
+    };
+    Game.hooks.onCombo = n => { onCombo(n); if (Game.mode === 'stage' || Game.mode === 'endless' || Game.mode === 'duel' || Game.mode === 'event') Meta.track('combo', n); };
+    Game.hooks.onRhythm = (mv, o = {}) => Rhythm.start(mv, pct => Game.endRhythm(pct, o.owner), o);
+    Game.hooks.onBoss = e => banner(e.ai.boss.name.toUpperCase(), 'boss');
+    Game.hooks.onToast = (t, big) => (big ? banner(t.toUpperCase()) : toast(t.toUpperCase()));
+    Game.hooks.onWave = (i, n, boss) => { if (!boss && (Game.mode === 'stage' || Game.mode === 'event') && i > 0) banner(i === n - 1 ? 'FINAL WAVE' : `WAVE ${i + 1}`); };
+    Game.hooks.onKill = (e, ringout) => {
+      const m = Game.mode;
+      if (ringout && m !== 'duel') toast('RING OUT! +2');
+      if (m !== 'stage' && m !== 'endless' && m !== 'duel' && m !== 'event') return;   // training and testing never count
+      Meta.track('kills');
+      if (ringout) Meta.track('ringouts');
+      if (m === 'endless') Meta.track('endlessKills');
+      const h = Game.hud(); if (h) Meta.track('elKills', 1, { el: h.el });
+    };
+    Game.hooks.onEventCard = (key, go) => eventCard(key, go);
+    Game.hooks.onGift = () => Meta.track('gifts');
+    Game.hooks.onEventKill = () => Meta.track('evKills');
+    Game.hooks.onItemUsed = () => {};
+    Meta.onNotify(text => toast(text));
 
-class DummyCtrl {
-  constructor(mode) { this.mode = mode; this.human = false; if (mode === 'cpu') this.cpu = new CpuCtrl(4); }
-  reset(f) { this.t = 0; if (this.cpu) this.cpu.reset(f); }
-  update(G, f, dt) {
-    if (this.cpu) return this.cpu.update(G, f, dt);
-    const o = G.opp(f);
-    f.input.x = 0;
-    if (this.mode === 'guard') f.input.x = -(Math.sign(o.root.x - f.root.x) || f.facing);
-    if (this.mode === 'jump') { this.t -= dt; if (this.t <= 0 && f.root.grounded) { this.t = 1.2; G.press(f.side, 'jump'); } }
-  }
-}
+    Platform.onAuth(() => { Save.load(); applySettings(); if (current === 'home') refreshHome(); });
 
-/* the guide's sparring partner: walks in and swings so the player can practise guarding */
-class TutAttacker {
-  constructor() { this.human = false; this.t = 0.8; }
-  reset() { this.t = 0.8; }
-  update(G, f, dt) {
-    const o = G.opp(f);
-    const d = Math.abs(o.root.x - f.root.x), toward = Math.sign(o.root.x - f.root.x) || f.facing;
-    f.input.x = d > 170 ? toward : 0;
-    this.t -= dt;
-    if (this.t <= 0 && d < 200 && !f.action) { this.t = 1.1; G.press(f.side, Math.random() < 0.5 ? 'l' : 'h'); }
+    applySettings();
+    Game.idleScene(0);
+    show('home');
+    // a new player goes straight into the tutorial once loading has stopped (main.js calls
+    // loadingStop before UI.init), and gameplayStart is sent as the tutorial starts
+    if (!Save.data.tutorialDone) startTutorial();
+    document.body.classList.add('ui-ready');   // starts the title's CSS slam-in together with TitleFx
+    TitleFx.init();
+    checkRotate();
   }
-}
+
+  // menus and HUD scale up on large screens (1280x760 is the design size)
+  function applyUiScale() {
+    const k = clamp(Math.min(innerWidth / 1280, innerHeight / 760), 1, 1.75);
+    document.documentElement.style.setProperty('--ui', k.toFixed(3));
+    homeShift();
+    syncBanner();
+  }
+
+  // the home menu is a column on the left, so frame the arena in the space to its right
+  function homeShift() {
+    const panel = document.querySelector('.home-panel');
+    const w = current === 'home' && innerWidth > 600 && !document.body.classList.contains('portrait') ? panel.getBoundingClientRect().width : 0;
+    Game.setShift(w * 0.5);
+  }
+
+  function openPrivacy(fromPause) {
+    modal(`
+      <h2>PRIVACY &amp; TERMS</h2>
+      <div class="legal">
+        <p>Element Rag saves your progress (stars, gems, unlocked elements, upgrades and settings) so you can continue later. On CrazyGames it is stored with the CrazyGames SDK, linked to your CrazyGames account if you are logged in; elsewhere it stays in this browser.</p>
+        <p>Quests, events and Arena trophies are part of that same save. There is no chat, and nothing about you is shown to other players.</p>
+        <p>If the CrazyGames leaderboard is active and you are logged in, your Arena trophy count (one number) is sent to it and shown with your CrazyGames username. Nothing else is sent.</p>
+        <p>On CrazyGames the game shows ads served by CrazyGames: a short ad now and then before a match or stage and optional ads you can choose to watch for a bonus. The game itself does not ask for or collect any other personal information and has no purchases.</p>
+        <p>Playing on CrazyGames is covered by the CrazyGames <a href="https://www.crazygames.com/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://www.crazygames.com/terms-and-conditions" target="_blank" rel="noopener">Terms and Conditions</a>.</p>
+      </div>
+      <div class="actions"><button class="btn primary" id="prBack"><b>BACK</b></button></div>`, s => {
+      s.querySelector('#prBack').onclick = () => { Sfx.click(); openSettings(fromPause); };
+    });
+  }
+
+  function toMenu() { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('home'); }
+  function toWinterMap() { Sfx.click(); closeModal(); Game.quit(); mapMode = Meta.winterLive() ? 'event' : 'chapters'; openMap(); if (mapMode === 'event') Game.idleScene(WINTER_REALM); }
+  function showWinterResult(res, tiles, reward, adRow, offers, bindAds) {
+    const i = res.evI, w = WINTER_STAGES[i], M = WINTER_MODES[w.mode];
+    const hasNext = i + 1 < WINTER_COUNT;
+    if (res.won) {
+      Meta.track('evStages');
+      if (w.mode === 'snowman') Meta.track('snowman');
+      const hat = res.hat ? HAT_BY_ID[res.hat] : null;
+      modal(`
+        <h2 class="win">${res.tutorial ? 'READY FOR WINTERFEST!' : w.mode === 'boss' ? (i === WINTER_COUNT - 1 ? 'WINTERFEST SAVED!' : 'BOSS DEFEATED!') : 'STAGE CLEARED!'}</h2>
+        <div class="result-content">
+          <div class="big-stars">${[1, 2, 3].map(k => `<span class="ic${k <= res.stars ? ' on' : ''}" data-icon="star"></span>`).join('')}</div>
+          <p class="sub">WINTERFEST · ${winterLabel(i)} · ${M.name.toUpperCase()}</p>
+          ${tiles}${reward}${adRow}
+          ${hat ? `<div class="unlock wf-unlock" style="--c:#7fe0ff">${hatThumb(hat.id, 56)}<div><small>EXCLUSIVE HAT UNLOCKED</small><b>${hat.name.toUpperCase()}</b><p>Wear it from the Shop's Accessories tab.</p></div><button class="btn small primary" id="rWear"><b>WEAR IT</b></button></div>` : ''}
+        </div>
+        ${hasNext
+          ? resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rRetry"><b>RETRY</b></button>', '<button class="btn primary" id="rNext"><b>NEXT</b></button>', offers)
+          : resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
+        bindAds(sh); drawHatThumbs(sh);
+        const afterBoss = w.mode === 'boss' && !res.tutorial;
+        sh.querySelector('#rMenu').onclick = afterBoss ? () => Platform.maybeMidgame(toWinterMap, { kind: 'boss' }) : toWinterMap;
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i), { kind: afterBoss ? 'boss' : 'retry' }); };
+        const nb = sh.querySelector('#rNext'); if (nb) nb.onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i + 1), afterBoss ? { kind: 'boss' } : undefined); };
+        const wr = sh.querySelector('#rWear'); if (wr) wr.onclick = () => { Sfx.click(); Cosmetics.equip('hat', hat.id); wr.disabled = true; wr.querySelector('b').textContent = 'WORN'; };
+      }, 'result');
+    } else {
+      modal(`
+        <h2 class="lose">${res.reason === 'snowman' || (w.mode === 'snowman' && !res.won) ? 'THE SNOWMAN FELL' : 'DEFEATED'}</h2>
+        <div class="result-content">
+          <p class="sub">WINTERFEST · ${winterLabel(i)} · ${M.name.toUpperCase()}</p>
+          ${tiles}${reward}${adRow}
+          <p class="tip">${w.mode === 'snowman' ? 'Stand between the snowman and the Kramplings, and knock them off its island.' : w.mode === 'gifts' ? 'Presents glow and gold arrows point to the ones off screen. Kramplings sometimes drop them too.' : pick(TIPS)}</p>
+        </div>
+        ${resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
+        bindAds(sh);
+        sh.querySelector('#rMenu').onclick = toWinterMap;
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i), { kind: 'retry' }); };
+      }, 'result');
+    }
+  }
+
+  // Portrait phones get their own layout (body.portrait). Landscape still gives the widest view of the
+  // arena, so the first time a session is in portrait a small card suggests turning sideways. It never
+  // blocks play, and it appears at most once per session.
+  function checkRotate() {
+    const portrait = window.innerHeight > window.innerWidth * 1.1 && document.body.classList.contains('touch');
+    const was = document.body.classList.contains('portrait');
+    document.body.classList.toggle('portrait', portrait);
+    if (was !== portrait) { Game.resize(); homeShift(); }
+    let seen = rotateDismissed;
+    try { seen = seen || sessionStorage.getItem('er_rotate_hint') === '1'; } catch (e) {}
+    const show = portrait && !seen;
+    if (show && $('rotate').classList.contains('hidden')) {
+      rotateDismissed = true;
+      try { sessionStorage.setItem('er_rotate_hint', '1'); } catch (e) {}
+    }
+    if (!portrait) $('rotate').classList.add('hidden');
+    else if (show) $('rotate').classList.remove('hidden');
+  }
+
+  return {
+    init, tick, show, openPause, resume, toast, checkRotate, applyUiScale, modalOpen, closeModal, startStage,
+    get screen() { return current; },
+  };
+})();

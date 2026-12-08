@@ -1,38 +1,4 @@
 'use strict';
-const ICON_PATHS = {
-  wind: '<path d="M3 8.5h10.5a3 3 0 1 0-3-3M3 12.5h14.5a3 3 0 1 1-3 3M3 16.5h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
-  fire: '<path d="M12.6 2.2c.7 3.6 5.4 5.9 5.4 11.3a6 6 0 0 1-12 0c0-3.2 1.9-4.7 2.6-7.4 1.6 1.2 2.4 3 2.3 5 1.6-1.5 2.3-4.9 1.7-8.9z" fill="currentColor"/>',
-  water: '<path d="M12 2.6C9.2 7 6 10.4 6 14.3a6 6 0 0 0 12 0c0-3.9-3.2-7.3-6-11.7z" fill="currentColor"/><path d="M9.3 14.5a2.8 2.8 0 0 0 2.4 2.8" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6" stroke-linecap="round"/>',
-  earth: '<path d="M2.5 19.5 8.4 9.7l3.6 4.8 3.2-4.4 6.3 9.4z" fill="currentColor"/><path d="M8.4 9.7l1.6 6.3M15.2 10.1l-.9 5.4" stroke="rgba(0,0,0,.3)" stroke-width="1.4"/>',
-  frost: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6"/><path d="M9.6 3.8 12 6.2l2.4-2.4M9.6 20.2 12 17.8l2.4 2.4M4.2 10.4l3.3-.9-.9-3.3M19.8 13.6l-3.3.9.9 3.3M4.2 13.6l3.3.9-.9 3.3M19.8 10.4l-3.3-.9.9-3.3"/></g>',
-  lightning: '<path d="M13.4 2 4.6 13.6h6.2L9.6 22l9.8-12.4h-6.3z" fill="currentColor"/>',
-  nature: '<path d="M20.5 3.5C10.8 3.4 4.2 8.3 4.2 15.6c0 1.5.3 2.9.9 4.1 1.4-5.2 5.1-8.9 10.4-11.2-4.4 3.1-7.2 6.9-8.4 11.6 8.5.6 13.6-5.6 13.4-16.6z" fill="currentColor"/>',
-  void: '<path d="M12 12.2m-2 0a2 2 0 1 1 4 0a4 4 0 1 1-8 0a6 6 0 1 1 12 0a8 8 0 1 1-16 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>',
-  light: '<circle cx="12" cy="12" r="4.3" fill="currentColor"/><g stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 2.2v2.6M12 19.2v2.6M2.2 12h2.6M19.2 12h2.6M5 5l1.9 1.9M17.1 17.1 19 19M5 19l1.9-1.9M17.1 6.9 19 5"/></g>',
-  steel: '<path d="M12 2.5 19 6v6c0 4.6-3 8-7 9.5C8 20 5 16.6 5 12V6z" fill="currentColor"/><path d="M12 6v12M8.5 9.5h7" stroke="rgba(0,0,0,.35)" stroke-width="1.8"/>',
-  venom: '<path d="M12 2.5C9 7 6.5 10.3 6.5 14a5.5 5.5 0 0 0 11 0c0-3.7-2.5-7-5.5-11.5z" fill="currentColor"/><circle cx="10" cy="14.5" r="1.6" fill="rgba(0,0,0,.35)"/><circle cx="13.6" cy="16.6" r="1.1" fill="rgba(0,0,0,.35)"/>',
-  arcane: '<path d="m12 2 2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z" fill="currentColor"/>',
-  crystal: '<path d="M12 2 18.5 8 12 22 5.5 8z" fill="currentColor"/><path d="M5.5 8h13M12 2 9.5 8 12 22l2.5-14L12 2" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="1.3"/>',
-  gravity: '<circle cx="12" cy="12" r="4.2" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="4" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-25 12 12)"/>',
-  echo: '<path d="M4 9.5v5M8 7v10M12 4.5v15M16 7v10M20 9.5v5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
-  dragon: '<path d="M3 13c2.5-1 4-3.5 4.5-6.5 1.5 1.8 2.6 2.4 4.5 2.3 2.4 0 4.5-1.5 6-3.8.4 2.6 0 5-1.3 7l3.3 1.5-3.8 1.4c-1.4 3.6-4.7 6.1-8.7 6.1-2.3 0-3.9-.6-5.5-1.8l2.7-.9z" fill="currentColor"/><circle cx="15.2" cy="11.2" r="1.2" fill="rgba(0,0,0,.4)"/>',
-  sand: '<path d="M2 17c3-3 6-3 9 0s6 3 11 0v4H2z" fill="currentColor"/><path d="M4 11c2.5-2 5-2 7.5 0s5 2 8.5 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="7" cy="5.5" r="1.4" fill="currentColor"/><circle cx="13" cy="4" r="1.1" fill="currentColor"/><circle cx="17.5" cy="6.5" r="1.3" fill="currentColor"/>',
-  smoke: '<path d="M3.5 16.5A3.8 3.8 0 0 1 7.5 12.6a5 5 0 0 1 9.6.9 3.3 3.3 0 0 1-.4 6.5H7a3.5 3.5 0 0 1-3.5-3.5z" fill="currentColor"/><path d="M8.5 9.5c-1.2-1.6.8-2.6-.3-4.8M13 9c-1.2-1.6.8-2.6-.3-4.8M17 10c-.9-1.2.6-2-.2-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
-  spirit: '<path d="M12 2.5c4 0 7 3 7 7.5v10.5l-2.3-1.6-2.3 1.6-2.4-1.6-2.4 1.6-2.3-1.6L5 20.5V10c0-4.5 3-7.5 7-7.5z" fill="currentColor"/><circle cx="9.5" cy="10" r="1.4" fill="rgba(0,0,0,.4)"/><circle cx="14.5" cy="10" r="1.4" fill="rgba(0,0,0,.4)"/>',
-  crimson: '<path d="M12 3c-3.4 4.7-6 8-6 11.2a6 6 0 0 0 12 0C18 11 15.4 7.7 12 3z" fill="currentColor"/><path d="M9 4.5 5 2.5M15 4.5l4-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9.3 14.5a2.8 2.8 0 0 0 2.4 2.8" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6" stroke-linecap="round"/>',
-  moon: '<path d="M15.5 3a9 9 0 1 0 5.5 14.5A7.5 7.5 0 0 1 15.5 3z" fill="currentColor"/>',
-  tempo: '<path d="M9 18V5.5l11-2.5v12.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><ellipse cx="6.3" cy="18" rx="3.3" ry="2.6" fill="currentColor"/><ellipse cx="17.3" cy="15.5" rx="3.3" ry="2.6" fill="currentColor"/><path d="M9 9l11-2.5" stroke="currentColor" stroke-width="2.2"/>',
-  slime: '<path d="M4 19c-1.5 0-2-1.2-1-2.6C4.8 13.8 5.5 6 12 6s7.2 7.8 9 10.4c1 1.4.5 2.6-1 2.6z" fill="currentColor"/><circle cx="9.3" cy="13" r="1.4" fill="rgba(0,0,0,.4)"/><circle cx="14.7" cy="13" r="1.4" fill="rgba(0,0,0,.4)"/><path d="M8.5 9.5c.8-1.2 2-1.8 3.5-1.8" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.4" stroke-linecap="round"/>',
-  shadow: '<path d="M12 2.5c3 2.5 7 4 7 10.5 0 4.5-3.2 8.5-7 8.5s-7-4-7-8.5C5 6.5 9 5 12 2.5z" fill="currentColor"/><path d="M8.5 12.5l2.3 1.2M15.5 12.5l-2.3 1.2" stroke="rgba(255,255,255,.75)" stroke-width="1.8" stroke-linecap="round"/>',
-  midas: '<path d="M3.5 18.5h17l1-10-5 3.6L12 5l-4.5 7.1-5-3.6z" fill="currentColor"/><circle cx="12" cy="14.5" r="1.8" fill="rgba(0,0,0,.25)"/><path d="M3.5 21h17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  time: '<path d="M6.5 2.5h11M6.5 21.5h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7.5 3c0 4.5 4.5 6.5 4.5 9s-4.5 4.5-4.5 9h9c0-4.5-4.5-6.5-4.5-9s4.5-4.5 4.5-9z" fill="currentColor"/><path d="M9.5 19.5h5l-2.5-3z" fill="rgba(0,0,0,.3)"/>',
-  rubber: '<path d="M4 15c0-5 3-8 6-8 2 0 3 1.5 3 3s-1 2.5-3 2.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="17" cy="12" r="4.5" fill="currentColor"/><path d="M13 12.5c-1 0-2 .5-3 0" fill="none" stroke="currentColor" stroke-width="2.4"/>',
-  joker: '<rect x="5" y="3" width="11" height="15" rx="2" fill="currentColor" opacity=".55" transform="rotate(-12 10 10)"/><rect x="8" y="5" width="11" height="15" rx="2" fill="currentColor"/><path d="M13.5 9.5c-1-1.5-3-.8-3 .8 0 1.6 3 3.6 3 3.6s3-2 3-3.6c0-1.6-2-2.3-3-.8z" fill="rgba(0,0,0,.4)"/>',
-  puppet: '<path d="M5 2.5v6M12 2.5v4.5M19 2.5v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M4 8.5h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="10.5" r="2.3" fill="currentColor"/><path d="M12 12.8v5M12 14l-4-3.5M12 14l4-3.5M12 17.8l-2.5 3.7M12 17.8l2.5 3.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  gadget: '<path d="M12 3.5 14 4l.6 2.1 2 1 2-.9 1.4 1.4-.9 2 1 2 2.1.6v2l-2.1.6-1 2 .9 2-1.4 1.4-2-.9-2 1-.6 2.1h-2l-.6-2.1-2-1-2 .9-1.4-1.4.9-2-1-2L2 14v-2l2.1-.6 1-2-.9-2 1.4-1.4 2 .9 2-1L10 4z" fill="currentColor"/><circle cx="12" cy="13" r="3.2" fill="rgba(0,0,0,.35)"/>',
-  glitch: '<path d="M3 3h8v4H7v4H3z" fill="currentColor"/><path d="M13 3h8v8h-4V7h-4z" fill="currentColor" opacity=".7"/><path d="M3 13h4v4h4v4H3z" fill="currentColor" opacity=".7"/><path d="M15 13h6v8h-8v-4h2z" fill="currentColor"/><path d="M1 11.5h9M14 11.5h9" stroke="currentColor" stroke-width="1.6"/>',
-  none: '<path d="M7 10.5V7a1.5 1.5 0 0 1 3 0v3M10 10V5.5a1.5 1.5 0 0 1 3 0V10M13 10V6.5a1.5 1.5 0 0 1 3 0v5M7 10.5a1.5 1.5 0 0 0-3 0V13a7 7 0 0 0 7 7h1a6 6 0 0 0 6-6v-2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-};
 /* =========================================================================
    Icons (24x24, currentColor). UI glyphs plus one glyph per move.
    Any element with data-icon="name" is filled in by Icons.hydrate().
@@ -47,7 +13,11 @@ const Icons = (() => {
     gem: `<path d="M6.5 3.5h11l4 5.2L12 21 2.5 8.7z" ${F}/><path d="M2.5 8.7h19M9 3.5 7.8 8.7 12 21l4.2-12.3L15 3.5" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1.3"/>`,
     star: `<path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" ${F}/>`,
     pause: `<path d="M8.5 5v14M15.5 5v14" ${S} stroke-width="3.4"/>`,
+    // video-ad mark: a screen with a play button cut out of it
+    adv: `<path fill-rule="evenodd" d="M5.5 4.5h13a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3zM10 8.4v7.2l6-3.6z" ${F}/>`,
     play: `<path d="M7 4.5v15l12.5-7.5z" ${F}/>`,
+    // rewarded-ad buttons: a video camera
+    video: `<path fill-rule="evenodd" d="M5.2 5.5h8.6a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H5.2a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3zM9.5 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z" ${F}/><path d="M17.8 10.4l3-2.1c.6-.4 1.2 0 1.2.7v6c0 .7-.6 1.1-1.2.7l-3-2.1z" ${F}/><circle cx="9.5" cy="12" r="1.1" ${F} opacity=".55"/>`,
     back: `<path d="M15 5l-7 7 7 7" ${S} stroke-width="3"/>`,
     gear: `<path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z" ${S}/><path d="M10.3 2.8h3.4l.6 2.6 2 1.1 2.5-.9 1.7 2.9-1.9 1.8v2.3l1.9 1.8-1.7 2.9-2.5-.9-2 1.1-.6 2.6h-3.4l-.6-2.6-2-1.1-2.5.9-1.7-2.9 1.9-1.8v-2.3L3.5 8.5l1.7-2.9 2.5.9 2-1.1z" ${S} stroke-width="1.9"/>`,
     infinity: `<path d="M12 12c-2-2.6-3.5-4-5.5-4a4 4 0 0 0 0 8c2 0 3.5-1.4 5.5-4zm0 0c2 2.6 3.5 4 5.5 4a4 4 0 0 0 0-8c-2 0-3.5 1.4-5.5 4z" ${S} stroke-width="2.6"/>`,
@@ -178,7 +148,7 @@ const Icons = (() => {
     nightmare: `<path d="M12 2.5a8 8 0 0 0-8 8c0 3 1.5 5 3 6.2V21l2.5-1.5L12 21l2.5-1.5L17 21v-4.3c1.5-1.2 3-3.2 3-6.2a8 8 0 0 0-8-8z" ${F}/><path d="M8 10.5l2.5 1.5L8 13.5M16 10.5 13.5 12l2.5 1.5" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="1.6" stroke-linejoin="round"/>`,
     goldfist: `<rect x="3.5" y="6" width="16" height="11.5" rx="3.5" ${F}/><path d="M8 6v5M12 6v5M16 6v5" stroke="rgba(0,0,0,.35)" stroke-width="1.8"/><path d="m20 2 .7 1.6 1.6.7-1.6.7L20 6.6l-.7-1.6-1.6-.7 1.6-.7z" ${F}/><path d="M7 17.5v4h9v-4" ${F}/>`,
     goldtouch: `<path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11V4a1.5 1.5 0 0 1 3 0v7V5.5a1.5 1.5 0 0 1 3 0V14c0 4-2.7 7-6.5 7-2.4 0-4-1.2-5.3-3.4L3.4 13a1.6 1.6 0 0 1 2.7-1.6z" ${F}/><path d="m20 15 .8 1.8 1.8.8-1.8.8-.8 1.8-.8-1.8-1.8-.8 1.8-.8z" ${F}/>`,
-    coins: `<circle cx="14.6" cy="9.4" r="6.6" ${F} opacity=".5"/><circle cx="14.6" cy="9.4" r="6.6" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><circle cx="9.6" cy="14.4" r="7.4" ${F}/><circle cx="9.6" cy="14.4" r="5.2" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1.5"/><path d="m9.6 11 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z" fill="rgba(0,0,0,.32)"/><path d="M4.6 12.4a5.4 5.4 0 0 1 3.2-3.1" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="1.5" stroke-linecap="round"/>`,
+    coins: `<ellipse cx="8" cy="7" rx="5" ry="3.2" ${F}/><ellipse cx="15" cy="13" rx="5" ry="3.2" ${F}/><ellipse cx="8.5" cy="18.5" rx="5" ry="3.2" ${F}/><path d="M18.5 3v3M20.5 5h-4" ${S} stroke-width="1.6"/>`,
     clockhand: `<circle cx="12" cy="12" r="9" ${S} stroke-width="2"/><path d="M12 12 7.5 7.5" ${S} stroke-width="2.8"/><path d="M12 12h5.5" ${S} stroke-width="2"/><circle cx="12" cy="12" r="1.8" ${F}/>`,
     haste: `<circle cx="14" cy="13" r="7.5" ${S} stroke-width="2"/><path d="M14 9v4l2.5 2" ${S} stroke-width="2"/><path d="M2 8h4M1.5 12h4M2 16h4" ${S} stroke-width="2"/><path d="M12 2.5h4" ${S} stroke-width="2.4"/>`,
     timestop: `<circle cx="12" cy="12" r="9.3" ${S} stroke-width="2.2"/><rect x="8" y="7.5" width="3" height="9" rx="1" ${F}/><rect x="13" y="7.5" width="3" height="9" rx="1" ${F}/>`,
@@ -200,80 +170,6 @@ const Icons = (() => {
     spit: `<path d="M5 19c3-1 5-4 6-8" ${S}/><path d="M15 4c-2 3-3.5 5-3.5 7a3.5 3.5 0 0 0 7 0c0-2-1.5-4-3.5-7z" ${F}/>`,
     cloud: `<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 4.75 4.75 0 0 1 17.5 18z" ${F}/><circle cx="10" cy="14" r="1.3" fill="rgba(0,0,0,.35)"/><circle cx="14" cy="13" r="1" fill="rgba(0,0,0,.35)"/>`,
     meteor: `<circle cx="15" cy="15" r="5" ${F}/><path d="M11 11 4 4M13 9.5 8 3M9.5 13 3 8" ${S}/>`,
-
-    /* ---- one glyph per move: every skill button has its own, drawn to match the move ---- */
-    // a fist punching up, ki flaring off the knuckles
-    kiupper: `<path d="M12.5 1.5c1.9 2.2 3.3 3.8 3.3 5.9a3.3 3.3 0 0 1-6.6 0c0-1.1.5-2 1.2-2.8.2.9.7 1.5 1.3 1.8-.1-1.6.1-3.1.8-4.9z" ${F} opacity=".75"/><rect x="7.5" y="11" width="10" height="8.5" rx="2.6" ${F}/><path d="M10.5 11v3.6M14 11v3.6" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M9 19.5V23h7v-3.5" ${F}/>`,
-    // three of you: one solid, two afterimages
-    clones: `<g ${F} opacity=".38"><circle cx="5.5" cy="9" r="2.6"/><path d="M1.5 19.5a4 4 0 0 1 8 0z"/><circle cx="18.5" cy="9" r="2.6"/><path d="M14.5 19.5a4 4 0 0 1 8 0z"/></g><circle cx="12" cy="7.5" r="3.3" ${F}/><path d="M6.6 21a5.4 5.4 0 0 1 10.8 0z" ${F}/><path d="M9 7h6" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
-    // a curved four-blade shuriken with its hub
-    shuriken: `<path d="M12 1.8c1.6 3 1.8 5.6.9 8.1l9.3 2.1c-3 1.6-5.6 1.8-8.1.9L12 22.2c-1.6-3-1.8-5.6-.9-8.1L1.8 12c3-1.6 5.6-1.8 8.1-.9z" ${F}/><circle cx="12" cy="12" r="2.1" fill="rgba(0,0,0,.4)"/>`,
-    // a red orb bursting outward
-    redburst: `<circle cx="12" cy="12" r="4.4" ${F}/><circle cx="12" cy="12" r="8.6" ${S} stroke-width="1.8" stroke-dasharray="2.4 3"/><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8" ${S} stroke-width="2"/>`,
-    // an opened psychic eye radiating power
-    psyburst: `<path d="M2 12s3.8-6.2 10-6.2S22 12 22 12s-3.8 6.2-10 6.2S2 12 2 12z" ${F}/><circle cx="12" cy="12" r="3.3" fill="rgba(0,0,0,.45)"/><circle cx="13.1" cy="10.9" r="1" ${F}/><path d="M12 1v2.6M5 2.8l1.4 2.2M19 2.8 17.6 5M12 23v-2.6M5 21.2 6.4 19M19 21.2 17.6 19" ${S} stroke-width="1.9"/>`,
-    // a flip that turns over a breaking wave
-    tideflip: `<path d="M5.5 17.5a7.6 7.6 0 1 1 12.8-8.6" ${S} stroke-width="2.6"/><path d="M19.6 4.2 18.4 9l-4.8-1.1" ${S} stroke-width="2.4"/><path d="M3 22c1.4-2.6 3.6-3.6 6-2.4 1.4.7 2.6.4 3.4-.8-.2 2.5-2.4 3.9-4.8 3.2z" ${F}/>`,
-    // water rushing forward
-    riverrush: `<path d="M2 7.5c1.8-1.5 3.6-1.5 5.4 0s3.6 1.5 5.4 0M2 12c1.8-1.5 3.6-1.5 5.4 0s3.6 1.5 5.4 0M2 16.5c1.8-1.5 3.6-1.5 5.4 0s3.6 1.5 5.4 0" ${S} stroke-width="2"/><path d="M15 5.5 22 12l-7 6.5z" ${F}/>`,
-    // a total eclipse: the dark disc and its corona
-    eclipse: `<circle cx="12" cy="12" r="7.4" ${F}/><circle cx="13.2" cy="10.9" r="6" fill="rgba(0,0,0,.6)"/><path d="M12 1.2v2.2M12 20.6v2.2M1.2 12h2.2M20.6 12h2.2M4.4 4.4l1.5 1.5M18.1 18.1l1.5 1.5M4.4 19.6l1.5-1.5M18.1 5.9l1.5-1.5" ${S} stroke-width="1.8"/>`,
-    // a crescent blade rising
-    crescentup: `<path d="M4.5 21c.6-7.4 4.6-13 11.4-17-3.2 4.8-4.6 10.3-3.6 17z" ${F}/><path d="M19 22V9.5M15.6 13 19 9.5l3.4 3.5" ${S} stroke-width="2.3"/>`,
-    // a blur of fists
-    barrage: `<g ${F}><rect x="1.5" y="8" width="6.5" height="8" rx="2" opacity=".3"/><rect x="6.5" y="7" width="7" height="9" rx="2.2" opacity=".6"/><rect x="12" y="5.5" width="10" height="11.5" rx="3"/></g><path d="M15.5 5.5v4.2M19 5.5v4.2" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M12 13.5h4" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
-    // a fan of fists
-    hundredfists: `<g ${F}><rect x="9" y="1.5" width="7.5" height="7" rx="2.2" transform="rotate(-24 12 12)"/><rect x="11.5" y="8.5" width="9" height="7.5" rx="2.4"/><rect x="9" y="15.5" width="7.5" height="7" rx="2.2" transform="rotate(24 12 12)"/></g><path d="M2 12h7M3 7.5h5M3 16.5h5" ${S} stroke-width="1.8" opacity=".7"/>`,
-    // one giant fist with a glint
-    giantfist: `<rect x="2.5" y="5.5" width="16" height="13" rx="3.8" ${F}/><path d="M6.8 5.5v5.2M10.8 5.5v5.2M14.8 5.5v5.2M2.5 13.5h6" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-width="1.8"/><path d="M20.5 2.5v4M18.5 4.5h4" ${S} stroke-width="1.8"/><path d="M6 18.5V22h9v-3.5" ${F}/>`,
-    // a flick of the fingers that pops the air
-    flick: `<path d="M1.5 9.4h5.6a2.6 2.6 0 0 1 0 5.2H1.5z" ${F}/><path d="M4.5 9.4v5.2" stroke="rgba(0,0,0,.3)" stroke-width="1.4"/><ellipse cx="12.6" cy="12" rx="1.7" ry="3.8" ${S} stroke-width="2"/><ellipse cx="18.8" cy="12" rx="2.3" ry="6.2" ${S} stroke-width="2"/>`,
-    // a fist cracking the air open
-    smash: `<path d="M12 .8l1.4 4.6 3.6-3-.6 4.7 4.6-1.4-2.6 4 4.8 1.3-4.4 2 3 3.6-4.7-.5 1.2 4.6-3.8-2.8L12 23.2l-1.3-4.7-3.8 2.8 1.2-4.6-4.7.5 3-3.6-4.4-2 4.8-1.3-2.6-4 4.6 1.4L7 2.4l3.6 3z" ${F} opacity=".4"/><rect x="7" y="7.5" width="10" height="8.5" rx="2.6" ${F}/><path d="M10.3 7.5v3.4M13.7 7.5v3.4" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M8.6 16v3h6.8v-3" ${F}/>`,
-    // one serious punch inside its impact lines
-    seriouspunch: `<path d="M12 1v3.5M12 19.5V23M1 12h3.5M19.5 12H23M4.2 4.2l2.5 2.5M17.3 17.3l2.5 2.5M4.2 19.8l2.5-2.5M17.3 6.7l2.5-2.5" ${S} stroke-width="1.6"/><rect x="7.2" y="7" width="9.6" height="8.2" rx="2.5" ${F}/><path d="M10.4 7v3.2M13.6 7v3.2M7.2 12.4h4" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M8.8 15.2V18h6.4v-2.8" ${F}/>`,
-    // a casual uppercut: a lazy swoosh and a fist
-    casualup: `<path d="M3.5 21c0-5.5 2.5-10 7-13" ${S} stroke-width="2" stroke-dasharray="2.5 2.5"/><rect x="11" y="3" width="9" height="8" rx="2.4" ${F}/><path d="M14 3v3.2M17 3v3.2" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M12.4 11v3.5h6.2V11" ${F}/><path d="M22 14.5c0 1-.6 1.6-1.3 1.6s-1.3-.6-1.3-1.6c0-.8 1.3-2.6 1.3-2.6s1.3 1.8 1.3 2.6z" ${F} opacity=".7"/>`,
-    // ghost flame dashing forward
-    spiritrush: `<path d="M14 3.5c3.6 0 6.5 2.8 6.5 6.8v9.7l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4v-9.7c0-4 2.9-6.8 6.5-6.8z" ${F}/><circle cx="12.4" cy="10" r="1.3" fill="rgba(0,0,0,.4)"/><circle cx="16.4" cy="10" r="1.3" fill="rgba(0,0,0,.4)"/><path d="M1.5 9h4.5M2.5 13h3.5M1.5 17h4.5" ${S} stroke-width="1.8"/>`,
-    // a pointed finger loosing a spirit shot
-    finger: `<path d="M3.5 21.5v-5.2l7.8-7.8a1.6 1.6 0 0 1 2.3 2.3l-3.4 3.4 2 2a2.2 2.2 0 0 1 0 3.1l-2.3 2.2z" ${F}/><path d="M19 2.5l.9 2.6 2.6.9-2.6.9L19 9.5l-.9-2.6-2.6-.9 2.6-.9z" ${F}/><path d="M13.5 9.5 16.5 6.5" ${S} stroke-width="1.8" stroke-dasharray="1.6 2"/>`,
-    // a chainsaw revving
-    chainsaw: `<rect x="1.5" y="7" width="7.5" height="10" rx="2.2" ${F}/><path d="M9 9h10.5a3 3 0 0 1 0 6H9z" ${F}/><path d="M10 9l1.2-1.6L12.4 9l1.2-1.6L14.8 9 16 7.4 17.2 9l1.2-1.6L19.6 9M10 15l1.2 1.6L12.4 15l1.2 1.6 1.2-1.6 1.2 1.6 1.2-1.6 1.2 1.6 1.2-1.6" ${S} stroke-width="1.4"/><path d="M3.5 7V4.5h4" ${S} stroke-width="1.8"/>`,
-    // a saw blade cutting upward
-    sawup: `<path d="M12 10.5l1.7 2.3 2.8-.8.4 2.9 2.7 1.1-1.5 2.5 1.5 2.5H5.4l1.5-2.5-1.5-2.5 2.7-1.1.4-2.9 2.8.8z" ${F}/><circle cx="12" cy="18" r="2.2" fill="rgba(0,0,0,.4)"/><path d="M12 9V1.5M8.5 5 12 1.5 15.5 5" ${S} stroke-width="2.3"/>`,
-    // a huge hand closing on you
-    bighand: `<path d="M4 10.5c0-1.2.9-2 2-2h11c1.6 0 3 1.3 3 3v3.5c0 3-2.4 5.5-5.5 5.5h-5A5.5 5.5 0 0 1 4 15z" ${F}/><path d="M6 8.5c0-3 .5-5.5 2-5.5s2 2.5 2 5.5M10 8.5c0-3.5.6-6 2-6s2 2.5 2 6M14 8.5c0-3 .5-5 2-5s1.8 2 1.8 5" ${S} stroke-width="2.4"/><path d="M8 14h8" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
-    // the colossus: broad shoulders, power rising
-    colossus: `<circle cx="12" cy="6" r="2.8" ${F}/><path d="M2.5 14.5c0-3.4 2.3-5.5 5.3-5.5h8.4c3 0 5.3 2.1 5.3 5.5v2.3h-3.4V22H5.9v-5.2H2.5z" ${F}/><path d="M12 10.5v5M8 13.5l4 2 4-2" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M4 5.5 2.5 3M20 5.5 21.5 3" ${S} stroke-width="1.8"/>`,
-    // two fists brought down like a hammer
-    hammerfist: `<rect x="6" y="1.5" width="12" height="9" rx="2.8" ${F}/><path d="M12 1.5v9M9 1.5v3.5M15 1.5v3.5" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M12 12.5v4M9.5 14.5 12 17l2.5-2.5" ${S} stroke-width="2.2"/><path d="M2 21h20" ${S} stroke-width="2.4"/><path d="M12 21l-2-2.4M12 21l2.2-2.6M7.5 21l-1.4-1.8M16.5 21l1.4-1.8" ${S} stroke-width="1.5"/>`,
-    // a fist with a hundred strikes streaking ahead of it
-    rapidjab: `<rect x="1.5" y="7" width="8.5" height="10" rx="2.6" ${F}/><path d="M4.5 7v3.6M7.5 7v3.6" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M11.5 8h6M11.5 12h8M11.5 16h6" ${S} stroke-width="1.8"/><circle cx="19.8" cy="8" r="1.4" ${F}/><circle cx="22" cy="12" r="1.4" ${F}/><circle cx="19.8" cy="16" r="1.4" ${F}/>`,
-    // seven stars, the dipper
-    sevenstar: `<path d="M2.5 6.5l5 2 4.5-.5 3.5 3 1 5.5 4.5 2-2 3.5M16.5 16.5l-4.5 1.5" ${S} stroke-width="1.4" opacity=".7"/><g ${F}><circle cx="2.5" cy="6.5" r="1.7"/><circle cx="7.5" cy="8.5" r="1.7"/><circle cx="12" cy="8" r="1.7"/><circle cx="15.5" cy="11" r="1.7"/><circle cx="16.5" cy="16.5" r="1.9"/><circle cx="21" cy="18.5" r="1.7"/><circle cx="12" cy="18" r="1.7"/></g>`,
-    // a boot driven forward on a jet of flame
-    firekick: `<path d="M9 3h5v8.5l5.5 1.4c1.6.4 2.6 1.8 2.6 3.4V20H9z" ${F}/><path d="M9 16h13" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M7.5 12C5 13 3 11.5 2 9c1.6.8 2.6.4 3-.8-1.7-1.6-1.6-3.6.2-5.2-.1 2 .9 3.2 2.3 3.6z" ${F} opacity=".75"/><path d="M7.5 18c-2.2.6-4-.4-5-2.4 1.4.5 2.3.2 2.7-.8" ${F} opacity=".55"/>`,
-    // a spinning ring of flame
-    firespin: `<path d="M19.5 12a7.5 7.5 0 1 1-4.4-6.8" ${S} stroke-width="3"/><path d="M15.5 2c2.6 1.4 4 3.2 4 5.4a2.6 2.6 0 0 1-5.2 0c0-.9.5-1.6 1-2.2.1.6.4 1.1.8 1.4 0-1.6-.3-2.9-.6-4.6z" ${F}/><path d="M8 13.5c0-2 1.6-3.4 2.4-4.8.8 1.4 2.4 2.8 2.4 4.8a2.4 2.4 0 0 1-4.8 0z" ${F}/>`,
-    // three blades sweeping upward
-    triplerise: `<g ${F}><path d="M12 22 10.6 7.5 12 1.5l1.4 6z"/><path d="M12 22 5.6 9.6 4.8 3.6l3.6 5z" opacity=".75"/><path d="M12 22 18.4 9.6l.8-6-3.6 5z" opacity=".75"/></g><path d="M8.5 19.5h7" ${S} stroke-width="2.4"/>`,
-    // a folding fan
-    fan: `<path d="M12 21 2.3 10.2a14 14 0 0 1 19.4 0z" ${F}/><path d="M12 21 5.4 6.6M12 21 9.4 5.2M12 21l2.6-15.8M12 21l6.6-14.4" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle cx="12" cy="21" r="1.6" ${F}/>`,
-    // a sakura blossom held up as a veil
-    veil: `<g ${F}><path d="M12 11.6c-2.2-1.6-2.8-4.6-1.4-7.6l.7 1.2.7-1.2c1.4 3 .8 6-1.4 7.6z" transform="rotate(0 12 12)"/><path d="M12 11.6c-2.2-1.6-2.8-4.6-1.4-7.6l.7 1.2.7-1.2c1.4 3 .8 6-1.4 7.6z" transform="rotate(72 12 12)"/><path d="M12 11.6c-2.2-1.6-2.8-4.6-1.4-7.6l.7 1.2.7-1.2c1.4 3 .8 6-1.4 7.6z" transform="rotate(144 12 12)"/><path d="M12 11.6c-2.2-1.6-2.8-4.6-1.4-7.6l.7 1.2.7-1.2c1.4 3 .8 6-1.4 7.6z" transform="rotate(216 12 12)"/><path d="M12 11.6c-2.2-1.6-2.8-4.6-1.4-7.6l.7 1.2.7-1.2c1.4 3 .8 6-1.4 7.6z" transform="rotate(288 12 12)"/></g><circle cx="12" cy="12" r="1.8" fill="rgba(0,0,0,.35)"/><circle cx="12" cy="12" r="10.5" ${S} stroke-width="1.4" opacity=".55"/>`,
-    // a storm of petals
-    petalstorm: `<path d="M12 12.5a2 2 0 1 1 2-2 4 4 0 1 1-4 4 6 6 0 1 1 6-6" ${S} stroke-width="2"/><g ${F}><ellipse cx="4.5" cy="5" rx="1.4" ry="2.4" transform="rotate(-30 4.5 5)"/><ellipse cx="20" cy="17.5" rx="1.4" ry="2.4" transform="rotate(40 20 17.5)"/><ellipse cx="5" cy="19.5" rx="1.2" ry="2.1" transform="rotate(70 5 19.5)"/><ellipse cx="20.5" cy="4.5" rx="1.1" ry="2" transform="rotate(20 20.5 4.5)"/></g>`,
-    // a faceted icicle spear
-    icicle: `<path d="M2.5 2.5 9 4.8 21.8 21.8 4.8 9z" ${F}/><path d="M2.5 2.5l8.8 8.8M9 4.8l-2.3 4.4" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M17 4.5l1.2 2.2M20.5 8.5l-2.3-.2" ${S} stroke-width="1.6"/>`,
-    // glacier spikes bursting up out of the ground
-    glacier: `<path d="M1.5 21.5 5 12l2.4 4.4L11 3l3.2 10.5 2.4-5L22.5 21.5z" ${F}/><path d="M11 3l-.6 11M5 12l.3 6.5M16.6 8.5l.8 8" stroke="rgba(0,0,0,.32)" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
-    // a record on the deck and the tonearm
-    turntable: `<circle cx="10.5" cy="12.5" r="8.5" ${F}/><circle cx="10.5" cy="12.5" r="5.6" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1.2"/><circle cx="10.5" cy="12.5" r="2.4" fill="rgba(0,0,0,.4)"/><path d="M20.5 2.5V12l-4.2 4.2" ${S} stroke-width="2.2"/><circle cx="20.5" cy="2.8" r="1.6" ${F}/>`,
-    // jump: a leap off the ground
-    jump: `<path d="M6 12.5 12 6.5l6 6M6 18l6-6 6 6" ${S} stroke-width="2.8"/><path d="M4 22h16" ${S} stroke-width="1.8" opacity=".6"/>`,
-    // the training dummy
-    dummy: `<circle cx="12" cy="5" r="3" ${F}/><path d="M4 9.5h16" ${S} stroke-width="2.6"/><path d="M8.5 9.5h7v8h-7z" ${F}/><circle cx="12" cy="13.5" r="2" fill="rgba(0,0,0,.35)"/><path d="M12 17.5V22M8 22h8" ${S} stroke-width="2.4"/>`,
   };
   function svg(name) { return `<svg viewBox="0 0 24 24" aria-hidden="true">${P[name] || ICON_PATHS[name] || ''}</svg>`; }
   function hydrate(root = document) {
