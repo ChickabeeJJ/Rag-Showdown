@@ -67,52 +67,31 @@ const UI = (() => {
     if (name === 'home') refreshHome();
     Sfx.setMusicPaused(false);
     homeShift();
-    syncBanner();
+    fitScreen();
     if (name) Platform.gameplayStop();   // no-op unless gameplay was on
     document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
   }
 
   function refreshHome() {
-    Meta.syncSeason();
     applyAccentTheme();
     const [r, s] = Save.nextStage();
     const all = Object.keys(Save.data.stars).length >= TOTAL_STAGES;
     $('playSub').textContent = all ? 'ALL STAGES CLEAR' : `STAGE ${stageLabel(r, s)} · ${REALMS[r].name.toUpperCase()}`;
     $('endlessSub').textContent = 'BEST ' + Save.data.endlessBest;
-    const tier = Meta.tierOf(Save.data.arena.trophies);
-    $('arenaSub').textContent = tier.label;
+    $('riftSub').textContent = Save.data.rift.best ? 'BEST FLOOR ' + Save.data.rift.best : 'ROGUELITE DIVE';
     refreshRail();
     $('homeStars').textContent = Save.totalStars() + '/' + TOTAL_STAGES * 3;
     const cheapest = Math.min(...UPGRADES.map(u => Save.upgradeCost(u.id) ?? Infinity));
     $('homeForge').classList.toggle('hidden', !(cheapest <= Save.data.essence));
-    const team = (Save.trial ? [Save.trial] : []).concat(Save.loadout()).slice(0, 3);
+    const team = Save.loadout().slice(0, 3);
     const lead = ELEMENT_BY_ID[team[0]] || ELEMENTS[0];
     $('homeLoadout').style.setProperty('--c', lead.color); $('homeLoadout').style.setProperty('--d', lead.deep);
-    $('homeLoadout').innerHTML = `<span class="lbl">LEAD SPIRIT${Save.trial ? ` · <em class="trial-lbl">+ ${NAME(Save.trial)} TRIAL</em>` : ''}</span>
+    $('homeLoadout').innerHTML = `<span class="lbl">LEAD SPIRIT</span>
       <div class="lead">${hex(lead.id)}<div class="lead-txt"><b>${lead.name.toUpperCase()}</b><div class="lead-kit">${lead.moves.map((mv, i) => `<span class="lk${i === 3 ? ' ult' : ''}" title="${SLOT_LABEL[i]} · ${mv.name}">${Icons.svg(mv.icon)}</span>`).join('')}</div></div></div>
       <div class="lead-foot"><span class="lead-bench">${team.slice(1).map(id => hex(id)).join('')}</span><button class="btn small ghost" id="homeGuide">${ic('book')}<b>HOW TO FIGHT</b></button><button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
     Icons.hydrate($('homeLoadout'));
     $('homeChange').onclick = () => { Sfx.ensure(); Sfx.click(); openLoadout(); };
     $('homeGuide').onclick = () => { Sfx.ensure(); Sfx.click(); openGuide(); };
-    refreshUser();
-    setTimeout(() => { if (current === 'home' && !modalOpen() && !maybeSeasonSummary(maybeStreak)) maybeStreak(); }, 400);
-  }
-
-  /* -------------------------------------------------------- banner ad */
-  // CrazyGames only. One 320x50 banner in a fixed spot that never moves: bottom-centre on
-  // computers, top-centre on phones and tablets. It is first requested when the Stages,
-  // Elements or Upgrades menu opens, then stays on every menu and pop-up (main menu,
-  // loadout, Event / Quests / Ranks, settings…), is refreshed by the SDK wrapper every 30 s
-  // and is cleared only when gameplay starts. While it shows, body.banner-on makes every
-  // menu and pop-up keep that strip free, so it never covers the game's UI.
-  const BANNER_MENUS = ['map', 'codex', 'forge'];
-  function syncBanner() {
-    const slot = $('cgBanner');
-    const want = !!(Platform.bannersEnabled && current && (BANNER_MENUS.includes(current) || Platform.bannerActive));
-    document.body.classList.toggle('banner-on', want);
-    slot.classList.toggle('hidden', !want);
-    if (want) Platform.showBanner('cgBanner');   // no-op while a banner already exists
-    fitScreen();
   }
 
   // Menus that must fit the game frame without a scrollbar: if the content is a little
@@ -141,103 +120,17 @@ const UI = (() => {
     }
   }
 
-  // every rewarded-ad offer uses the same button as its alternative (same size, font and
-  // colour, per CrazyGames rules), marked with a video-camera icon so it's clear an ad plays
-  const adTag = () => `<span class="rw-mark" title="Watch a video">${ic('video')}</span>`;
-  const adBtn = (id, label, extra = '') => `<button class="btn rw-offer${extra}" id="${id}">${adTag()}<b>${label}</b></button>`;
 
-  // opt-in rewarded "+gems" when you are short, a few times a day
-  const GEM_AD = 60, GEM_AD_CAP = 5;
-  const SHIELD_CAP = 3;            // Arena losses shielded by an ad, per day
-  const FREE_ITEM_GAP = 4 * 3600 * 1000;   // a free item by ad every 4 hours
-  function gemAdsLeft() {
-    const a = Save.data.ads, d = Math.floor(Date.now() / 86400000);
-    if (a.day !== d) { a.day = d; a.n = 0; }
-    return Math.max(0, GEM_AD_CAP - a.n);
-  }
-  function needGems(short, after) {
-    Sfx.denied();
-    if (!Platform.rewardedAvailable || gemAdsLeft() <= 0) {
-      toast(Platform.adBlock ? 'REWARDED ADS UNAVAILABLE · AD BLOCKER DETECTED' : `NEED ${short} MORE GEMS`);
-      return;
-    }
-    modal(`<h2>NEED ${short} MORE GEMS</h2>
-      <p class="tip">Watch a short ad for <b>+${GEM_AD} gems</b>. ${gemAdsLeft()} left today.</p>
-      <div class="actions"><button class="btn" id="gaNo"><b>NOT NOW</b></button>${adBtn('gaYes', `+${GEM_AD} GEMS`)}</div>`, sh => {
-      sh.querySelector('#gaNo').onclick = () => { Sfx.click(); closeModal(); };
-      const yes = sh.querySelector('#gaYes');
-      yes.onclick = () => {
-        Sfx.click(); yes.disabled = true;
-        Platform.rewarded(ok => {
-          closeModal();
-          if (!ok) { toast('AD UNAVAILABLE'); return; }
-          Save.data.ads.n++; Save.data.essence += GEM_AD; Save.save();
-          Sfx.pickup(); toast(`YOU GOT ${GEM_AD} GEMS`);
-          document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
-          after && after();
-        });
-      };
-    });
-  }
+  function needGems(short) { Sfx.denied(); toast(`NEED ${short} MORE GEMS`); }
 
-  function refreshUser() {
-    const chip = $('userChip');
-    if (!Platform.accountsAvailable) { chip.classList.add('hidden'); return; }
-    chip.classList.remove('hidden');
-    const user = Platform.user;
-    chip.innerHTML = user ? `${user.profilePictureUrl ? `<img src="${esc(user.profilePictureUrl)}" alt="">` : ''}<b>${esc(String(user.username || 'PLAYER').toUpperCase().slice(0, 16))}</b>` : '<b>LOG IN TO SAVE</b>';
-    chip.onclick = user ? () => { Sfx.click(); openProfile(); } : async () => { Sfx.click(); await Platform.login(); };
-  }
 
-  // CrazyGames profile: the player's own record (nothing here is shared with anyone)
-  function openProfile() {
-    const user = Platform.user || {};
-    const a = Save.data.arena, d = Save.data, now = Meta.tierOf(a.trophies), best = Meta.tierOf(Math.max(a.peak, a.trophies));
-    const games = a.wins + a.losses;
-    const name = String(user.username || 'PLAYER');
-    const cleared = Object.values(d.stars).filter(v => v > 0).length;
-    const winterCleared = Object.values(d.winter.stars || {}).filter(v => v > 0).length;
-    const cos = d.cos.hats.length + d.cos.colours.length - 1;
-    const stats = [
-      ['sword', 'FOES DEFEATED', fmt(d.stats.kills)], ['burst', 'RING OUTS', fmt(d.stats.ringouts)], ['crown', 'BOSSES BEATEN', fmt(d.stats.bosses)],
-      ['map', 'STAGES CLEARED', `${cleared}/${TOTAL_STAGES}`], ['star', 'CAMPAIGN STARS', `${Save.totalStars()}/${TOTAL_STAGES * 3}`], ['infinity', 'ENDLESS BEST', fmt(d.endlessBest)],
-      ['paw', 'SPIRITS', `${Save.unlockedElements().length}/${ELEMENTS.length}`], ['gift', 'COSMETICS', fmt(cos)], ['snow', 'WINTERFEST', `${winterCleared}/${WINTER_COUNT}`],
-    ];
-    const hist = (a.history || []).slice(-3).reverse();
-    modal(`<div class="pf-head" style="--tc:${now.color}">
-        <span class="pf-ava">${user.profilePictureUrl ? `<img src="${esc(user.profilePictureUrl)}" alt="">` : `<b>${esc(name.slice(0, 1).toUpperCase())}</b>`}</span>
-        <div class="pf-id"><h2>${esc(name.toUpperCase().slice(0, 18))}</h2><div class="pf-tags">${tierBadge(now, 'sm')}<b>${now.label}</b>${seasonChip()}</div></div>
-        <button class="round pf-x" id="pfClose" aria-label="Close">${ic('back')}</button>
-      </div>
-      <div class="pf-body">
-        <div class="pf-hero ol"><canvas id="pfCanvas"></canvas><div class="pf-lo">${Save.loadout().map(id => hex(id)).join('')}</div></div>
-        <div class="pf-main">
-          <div class="pf-arena ol" style="--tc:${best.color}">
-            ${tierBadge(best, 'lg')}
-            <div class="pf-elo"><small>BEST ARENA RATING</small><b>${ic('trophy')}${fmt(Math.max(a.peak, a.trophies))}</b><span>${best.label} · ALL-TIME PEAK</span></div>
-            <div class="pf-ar">
-              <div><b>${fmt(a.trophies)}</b><small>NOW</small></div><div><b>${fmt(Math.max(a.seasonPeak || 0, a.trophies))}</b><small>SEASON PEAK</small></div>
-              <div><b>${a.wins}–${a.losses}</b><small>RECORD</small></div><div><b>${games ? Math.round(a.wins / games * 100) : 0}%</b><small>WIN RATE</small></div><div><b>${a.bestStreak}</b><small>BEST STREAK</small></div>
-            </div>
-            ${hist.length ? `<div class="pf-hist">${hist.map(h => `<span>S${h.season}<b>${h.tier}</b>${fmt(h.peak)}</span>`).join('')}</div>` : ''}
-          </div>
-          <div class="pf-sec">LIFETIME</div>
-          <div class="pf-stats">${stats.map(([i, l, v]) => `<div class="ol">${ic(i)}<b>${v}</b><small>${l}</small></div>`).join('')}</div>
-        </div>
-      </div>`, sh => {
-      Icons.hydrate(sh);
-      Cosmetics.liveMannequin(sh.querySelector('#pfCanvas'), () => ({ colour: Cosmetics.colour().id, hat: Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color }));
-      sh.querySelector('#pfClose').onclick = () => { Sfx.click(); closeModal(); };
-    }, 'profile');
-  }
 
   /* --------------------------------------------------------------- map */
   function openMap(r) {
     const [nr] = Save.nextStage();
     mapRealm = r != null ? r : nr;
     tabPage = null;
-    if (r != null || !Meta.winterLive()) mapMode = 'chapters';   // a specific chapter (or no event) means the chapter view
-    Game.idleScene(mapMode === 'event' ? WINTER_REALM : mapRealm);
+    Game.idleScene(mapRealm);
     show('map');
     renderMap();
   }
@@ -259,13 +152,13 @@ const UI = (() => {
     REALMS.slice(first, first + TAB_PAGE).forEach((realm, j) => {
       const i = first + j, open = Save.realmOpen(i);
       const b = document.createElement('button');
-      b.className = (i === mapRealm && mapMode !== 'event' ? 'active' : '') + (open ? '' : ' locked');
+      b.className = (i === mapRealm ? 'active' : '') + (open ? '' : ' locked');
       b.style.setProperty('--c', realm.tint);
       b.innerHTML = `<small>${i + 1}</small>${realm.name.toUpperCase()}${open ? '' : '<span class="ic" data-icon="lock"></span>'}`;
       b.title = realm.name;
       b.onclick = () => {
         if (!open) { Sfx.denied(); toast(`DEFEAT ${REALMS[i - 1].boss.name.toUpperCase()} FIRST`); return; }
-        Sfx.click(); mapRealm = i; mapMode = 'chapters'; Game.idleScene(i); renderMap();
+        Sfx.click(); mapRealm = i; Game.idleScene(i); renderMap();
       };
       row.appendChild(b);
     });
@@ -284,15 +177,7 @@ const UI = (() => {
     Icons.hydrate(tabs);
   }
 
-  // Winterfest: the event chapter lives under Stages while the event runs
-  let mapMode = 'chapters';
   function renderMap() {
-    const evBtn = $('mapEvent'), live = Meta.winterLive();
-    evBtn.classList.toggle('hidden', !live);
-    if (!live) mapMode = 'chapters';
-    evBtn.classList.toggle('on', mapMode === 'event');
-    evBtn.onclick = () => { Sfx.click(); mapMode = mapMode === 'event' ? 'chapters' : 'event'; Game.idleScene(mapMode === 'event' ? WINTER_REALM : mapRealm); renderMap(); };
-    if (mapMode === 'event') { renderWinterMap(); return; }
     if (tabPage != null && Math.floor(mapRealm / TAB_PAGE) !== tabPage && !$('realmTabs').contains(document.activeElement)) tabPage = null;
     renderTabs();
     const realm = REALMS[mapRealm];
@@ -333,7 +218,7 @@ const UI = (() => {
         ${unlock && !st ? `<span class="reward" title="Unlocks ${unlock.name}">${hex(unlock.id)}</span>` : ''}`;
       el.onclick = () => {
         if (!open) { Sfx.denied(); toast('CLEAR THE PREVIOUS STAGE FIRST'); return; }
-        Sfx.click(); const r = mapRealm; Platform.maybeMidgame(() => startStage(r, s), { grace: !boss, light: r === 0 });
+        Sfx.click(); const r = mapRealm; startStage(r, s);
       };
       grid.appendChild(el);
     }
@@ -341,279 +226,16 @@ const UI = (() => {
     fitScreen();
   }
 
-  /* ------------------------------------------------------- Winterfest */
-  function hatThumb(id, size = 34) { return `<canvas class="hat-thumb" data-hat="${id}" width="${size}" height="${size}"></canvas>`; }
-  function drawHatThumbs(root) {
-    root.querySelectorAll('canvas[data-hat]').forEach(cv => {
-      const n = +cv.getAttribute('width'), dpr = Math.min(2, window.devicePixelRatio || 1);
-      cv.width = n * dpr; cv.height = n * dpr; cv.style.width = cv.style.height = n + 'px';
-      const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const sc = n / 52;   // frame the head and hat: the head sits ~100 units above the feet
-      Cosmetics.drawMannequin(g, n / 2 - 1, n * 0.66 + 100 * sc, sc, Cosmetics.colour().id, cv.dataset.hat, 0);
-    });
-  }
-  // the Winterfest chapter screen: event header, reward track, a 2 x 10 stage grid and a detail panel,
-  // in the same panel language as the campaign screens
-  const WF_COL = { gifts: '#f2c46b', snowman: '#8fd3ff', brawl: '#8be0a4', boss: '#ff6b7d' };
-  let wfSel = null;
-  function renderWinterMap() {
-    renderTabs();
-    const ev = Meta.liveEvent();
-    const cleared = WINTER_STAGES.filter(w => winterStars(w.i) > 0).length, stars = WINTER_STAGES.reduce((t, w) => t + winterStars(w.i), 0);
-    const firstOpen = WINTER_STAGES.find(w => !winterStars(w.i)) || WINTER_STAGES[WINTER_COUNT - 1];
-    if (wfSel == null || !winterOpen(wfSel)) wfSel = firstOpen.i;
-    $('realmHead').innerHTML = `<div class="wf-head">
-        <div class="wf-brand">
-          <small class="wf-kicker"><i class="live-dot"></i>LIMITED EVENT · ENDS IN <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b></small>
-          <h3>WINTERFEST</h3>
-          <p>20 stages · new game modes · exclusive hats</p>
-        </div>
-        <div class="wf-stats">
-          <div><b>${cleared}<small>/${WINTER_COUNT}</small></b><span>CLEARED</span></div>
-          <div><b>${stars}<small>/${WINTER_COUNT * 3}</small></b><span>STARS</span></div>
-        </div>
-      </div>`;
-    const grid = $('stageGrid');
-    grid.className = 'stage-grid winter-v2';
-    const track = `<div class="wf-track card ol">
-      <span class="wf-track-l">REWARDS</span>
-      <div class="wf-rail"><div class="wf-bar"><i style="width:${cleared / WINTER_COUNT * 100}%"></i></div>
-      ${Object.entries(WINTER_MILESTONES).map(([i, h]) => { const got = Cosmetics.ownsHat(h); return `<div class="wf-reward ol${got ? ' got' : ''}" style="left:${(+i + 1) / WINTER_COUNT * 100}%" title="${HAT_BY_ID[h].name} · stage ${+i + 1}"><span class="pic">${hatThumb(h, 34)}</span><span class="txt"><b>${HAT_BY_ID[h].name.toUpperCase()}</b><small>${got ? 'EARNED' : 'STAGE ' + (+i + 1)}</small></span></div>`; }).join('')}</div></div>`;
-    const tiles = WINTER_STAGES.map(w => {
-      const open = winterOpen(w.i), st = winterStars(w.i), hat = WINTER_MILESTONES[w.i], M = WINTER_MODES[w.mode];
-      const cls = ['wf-tile', 'ol', w.mode, open ? '' : 'locked', winterDateLocked(w.i) ? 'dated' : '', st ? 'done' : '', w === firstOpen && !st ? 'current' : '', w.i === wfSel ? 'sel' : ''].join(' ');
-      return `<button type="button" class="${cls}" data-i="${w.i}" style="--c:${WF_COL[w.mode]}" title="${M.name}${w.twist !== 'none' ? ' · ' + TWISTS[w.twist].name : ''}">
-        <span class="no">${open ? (w.mode === 'boss' ? ic('crown') : w.i + 1) : ic('lock')}</span>
-        <span class="md">${ic(M.icon)}</span>
-        <span class="st">${[1, 2, 3].map(k => `<i class="${k <= st ? 'on' : ''}"></i>`).join('')}</span>
-        ${winterDateLocked(w.i) ? '<span class="dt">DEC 15</span>' : ''}${hat ? `<span class="rw${Cosmetics.ownsHat(hat) ? ' got' : ''}" title="Reward: ${HAT_BY_ID[hat].name}">${ic('gift')}</span>` : ''}</button>`;
-    }).join('');
-    grid.innerHTML = `${track}<div class="wf-main">
-        <div class="wf-board card ol"><div class="wf-tiles">${tiles}</div>
-          <div class="wf-legend">${['gifts', 'snowman', 'brawl', 'boss'].map(m => `<span style="--c:${WF_COL[m]}"><i></i>${WINTER_MODES[m].name.toUpperCase()}</span>`).join('')}<span class="rwk">${ic('gift')}HAT REWARD</span></div></div>
-        <div class="wf-detail card ol" id="wfDetail"></div>
-      </div>`;
-    Icons.hydrate($('realmHead')); Icons.hydrate(grid); drawHatThumbs(grid);
-    grid.querySelectorAll('.wf-tile').forEach(b => {
-      b.onclick = () => {
-        const i = +b.dataset.i;
-        if (!winterOpen(i)) { Sfx.denied(); toast(winterLockMsg(i)); } else Sfx.click();
-        wfSel = i;
-        grid.querySelectorAll('.wf-tile.sel').forEach(x => x.classList.remove('sel'));
-        b.classList.add('sel');
-        renderWinterDetail();
-      };
-      b.ondblclick = () => { if (winterOpen(+b.dataset.i)) Platform.maybeMidgame(() => startWinter(+b.dataset.i)); };
-    });
-    renderWinterDetail();
-    fitScreen();
-  }
-  function renderWinterDetail() {
-    const det = $('wfDetail');
-    if (!det) return;
-    const w = WINTER_STAGES[wfSel], M = WINTER_MODES[w.mode], open = winterOpen(w.i), st = winterStars(w.i), hat = WINTER_MILESTONES[w.i];
-    const tw = TWISTS[w.twist];
-    const boss = w.mode === 'boss' ? WINTER_BOSSES[w.i < 10 ? 'gloomgrump' : 'frostbeard'] : null;
-    const firstTime = w.i === 0 && !Save.data.winter.tutDone;
-    const gems = 14 + w.i * 2 + (st ? 0 : 20);
-    det.style.setProperty('--c', WF_COL[w.mode]);
-    det.innerHTML = `<div class="wfd-top">
-        <span class="wfd-ic">${ic(M.icon)}</span>
-        <div><small>STAGE ${winterLabel(w.i)}${boss ? ' · BOSS' : ''}</small><h3>${boss ? boss.name.toUpperCase() : M.name.toUpperCase()}</h3></div>
-      </div>
-      <div class="wfd-body">
-        <div class="wfd-row"><span class="k">GOAL</span><span class="v">${firstTime ? 'Guided how-to: grab presents, defend a snowman, see the rewards' : boss ? `${boss.title}. Defeat them` : M.goal(w.n)}</span></div>
-        <div class="wfd-row"><span class="k">MODE</span><span class="v">${M.name}</span></div>
-        <div class="wfd-row"><span class="k">TWIST</span><span class="v">${w.twist === 'none' || firstTime ? 'None' : `<b>${tw.name}</b> · ${tw.desc}`}</span></div>
-        <div class="wfd-row"><span class="k">BEST</span><span class="v stars">${[1, 2, 3].map(k => `<span class="ic${k <= st ? ' on' : ''}" data-icon="star"></span>`).join('')}</span></div>
-        <div class="wfd-row"><span class="k">REWARD</span><span class="v rw">${ic('gem', 'gem')}<b>${gems}</b>${hat ? `<span class="hatrw${Cosmetics.ownsHat(hat) ? ' got' : ''}">${hatThumb(hat, 22)}${HAT_BY_ID[hat].name}${Cosmetics.ownsHat(hat) ? ' · earned' : ''}</span>` : ''}</span></div>
-      </div>
-      <button class="btn primary wfd-play" id="wfdPlay" ${open ? '' : 'disabled'}>${open ? ic('play') : ic('lock')}<b>${open ? (st ? 'PLAY AGAIN' : 'PLAY') : winterLockMsg(w.i)}</b></button>`;
-    Icons.hydrate(det); drawHatThumbs(det);
-    const pb = det.querySelector('#wfdPlay');
-    if (pb && open) pb.onclick = () => { Sfx.click(); Platform.maybeMidgame(() => startWinter(w.i)); };
-  }
-  function startWinter(i) {
-    if (!Meta.winterLive()) { toast('WINTERFEST HAS ENDED'); return; }
-    const tutorial = i === 0 && !Save.data.winter.tutDone;
-    // first time into the event: its intro cinematic plays, then the guided how-to begins
-    if (tutorial && !Save.data.intros.winterfest) { playEventIntro('winterfest', () => startWinter(i)); return; }
-    lastStart = { mode: 'event', i };
-    closeModal(); show(null);
-    Game.start({ mode: 'event', i, tutorial });
-    hudCache = {};
-    buildHud();
-    const w = WINTER_STAGES[i], M = WINTER_MODES[w.mode];
-    setChip('frost', `WINTERFEST ${winterLabel(i)}`);
-    if (tutorial) return;
-    banner(w.mode === 'boss' ? 'BOSS STAGE' : M.name.toUpperCase(), w.mode === 'boss' ? 'boss' : '');
-    setTimeout(() => { if (Game.state === 'play') toast(M.goal(w.n).toUpperCase()); }, 1100);
-    if (w.twist !== 'none') setTimeout(() => { if (Game.state === 'play') toast(`${TWISTS[w.twist].name.toUpperCase()} · ${TWISTS[w.twist].desc}`); }, 3000);
-  }
-  /* ------------------------------------------------------- event intros
-     A short cinematic that plays the first time a player enters an event, before its how-to.
-     For a future event: add an entry here (its backdrop realm, a colour, and its beats), then call
-     playEventIntro('<key>', start) where that event's first stage starts. Each plays once per player
-     (Save.data.intros), and can always be skipped. Beat kinds:
-       line  { t, kicker?, text }        a caption: small kicker over a large line
-       eyes  { t }                       pairs of glowing eyes blinking in the dark at the bottom
-       title { t, text, sub }            the event title, with a light sweep across it
-     t is when the beat starts (s); each lasts until the next one. */
-  const EVENT_INTROS = {
-    winterfest: {
-      realm: () => WINTER_REALM, color: '#bfeaff', accent: '#ff5a6e', len: 12.5,
-      beats: [
-        { t: 0.6, kind: 'line', kicker: 'EVERY DECEMBER', text: 'The islands fall quiet under the snow' },
-        { t: 3.6, kind: 'eyes', kicker: 'BUT IN THE DRIFTS', text: 'Something has been waiting' },
-        { t: 6.6, kind: 'line', kicker: 'THE KRAMPLINGS ARE LOOSE', text: 'And every present is gone' },
-        { t: 9.2, kind: 'title', text: 'WINTERFEST' },
-      ],
-    },
-  };
-  function playEventIntro(key, then) {
-    const I = EVENT_INTROS[key];
-    const finish = () => { Save.data.intros[key] = true; Save.save(); then && then(); };
-    if (!I || matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
-    closeModal();
-    for (const id of ['home', 'map', 'codex', 'forge', 'hub']) $(id).classList.add('hidden');
-    $('hud').classList.add('hidden');
-    Game.idleScene(I.realm());
-    const el = document.createElement('div');
-    el.id = 'cine'; el.style.setProperty('--cc', I.color); el.style.setProperty('--ca', I.accent);
-    el.innerHTML = `<canvas></canvas><i class="cb top"></i><i class="cb bot"></i><div class="cine-cap"><small></small><b></b></div>
-      <div class="ttl"><h1></h1><p></p></div><button class="btn small cine-skip" type="button"><b>SKIP</b></button>`;
-    document.body.appendChild(el);
-    // the trailer shows the event's landscape alone (no arena, no fighters): its backdrop is drawn
-    // straight onto the trailer canvas, framed to cover the screen
-    $('stage').style.visibility = 'hidden';
-    const cv = el.querySelector('canvas'), g = cv.getContext('2d');
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    let land = null;
-    const size = () => {
-      cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-      const k = Math.max(innerWidth / W, innerHeight / H), vw = innerWidth / k, vh = innerHeight / k;
-      land = Backdrop.render(I.realm(), { x0: (W - vw) / 2, y0: (H - vh) / 2, w: vw, h: vh }, Math.min(2, k * dpr));
-    };
-    size(); addEventListener('resize', size);
-    // a few large, soft flakes close to the lens, spread evenly (golden-ratio sequence) in three depths
-    const flakes = Array.from({ length: 36 }, (_, i) => ({ x: (i * 0.618034) % 1, y: (i * 0.754878) % 1, z: [0.4, 0.65, 1][i % 3], ph: i * 1.7 }));
-    // three pairs of eyes, each peeking from the foot of a chosen pine in the mid treeline, opening one
-    // at a time (world positions; mapped through the push-in when drawn)
-    let eyes = null;
-    const pickEyes = () => {
-      const T = WINTER_TREES.slice().sort((a, b) => a.x - b.x);
-      if (!T.length) return [];
-      const at = fx => T.reduce((best, t) => Math.abs(t.x - W * fx) < Math.abs(best.x - W * fx) ? t : best, T[0]);
-      return [[0.3, 0.2], [0.76, 1.15], [0.12, 2.1]].map(([fx, on]) => { const t = at(fx); return { wx: t.x + 4, wy: t.y - t.h * 0.2, on, s: t.h / 100 }; });
-    };
-    const cap = el.querySelector('.cine-cap'), ttl = el.querySelector('.ttl');
-    let t0 = performance.now(), raf = 0, beatIdx = -1, done = false;
-    const end = () => {
-      if (done) return; done = true;
-      cancelAnimationFrame(raf); removeEventListener('resize', size);
-      el.classList.add('out');
-      setTimeout(() => { el.remove(); $('stage').style.visibility = ''; Backdrop.invalidate(); for (const f of Game.dev.all()) f.hidden = false; const hero = Game.dev.player(); if (hero) hero.hidden = false; finish(); }, 600);
-    };
-    el.querySelector('.cine-skip').onclick = () => { Sfx.click(); end(); };
-    Sfx.whoosh();
-    const frame = now => {
-      const t = (now - t0) / 1000;
-      if (t >= I.len) { end(); return; }
-      // an empty landscape: the menu's demo fighters stay out of shot
-      for (const f of Game.dev.all()) f.hidden = true; const hero = Game.dev.player(); if (hero) hero.hidden = true;
-      // the current beat
-      let bi = -1; for (let i = 0; i < I.beats.length; i++) if (t >= I.beats[i].t) bi = i;
-      if (bi !== beatIdx) {
-        beatIdx = bi; const B = I.beats[bi];
-        cap.classList.remove('in'); ttl.classList.remove('in');
-        if (B) {
-          if (B.kind === 'title') { ttl.querySelector('h1').textContent = B.text; ttl.querySelector('p').textContent = B.sub || ''; requestAnimationFrame(() => ttl.classList.add('in')); Sfx.unlock(); }
-          else { cap.querySelector('small').textContent = B.kicker || ''; cap.querySelector('b').textContent = B.text || ''; requestAnimationFrame(() => cap.classList.add('in')); Sfx.whoosh(); }
-        }
-      }
-      const B = I.beats[beatIdx];
-      const W2 = cv.width, H2 = cv.height;
-      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W2, H2);
-      // slow push-in on the landscape (eased), anchored a little below centre
-      let toScr = null;
-      if (land) {
-        const u = Math.min(1, t / I.len), e = 1 - Math.pow(1 - u, 2), z = 1.14 - 0.14 * e;
-        const dw = W2 * z, dh = H2 * z, dx = (W2 - dw) / 2, dy = (H2 - dh) * 0.62 - H2 * 0.03 * (1 - e);
-        g.drawImage(land, dx, dy, dw, dh);
-        const kk = Math.max(innerWidth / W, innerHeight / H), vw = innerWidth / kk, vh = innerHeight / kk, vx = (W - vw) / 2, vy = (H - vh) / 2;
-        toScr = (wx, wy) => [dx + (wx - vx) / vw * dw, dy + (wy - vy) / vh * dh, dw / vw];
-      }
-      // vignette that opens from black at the start and closes at the end
-      const open = Math.min(1, t / 1.4), close = Math.max(0, (t - (I.len - 1)) / 1);
-      const vg = g.createRadialGradient(W2 / 2, H2 * 0.45, Math.min(W2, H2) * (0.15 + 0.4 * open), W2 / 2, H2 * 0.45, Math.max(W2, H2) * 0.75);
-      vg.addColorStop(0, 'rgba(4,6,14,0)'); vg.addColorStop(1, 'rgba(4,6,14,0.85)');
-      g.fillStyle = vg; g.fillRect(0, 0, W2, H2);
-      g.fillStyle = `rgba(4,6,14,${Math.max(1 - open * 1.2, close)})`; g.fillRect(0, 0, W2, H2);
-      // close, soft snow drifting across the lens
-      for (const f of flakes) {
-        const x = ((f.x + t * 0.008 * f.z + Math.sin(t * 0.5 + f.ph) * 0.004) % 1) * W2, y = ((f.y + t * 0.035 * f.z) % 1) * H2, r = f.z * 3.2 * dpr;
-        const fg = g.createRadialGradient(x, y, 0, x, y, r * 2);
-        fg.addColorStop(0, `rgba(238,246,255,${0.2 + f.z * 0.45})`); fg.addColorStop(1, 'rgba(238,246,255,0)');
-        g.fillStyle = fg; g.beginPath(); g.arc(x, y, r * 2, 0, TAU); g.fill();
-      }
-      g.globalAlpha = 1;
-      // eyes in the drifts
-      if (B && B.kind === 'eyes') {
-        const k = Math.min(1, (t - B.t) / 0.8);
-        if (!eyes) eyes = pickEyes();
-        for (const e of eyes) {
-          if (t - B.t < e.on || !toScr) continue;
-          const [x, y, sc] = toScr(e.wx, e.wy), open = Math.min(1, (t - B.t - e.on) / 0.35);
-          const blink = (((t - B.t - e.on) % 2.6) > 2.45 ? 0.1 : 1) * open, r = 2.6 * sc * e.s, gap = 9 * sc * e.s;
-          for (const dx of [-gap / 2, gap / 2]) {
-            g.globalAlpha = k * blink * 0.5; Glow.draw(g, I.accent, x + dx, y, r * 6, 1);
-            g.globalAlpha = k * blink; g.fillStyle = '#ffd2d8'; g.beginPath(); g.ellipse(x + dx, y, r, r * 0.55 * open, 0, 0, TAU); g.fill();
-          }
-        }
-        g.globalAlpha = 1;
-      }
-      // the title's light sweep
-      if (B && B.kind === 'title') {
-        const u = (t - B.t) / 1.6;
-        if (u > 0 && u < 1) {
-          const sx = (-0.3 + u * 1.6) * W2;
-          const lg = g.createLinearGradient(sx - 160 * dpr, 0, sx + 160 * dpr, 0);
-          lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,0.22)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
-          g.globalCompositeOperation = 'lighter'; g.fillStyle = lg; g.fillRect(0, H2 * 0.3, W2, H2 * 0.3); g.globalCompositeOperation = 'source-over';
-        }
-      }
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-  }
-
-  // the first-time how-to: cards between its three short parts (the game pauses on each)
-  const WF_CARDS = {
-    welcome: { icon: 'snow', title: 'WELCOME TO WINTERFEST', text: 'Winterfest is here all December, with its own 20-stage chapter and new game modes. Each stage shows its goal at the top of the screen.',
-      extra: () => `<div class="wf-modes">${['gifts', 'snowman', 'brawl', 'boss'].map(m => `<div>${ic(WINTER_MODES[m].icon)}<b>${WINTER_MODES[m].name.toUpperCase()}</b></div>`).join('')}</div><p class="wf-next">First up: <b>Gift Rush</b>. Grab the 3 glowing presents.</p>`, btn: 'GRAB THE PRESENTS' },
-    snowman: { icon: 'snowman', title: 'SNOWMAN DEFENCE', text: 'Kramplings march on the snowman to smash it. Knock them away and keep it standing until the timer runs out. If it falls, the stage is lost.', btn: 'DEFEND IT' },
-    rewards: { icon: 'gift', title: 'EXCLUSIVE REWARDS', text: 'Clear stages 5, 10, 15 and 20 to win exclusive hats. Daily Winterfest quests pay Snowflakes: trade them in the Event tab for exclusive colours and the Pom Beanie. Everything you earn is yours to keep.',
-      extra: () => `<div class="wf-prizes">${Object.values(WINTER_MILESTONES).map(h => hatThumb(h, 46)).join('')}${COLOURS.filter(c => c.event).map(c => `<span class="sw" style="--c:${c.body}"></span>`).join('')}</div>`, btn: 'START WINTERFEST' },
-  };
-  function eventCard(key, go) {
-    const C = WF_CARDS[key];
-    modal(`<div class="wf-card-ic">${ic(C.icon)}</div><h2>${C.title}</h2><p class="tip">${C.text}</p>${C.extra ? C.extra() : ''}
-      <div class="actions"><button class="btn primary" id="wfGo"><b>${C.btn}</b></button></div>`, sh => {
-      drawHatThumbs(sh);
-      sh.querySelector('#wfGo').onclick = () => { Sfx.click(); closeModal(); go(); if (key === 'welcome') toast('GRAB THE 3 PRESENTS'); };
-    }, 'wf-card');
-  }
-
   /* --------------------------------------------------- element browser */
   // Shared by the Elements screen and the loadout picker. Built to stay readable with
   // any number of elements: a search box, filter chips with live counts, an A-Z sort and
   // a dense auto-filling grid of tiles that scrolls on its own while the rest stays put.
-  const SHOWS = [['all', 'ALL'], ['owned', 'OWNED'], ['locked', 'LOCKED'], ['event', 'EVENT']];
+  const SHOWS = [['all', 'ALL'], ['owned', 'OWNED'], ['locked', 'LOCKED']];
   const TYPES = [['all', 'ANY'], ['melee', 'MELEE'], ['ranged', 'RANGED']];
   const mainType = e => (e.moves[0].type === 'melee' ? 'melee' : 'ranged');
   function elMatch(e, f, skipShow) {
     const open = Save.elementOpen(e.id);
-    if (!skipShow && ((f.show === 'owned' && !open) || (f.show === 'locked' && open) || (f.show === 'event' && !e.event))) return false;
+    if (!skipShow && ((f.show === 'owned' && !open) || (f.show === 'locked' && open))) return false;
     if (f.type !== 'all' && mainType(e) !== f.type) return false;
     const q = f.q.trim().toLowerCase();
     if (q && !(e.name.toLowerCase().includes(q) || e.moves.some(m => m.name.toLowerCase().includes(q)))) return false;
@@ -626,7 +248,7 @@ const UI = (() => {
   }
   function chipsHtml(f) {
     const pool = ELEMENTS.filter(e => elMatch(e, f, true));
-    const n = { all: pool.length, owned: pool.filter(e => Save.elementOpen(e.id)).length, event: pool.filter(e => e.event).length };
+    const n = { all: pool.length, owned: pool.filter(e => Save.elementOpen(e.id)).length };
     n.locked = n.all - n.owned;
     return `<div class="chips show" role="group" aria-label="Show">${SHOWS.map(([k, l]) => `<button type="button" class="chip${f.show === k ? ' on' : ''}" data-show="${k}" aria-pressed="${f.show === k}">${l}<i>${n[k]}</i></button>`).join('')}</div>
       <div class="chips tail"><button type="button" class="chip${f.type !== 'all' ? ' on' : ''}" data-type title="Main attack: tap to cycle">${ic(f.type === 'melee' ? 'fist' : f.type === 'ranged' ? 'fireball' : 'swirl')}${TYPES.find(t => t[0] === f.type)[1]}</button><button type="button" class="chip" data-sort title="Sort order: tap to switch">${ic('ranks')}${f.sort === 'name' ? 'A–Z' : 'PRICE'}</button></div>`;
@@ -650,11 +272,9 @@ const UI = (() => {
   }
   function tileHtml(e, { on = false, slot = 0 } = {}) {
     const open = Save.elementOpen(e.id);
-    const cost = open ? '' : e.event
-      ? `<i class="et-cost ev">${ic('token')}${e.tokenPrice}</i>`
-      : `<i class="et-cost">${ic('gem', 'gem')}${fmt(e.price)}</i>`;
-    return `<button type="button" class="et${on ? ' on' : ''}${open ? '' : ' locked'}${e.event ? ' event' : ''}" data-el="${e.id}" style="--c:${e.color}" title="${e.name}" aria-label="${e.name}${open ? '' : ', locked'}${slot ? ', equipped in slot ' + slot : ''}">
-      ${hex(e.id, open ? '' : 'locked')}<b${e.name.length > 9 ? ' class="long"' : ''}>${e.name.toUpperCase()}</b>${cost}${slot ? `<i class="et-slot">${slot}</i>` : ''}${open ? '' : `<span class="et-lock">${ic('lock')}</span>`}${e.event ? '<i class="et-ev" aria-hidden="true"></i>' : ''}</button>`;
+    const cost = open ? '' : `<i class="et-cost">${ic('gem', 'gem')}${fmt(e.price)}</i>`;
+    return `<button type="button" class="et${on ? ' on' : ''}${open ? '' : ' locked'}" data-el="${e.id}" style="--c:${e.color}" title="${e.name}" aria-label="${e.name}${open ? '' : ', locked'}${slot ? ', equipped in slot ' + slot : ''}">
+      ${hex(e.id, open ? '' : 'locked')}<b${e.name.length > 9 ? ' class="long"' : ''}>${e.name.toUpperCase()}</b>${cost}${slot ? `<i class="et-slot">${slot}</i>` : ''}${open ? '' : `<span class="et-lock">${ic('lock')}</span>`}</button>`;
   }
   const emptyHtml = f => `<div class="et-empty">${ic('search')}<b>NO MATCHES</b><small>${f.q ? `Nothing called "${esc(f.q)}"` : 'Nothing fits these filters'}</small></div>`;
 
@@ -756,13 +376,11 @@ const UI = (() => {
     if (!els) renderShop();
     fitScreen();
   }
-  const tokIc = () => ic('snow', 'tok');
   function shopStatus(kind, def) {
     const owned = kind === 'hat' ? Cosmetics.ownsHat(def.id) : Cosmetics.ownsColour(def.id);
     const worn = kind === 'hat' ? Cosmetics.hat() === def.id : Cosmetics.colour().id === def.id;
     if (worn) return `<span class="sh-st worn">${ic('check')}WORN</span>`;
     if (owned) return '<span class="sh-st owned">OWNED</span>';
-    if (def.event) return `<span class="sh-st ev">${tokIc()}${def.tokens ? def.tokens : 'EVENT'}</span>`;
     return `<span class="sh-st price${Save.data.essence >= def.price ? ' can' : ''}">${ic('gem', 'gem')}${def.price}</span>`;
   }
   // shop item art: static on the cards and slots, gently animated in the detail panel
@@ -798,8 +416,8 @@ const UI = (() => {
     } else {
       const kind = shopTab === 'hats' ? 'hat' : 'colour', list = shopTab === 'hats' ? HATS : COLOURS;
       grid.className = 'shop-grid ' + shopTab;
-      grid.innerHTML = (kind === 'hat' ? [`<button type="button" class="sh-card none${!Cosmetics.hat() ? ' worn-c' : ''}${shopSel.hats === null ? ' on' : ''}" data-id=""><canvas class="sh-thumb" data-thumb="hat:"></canvas><b>NONE</b>${!Cosmetics.hat() ? `<span class="sh-st worn">${ic('check')}WORN</span>` : '<span class="sh-st owned">TAKE OFF</span>'}</button>`] : []).concat(list.map(d => `<button type="button" class="sh-card${(shopTab === 'hats' ? shopSel.hats : shopSel.colours) === d.id ? ' on' : ''}${d.event ? ' event' : ''}" data-id="${d.id}">
-        ${d.event ? `<span class="sh-flag">${ic('snow')}</span>` : ''}<canvas class="sh-thumb" data-thumb="${kind}:${d.id}"></canvas><b>${d.name.toUpperCase()}</b>${shopStatus(kind, d)}</button>`)).join('');
+      grid.innerHTML = (kind === 'hat' ? [`<button type="button" class="sh-card none${!Cosmetics.hat() ? ' worn-c' : ''}${shopSel.hats === null ? ' on' : ''}" data-id=""><canvas class="sh-thumb" data-thumb="hat:"></canvas><b>NONE</b>${!Cosmetics.hat() ? `<span class="sh-st worn">${ic('check')}WORN</span>` : '<span class="sh-st owned">TAKE OFF</span>'}</button>`] : []).concat(list.map(d => `<button type="button" class="sh-card${(shopTab === 'hats' ? shopSel.hats : shopSel.colours) === d.id ? ' on' : ''}" data-id="${d.id}">
+        <canvas class="sh-thumb" data-thumb="${kind}:${d.id}"></canvas><b>${d.name.toUpperCase()}</b>${shopStatus(kind, d)}</button>`)).join('');
       // static thumbnails: the hero wearing it (hats on the current colour, colours with the current hat)
       grid.querySelectorAll('canvas[data-thumb]').forEach(cv => {
         const [k, id] = cv.dataset.thumb.split(':');
@@ -822,13 +440,6 @@ const UI = (() => {
     renderShopDetail();
     document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
   }
-  // a random item for a rewarded ad, every few hours (items are never event exclusives)
-  function freeItemRow() {
-    if (!Platform.rewardedAvailable) return '';
-    const left = (Save.data.ads.freeItemAt || 0) + FREE_ITEM_GAP - Date.now();
-    return left > 0 ? `<div class="sd-free"><span>NEXT FREE ITEM IN <b>${Meta.fmtLeft(left)}</b></span></div>`
-      : `<div class="sd-free"><span>A random item, on us</span>${adBtn('sdFree', 'FREE ITEM', ' small')}</div>`;
-  }
   function renderShopDetail() {
     const det = $('shopDetail');
     if (shopTab === 'items') {
@@ -841,18 +452,10 @@ const UI = (() => {
             <button class="btn${Save.data.essence >= it.price ? ' primary' : ''}" id="sdBuy">${ic('gem')}<b>BUY · ${it.price}</b></button>
             <button class="btn${isArmed ? ' primary' : ''}" id="sdArm" ${!n && !isArmed ? 'disabled' : ''}><b>${isArmed ? 'ARMED · TAP TO DISARM' : 'ARM FOR NEXT RUN'}</b></button>
           </div>
-          ${freeItemRow()}
           <div class="sd-slots"><small>ARMED FOR YOUR NEXT RUN (${armed.length}/${ITEM_ARM_MAX})</small><div>${[0, 1].map(k => armed[k] ? `<span class="slot" style="--c:${ITEM_BY_ID[armed[k]].color}"><canvas data-item="${armed[k]}"></canvas>${ITEM_BY_ID[armed[k]].name.toUpperCase()}</span>` : '<span class="slot empty">EMPTY</span>').join('')}</div>
-          <p class="fine">Armed items are used up when your next stage, Endless run or Winterfest stage starts. They are never used in the Arena.</p></div>
+          <p class="fine">Armed items are used up when your next stage, Endless run or Rift run starts.</p></div>
         </div>`;
       Icons.hydrate(det); paintItems(det); liveItem(det.querySelector('#sdItem'), it.id);
-      const fr = det.querySelector('#sdFree');
-      if (fr) fr.onclick = () => { Sfx.click(); fr.disabled = true; Platform.rewarded(ok => {
-        if (!ok) { fr.disabled = false; toast('AD UNAVAILABLE'); return; }
-        const pickIt = pick(ITEMS); Save.data.items.n[pickIt.id] = (Save.data.items.n[pickIt.id] || 0) + 1;
-        Save.data.ads.freeItemAt = Date.now(); Save.save();
-        Sfx.unlock(); toast(`YOU GOT ${pickIt.name.toUpperCase()}`); renderShop();
-      }); };
       det.querySelector('#sdBuy').onclick = () => {
         if (Cosmetics.buyItem(it.id)) { Sfx.pickup(); toast(`PURCHASED ${it.name.toUpperCase()}`); renderShop(); }
         else needGems(it.price - Save.data.essence, () => renderShop());
@@ -868,18 +471,15 @@ const UI = (() => {
     const def = id ? (kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id]) : null;
     const owned = !def || (kind === 'hat' ? Cosmetics.ownsHat(id) : Cosmetics.ownsColour(id));
     const worn = kind === 'hat' ? Cosmetics.hat() === id : Cosmetics.colour().id === id;
-    const evLive = Meta.winterLive();
     let btns = '';
     if (!def) btns = `<button class="btn${Cosmetics.hat() ? ' primary' : ''}" id="sdEquip" ${Cosmetics.hat() ? '' : 'disabled'}><b>${Cosmetics.hat() ? 'TAKE OFF YOUR HAT' : 'NOTHING WORN'}</b></button>`;
     else if (owned) btns = worn ? (kind === 'hat' ? '<button class="btn" id="sdUnequip"><b>TAKE OFF</b></button>' : '<button class="btn" disabled><b>WORN</b></button>') : '<button class="btn primary" id="sdEquip"><b>WEAR IT</b></button>';
-    else if (def.event) btns = evLive ? `<button class="btn primary" id="sdEvent">${ic('snow')}<b>GO TO WINTERFEST</b></button>` : '<button class="btn" disabled><b>RETURNS IN DECEMBER</b></button>';
     else btns = `<button class="btn${Save.data.essence >= def.price ? ' primary' : ''}" id="sdBuy">${ic('gem')}<b>BUY · ${def.price}</b></button>`;
-    const how = def && def.event ? (def.how ? def.how + '.' : `Trade ${def.tokens} Snowflakes in the Winterfest token shop.`) : '';
     det.innerHTML = `<div class="sd-preview"><canvas id="sdCanvas"></canvas></div>
       <div class="sd-body">
-        <small class="kicker">${def && def.event ? `${ic('snow')}WINTERFEST EXCLUSIVE` : kind === 'hat' ? 'ACCESSORY' : 'CHARACTER COLOUR'}</small>
+        <small class="kicker">${kind === 'hat' ? 'ACCESSORY' : 'CHARACTER COLOUR'}</small>
         <h3>${def ? def.name.toUpperCase() : 'NO HAT'}</h3>
-        <p>${def && def.event ? `Exclusive to Winterfest (every December). ${how}` : kind === 'hat' ? (def ? 'Worn on your hero in every fight.' : 'Go bare-headed: just your spirit band.') : 'Your hero\'s body colour in every fight.'}</p>
+        <p>${kind === 'hat' ? (def ? 'Worn on your hero in every fight.' : 'Go bare-headed: just your spirit band.') : 'Your hero\'s body colour in every fight.'}</p>
         <div class="sd-btns">${btns}</div>
       </div>`;
     Icons.hydrate(det);
@@ -892,7 +492,6 @@ const UI = (() => {
     });
     on('#sdEquip', () => { Sfx.click(); Cosmetics.equip(kind, def ? id : null); renderShop(); });
     on('#sdUnequip', () => { Sfx.click(); Cosmetics.equip('hat', null); renderShop(); });
-    on('#sdEvent', () => { Sfx.click(); openHub('event'); });
   }
   function renderCodex() { renderCodexList(); renderCodexDetail(); }
   function renderCodexList() {
@@ -910,13 +509,6 @@ const UI = (() => {
     });
     $('codexCount').textContent = Save.unlockedElements().length + '/' + ELEMENTS.length;
   }
-  // Locked element: watch one ad to try it for the next stage, Arena match or Endless run.
-  // One trial at a time and a few a day; the button is simply absent otherwise (or with an ad blocker).
-  function trialBtn(e) {
-    if (Save.trial === e.id) return '<button class="btn small primary" disabled><b>TRIAL READY</b></button>';
-    if (!Platform.rewardedAvailable || Save.trial || Save.trialsLeft() <= 0) return '';
-    return `<button class="btn small primary rw-offer" id="tryEl">${adTag()}<b>TRY ONCE</b></button>`;
-  }
   function renderCodexDetail() {
     const e = ELEMENT_BY_ID[codexSel] || ELEMENTS[0];
     const open = Save.elementOpen(e.id);
@@ -925,19 +517,13 @@ const UI = (() => {
     const det = $('codexDetail');
     det.style.setProperty('--c', e.color);
     let unlock = '';
-    if (!open && e.event) {
-      const ev = Meta.elementEvent(e.id);
-      unlock = `<div class="buy-row ev" style="--ec:${ev ? ev.color : e.color}">${ic('token')}<p>${!ev ? 'Exclusive to an event.'
-        : ev.live ? `Exclusive to the <b>${ev.name}</b> event, live for <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b>. Earn tokens from event quests and Arena matches.`
-        : ev.upcoming ? `Exclusive to the <b>${ev.name}</b> event, which starts in <b data-until="${ev.start}">${Meta.fmtLeft(ev.start - Date.now())}</b>.`
-        : `Exclusive to the <b>${ev.name}</b> event, which has ended.`}</p>${ev && ev.live ? '<button class="btn primary" id="goEvent"><b>GO TO EVENT</b></button>' : ''}</div>`;
-    } else if (!open) {
+    if (!open) {
       unlock = `<div class="buy-row"><p>Unlock ${e.name} with gems from battles, pickups and stage clears.</p><button class="btn${Save.data.essence >= e.price ? ' primary' : ''}" id="buyEl">${ic('gem')}<b>UNLOCK · ${e.price}</b></button></div>`;
     }
-    const tags = [mainType(e) === 'melee' ? '<span class="melee">MELEE</span>' : '<span class="ranged">RANGED</span>', e.event ? '<span class="evt">EVENT EXCLUSIVE</span>' : '', slot ? `<span class="eq">EQUIPPED · SLOT ${slot}</span>` : ''].join('');
+    const tags = [mainType(e) === 'melee' ? '<span class="melee">MELEE</span>' : '<span class="ranged">RANGED</span>', slot ? `<span class="eq">EQUIPPED · SLOT ${slot}</span>` : ''].join('');
     det.innerHTML = `
       <div class="cd-head">${hex(e.id, open ? '' : 'locked')}<div class="cd-title"><h3>${e.name.toUpperCase()}</h3><div class="cd-tags">${tags}</div><p>${e.blurb}</p></div>
-        <div class="cd-btns"><button class="btn small preview-btn" id="previewEl">${ic('play')}<b>PREVIEW</b></button>${open ? `<button class="btn small${slot ? '' : ' primary'}" id="equipEl"><b>${slot ? 'UNEQUIP' : 'EQUIP'}</b></button>` : trialBtn(e)}</div></div>
+        <div class="cd-btns"><button class="btn small preview-btn" id="previewEl">${ic('play')}<b>PREVIEW</b></button>${open ? `<button class="btn small${slot ? '' : ' primary'}" id="equipEl"><b>${slot ? 'UNEQUIP' : 'EQUIP'}</b></button>` : ''}</div></div>
       ${unlock}
       <div class="kit">${e.moves.map((mv, i) => `
         <div class="kit-card k${i}${open ? '' : ' locked'}">
@@ -973,13 +559,6 @@ const UI = (() => {
       Sfx.click(); Save.setLoadout(l); applyAccentTheme(); renderCodex();
       toast(l.includes(e.id) ? `${e.name.toUpperCase()} EQUIPPED` : `${e.name.toUpperCase()} UNEQUIPPED`);
     };
-    const tr = det.querySelector('#tryEl');
-    if (tr) tr.onclick = () => { Sfx.click(); tr.disabled = true; Platform.rewarded(ok => {
-      if (ok) { Save.setTrial(e.id); Sfx.unlock(); toast(`${e.name.toUpperCase()} TRIAL READY · NEXT STAGE, ARENA MATCH OR ENDLESS RUN`); renderCodex(); }
-      else { tr.disabled = false; toast('AD UNAVAILABLE'); }
-    }); };
-    const go = det.querySelector('#goEvent');
-    if (go) go.onclick = () => { Sfx.click(); openHub('event'); };
     const buy = det.querySelector('#buyEl');
     if (buy) buy.onclick = () => {
       if (Save.buyElement(e.id)) {
@@ -1019,136 +598,37 @@ const UI = (() => {
     if (previewFrom === 'hub') renderHub(); else renderCodex();
   }
 
-  /* ---------------------------------------------------------- live hub */
-  // tier emblem: a shield in the tier colour with its division
-  let badgeN = 0;
-  function tierBadge(t, cls = '') {
-    const id = 'tb' + (++badgeN);
-    const mark = t.div < 0 ? '' : t.div ? `<text x="24" y="26" text-anchor="middle" dominant-baseline="central" font-size="${t.div === 3 ? 12 : 14}" font-weight="900" fill="#fff" font-family="Rubik, sans-serif">${['', 'I', 'II', 'III'][t.div]}</text>`
-      : '<path d="m24 18 2.6 5.4 5.9.8-4.3 4.1 1 5.9L24 31.4l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="#fff"/>';
-    return `<svg class="tier-badge ${cls}" viewBox="0 0 48 52" aria-label="${t.label}" role="img"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.color}"/><stop offset="1" stop-color="${mixHex(t.color, '#101320', 0.55)}"/></linearGradient></defs>
-      <path d="M24 2 44 9v17c0 12-9 20-20 24C13 46 4 38 4 26V9z" fill="url(#${id})" stroke="rgba(255,255,255,.55)" stroke-width="2"/>
-      <path d="M24 8 38 13v13c0 8.5-6 14.5-14 17.5C16 40.5 10 34.5 10 26V13z" fill="rgba(0,0,0,.24)"/>${mark}</svg>`;
-  }
-  const QUEST_ICON = { kills: 'sword', ringouts: 'burst', stages: 'map', stars3: 'star', duels: 'swords', duelWins: 'trophy', endlessKills: 'infinity', combo: 'bolt', gems: 'gem' };
+  /* ----------------------------------------------------------- journal */
+  // the Journal: today's quests and your own records (nothing here is shared with anyone)
+  const QUEST_ICON = { kills: 'sword', ringouts: 'burst', stages: 'map', stars3: 'star', riftFloors: 'rift', endlessKills: 'infinity', combo: 'bolt', gems: 'gem', parries: 'ward', steps: 'dash', breaks: 'crush', flowS: 'swirl' };
   const until = (ts, pre = '') => `<b data-until="${ts}" data-pre="${pre}">${pre}${Meta.fmtLeft(ts - Date.now())}</b>`;
-  function questRow(q, reward, claimAttr, swap) {
+  function questRow(q, reward, claimAttr) {
     const pct = Math.round(q.prog / q.n * 100);
     const icon = q.el ? hex(q.el) : `<span class="q-ic">${ic(QUEST_ICON[q.type] || 'scroll')}</span>`;
     const right = q.claimed ? `<span class="q-done">${ic('check')}</span>`
       : q.done ? `<button class="btn small primary claim" ${claimAttr}>${reward}<b>CLAIM</b></button>`
-      : `<span class="q-rw">${reward}</span>${swap ? `<button class="btn small rw-offer q-swap" data-swap="${q.i}" title="Watch a short ad to swap this quest (once a day)">${adTag()}<b>SWAP</b></button>` : ''}`;
+      : `<span class="q-rw">${reward}</span>`;
     return `<div class="quest${q.done ? ' done' : ''}${q.claimed ? ' claimed' : ''}">${icon}
       <div class="q-body"><b>${q.text}</b><div class="q-bar"><i style="width:${pct}%"></i></div><small>${fmt(q.prog)} / ${fmt(q.n)}</small></div>${right}</div>`;
   }
   const gemRw = n => `<span class="rw">${ic('gem', 'gem')}${n}</span>`;
-  const tokRw = n => `<span class="rw tok">${ic('token')}${n}</span>`;
 
-  let hubTab = 'event';
+  let hubTab = 'quests';
   function openHub(tab) { if (tab) hubTab = tab; show('hub'); renderHub(); }
   function renderHub() {
     const c = Meta.claimable();
     $('hubTabs').querySelectorAll('button').forEach(b => {
       b.classList.toggle('active', b.dataset.tab === hubTab);
       const dot = b.querySelector('.dot');
-      if (dot) dot.classList.toggle('hidden', !(b.dataset.tab === 'event' ? c.event : c.daily));
+      if (dot) dot.classList.toggle('hidden', !c.daily);
       b.onclick = () => { Sfx.click(); hubTab = b.dataset.tab; renderHub(); };
     });
     const body = $('hubBody');
-    body.innerHTML = hubTab === 'event' ? eventTab() : hubTab === 'quests' ? questsTab() : ranksTab();
-    if (hubTab === 'ranks') loadLeaderboard();
-    Icons.hydrate(body); Icons.hydrate($('hubTabs')); drawHatThumbs(body);
+    body.innerHTML = hubTab === 'records' ? recordsTab() : questsTab();
+    Icons.hydrate(body); Icons.hydrate($('hubTabs'));
     document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
     bindHub(body);
     fitScreen();
-  }
-
-  function eventTab() {
-    const st = Meta.eventState();
-    if (!st) return `<div class="hub-empty card">${ic('clock')}<h3>NO EVENT RIGHT NOW</h3><p>There's no event running at the moment. New events bring exclusive rewards, event quests and tokens. Check back soon.</p></div>`;
-    if (st.ev.kind === 'winterfest') return winterTab(st);
-    const ev = st.ev, el = ELEMENT_BY_ID[ev.element];
-    const pct = Math.min(100, Math.round(st.tokens / st.price * 100));
-    const doneN = st.quests.filter(q => q.claimed).length;
-    const cta = st.owned
-      ? `<button class="btn primary" id="evEquip"><b>${Save.loadout().includes(el.id) ? 'EQUIPPED' : 'EQUIP ' + NAME(el.id)}</b></button>`
-      : `<button class="btn${st.tokens >= st.price ? ' primary' : ''}" id="evBuy">${ic('token')}<b>UNLOCK · ${st.price}</b></button>`;
-    return `<div class="hub-grid event-tab" style="--ec:${ev.color};--ed:${ev.deep}">
-      <div class="ev-hero card">
-        <div class="ev-art" style="background:radial-gradient(60% 50% at 50% 46%, ${ev.color}40, transparent 72%), linear-gradient(180deg, #171c2c, #0b0e16)">
-          <span class="ev-glow" style="background:radial-gradient(closest-side, ${ev.color}66, ${ev.deep}22 60%, transparent)"></span>
-          <span class="ev-grid" style="background-image:linear-gradient(${ev.color}55 1px, transparent 1px), linear-gradient(90deg, ${ev.deep}55 1px, transparent 1px)"></span>
-          ${hex(el.id, 'ev-hex')}<span class="ev-floor"></span></div>
-        <div class="ev-info">
-          <span class="kicker"><i class="live-dot"></i>LIVE EVENT · ENDS IN ${until(ev.end)}</span>
-          <h3>${ev.name.toUpperCase()}</h3>
-          <p class="ev-tag">${ev.tagline}</p>
-          <div class="ev-el"><small>EXCLUSIVE SPIRIT</small><b>${NAME(el.id)}</b><div class="ev-moves">${el.moves.map((mv, i) => `<span class="ev-move" title="${mv.name}"><span class="move-ic" style="--c:${el.color};--d:${el.deep}">${ic(mv.icon)}</span><small>${SLOT_LABEL[i]}</small><b>${mv.name.toUpperCase()}</b></span>`).join('')}</div></div>
-          <div class="ev-progress" data-part="evprog">
-            <div class="tok-line"><span class="tok-bal">${ic('token')}<b>${fmt(st.tokens)}</b><small>/ ${st.price} TOKENS</small></span>${st.owned ? `<span class="owned">${ic('check')}OWNED</span>` : ''}</div>
-            <div class="bar-track"><i style="width:${st.owned ? 100 : pct}%"></i></div>
-          </div>
-          <div class="ev-cta" data-part="evcta">${cta}<button class="btn" id="evPreview">${ic('play')}<b>PREVIEW</b></button></div>
-        </div>
-      </div>
-      <div class="hub-col">
-        <div class="card panel">
-          <div class="panel-head"><h4>${ic('scroll')}DAILY EVENT QUESTS</h4><small>NEW QUESTS IN ${until(st.refresh)}</small></div>
-          <div class="quest-list" data-part="evq">${st.quests.map(q => questRow(q, tokRw(q.tokens), `data-evq="${q.i}"`)).join('')}</div>
-          <p class="fine" data-part="evqn">${doneN}/${st.quests.length} claimed today · up to ${st.quests.reduce((t, q) => t + q.tokens, 0)} tokens a day</p>
-        </div>
-        <div class="card panel">
-          <div class="panel-head"><h4>${ic('shop')}TOKEN SHOP</h4></div>
-          <div class="shop-row" data-part="shop"><span class="q-ic gemc">${ic('gem')}</span><div><b>GEM CACHE</b><small>+${st.cache.gems} gems · buy as often as you like</small></div><button class="btn small${st.tokens >= st.cache.cost ? ' primary' : ''}" id="evCache">${ic('token')}<b>${st.cache.cost}</b></button></div>
-          <p class="fine">Tokens come only from daily event quests. They expire when the event ends. Bond with the spirit before then: it's only available during this event, and it's yours to keep.</p>
-        </div>
-      </div>
-    </div>`;
-  }
-
-  function winterTab(st) {
-    const ev = st.ev, ch = st.chapter, doneN = st.quests.filter(q => q.claimed).length;
-    const snow = n => `<span class="tok-rw">${ic('snow')}<b>${n}</b></span>`;
-    const rewards = Object.entries(WINTER_MILESTONES).map(([i, h]) => {
-      const got = Cosmetics.ownsHat(h);
-      return `<div class="wfh-rw ol${got ? ' got' : ''}"><span class="pic">${hatThumb(h, 40)}</span><div><b>${HAT_BY_ID[h].name.toUpperCase()}</b><small>${got ? `${ic('check')}EARNED` : 'CLEAR STAGE ' + (+i + 1)}</small></div></div>`;
-    }).join('');
-    const shop = st.shop.map(it => {
-      const preview = it.kind === 'hat' ? hatThumb(it.id, 52) : `<span class="sw" style="--c:${COLOUR_BY_ID[it.id].body}"></span>`;
-      return `<div class="wfh-item ol${it.owned ? ' owned' : ''}"><span class="pv">${preview}</span><b>${it.name.toUpperCase()}</b><small>${it.kind === 'hat' ? 'HAT' : 'COLOUR'}</small>
-        ${it.owned ? `<span class="own">${ic('check')}OWNED</span>` : `<button class="btn small${st.tokens >= it.cost ? ' primary' : ''}" data-wfbuy="${it.kind}:${it.id}">${ic('snow')}<b>${it.cost}</b></button>`}</div>`;
-    }).join('') + `<div class="wfh-item ol cache"><span class="pv"><span class="q-ic gemc">${ic('gem')}</span></span><b>GEM CACHE</b><small>+${st.cache.gems} GEMS</small><button class="btn small${st.tokens >= st.cache.cost ? ' primary' : ''}" id="evCache">${ic('snow')}<b>${st.cache.cost}</b></button></div>`;
-    return `<div class="hub-grid event-tab wfh">
-      <div class="hub-col wfh-left">
-        <div class="wfh-hero ol">
-          <div class="wfh-banner"><span class="aur"></span><span class="mark">${ic('snow')}</span>
-            <div class="ttl"><small><i class="live-dot"></i>LIMITED EVENT · ENDS IN <b data-until="${ev.end}">${Meta.fmtLeft(ev.end - Date.now())}</b></small><h3>WINTERFEST</h3></div></div>
-          <p class="wfh-tag">${ev.tagline}</p>
-          <div class="wfh-stats">
-            <div><b>${ch.cleared}<small>/${ch.total}</small></b><span>STAGES CLEARED</span></div>
-            <div><b>${ch.stars}<small>/${ch.total * 3}</small></b><span>STARS</span></div>
-            <div data-part="evbal"><b class="tk">${ic('snow')}${fmt(st.tokens)}</b><span>SNOWFLAKES</span></div>
-          </div>
-          <div class="wfh-sec">CHAPTER REWARDS</div>
-          <div class="wfh-rws">${rewards}</div>
-          <div class="wfh-sec wfh-msec">GAME MODES</div>
-          <div class="wfh-modes">${['gifts', 'snowman', 'brawl', 'boss'].map(m => `<span style="--c:${WF_COL[m]}">${ic(WINTER_MODES[m].icon)}<b>${WINTER_MODES[m].name.toUpperCase()}</b></span>`).join('')}</div>
-          <button class="btn primary wfh-play" id="wfPlay">${ic('play')}<b>${ch.cleared ? 'CONTINUE' : 'PLAY'} WINTERFEST</b></button>
-        </div>
-      </div>
-      <div class="hub-col">
-        <div class="card panel ol wfh-panel">
-          <div class="panel-head"><h4>${ic('scroll')}DAILY QUESTS</h4><small>NEW IN ${until(st.refresh)}</small></div>
-          <div class="quest-list" data-part="evq">${st.quests.map(q => questRow(q, snow(q.tokens), `data-evq="${q.i}"`)).join('')}</div>
-          <p class="fine" data-part="evqn">${doneN}/${st.quests.length} claimed today · up to ${st.quests.reduce((t, q) => t + q.tokens, 0)} Snowflakes a day</p>
-        </div>
-        <div class="card panel ol wfh-panel">
-          <div class="panel-head"><h4>${ic('shop')}SNOWFLAKE SHOP</h4><small>EXCLUSIVE · YOURS TO KEEP</small></div>
-          <div class="wfh-shop" data-part="shop">${shop}</div>
-          <p class="fine">Snowflakes come only from Winterfest quests and melt when the event ends.</p>
-        </div>
-      </div>
-    </div>`;
   }
 
   function questsTab() {
@@ -1157,144 +637,57 @@ const UI = (() => {
     return `<div class="hub-grid quests-tab">
       <div class="card panel">
         <div class="panel-head"><h4>${ic('scroll')}DAILY QUESTS</h4><small>NEW QUESTS IN ${until(Date.now() + d.left)}</small></div>
-        <div class="quest-list" data-part="dq">${d.list.map(q => questRow(q, gemRw(q.gems), `data-dq="${q.i}"`, d.canReroll && Platform.rewardedAvailable && !q.done && !q.claimed)).join('')}</div>
+        <div class="quest-list" data-part="dq">${d.list.map(q => questRow(q, gemRw(q.gems), `data-dq="${q.i}"`)).join('')}</div>
         <div data-part="bonus" class="bonus${d.bonus ? ' claimed' : d.bonusReady ? ' ready' : ''}">
           <span class="q-ic gift">${ic('gift')}</span>
           <div class="q-body"><b>DAILY CHEST</b><small>Claim all three quests to open it</small><div class="pips">${[0, 1, 2].map(i => `<i class="${i < claimed ? 'on' : ''}"></i>`).join('')}</div></div>
-          ${d.bonus ? `<span class="q-done">${ic('check')}</span>` : d.bonusReady ? `<button class="btn small claim" id="dqBonus">${gemRw(d.bonusGems)}<b>OPEN</b></button>${Platform.rewardedAvailable ? `<button class="btn small claim rw-offer" id="dqBonusAd">${adTag()}<b>OPEN ×2</b></button>` : Platform.adBlock ? '<span class="rw-note">×2 off · ad blocker</span>' : ''}` : `<span class="q-rw">${gemRw(d.bonusGems)}</span>`}
+          ${d.bonus ? `<span class="q-done">${ic('check')}</span>` : d.bonusReady ? `<button class="btn small claim" id="dqBonus">${gemRw(d.bonusGems)}<b>OPEN</b></button>` : `<span class="q-rw">${gemRw(d.bonusGems)}</span>`}
         </div>
       </div>
     </div>`;
   }
 
-  function ranksTab() {
-    Meta.syncSeason();
-    const a = Save.data.arena, t = Meta.tierOf(a.trophies);
-    const games = a.wins + a.losses;
-    const recs = [
-      ['trophy', 'PEAK TROPHIES', fmt(a.peak)], ['infinity', 'ENDLESS BEST', fmt(Save.data.endlessBest)],
-      ['star', 'STARS', `${Save.totalStars()}/${TOTAL_STAGES * 3}`], ['crown', 'BOSSES BEATEN', fmt(Save.data.stats.bosses)],
-      ['sword', 'FOES DEFEATED', fmt(Save.data.stats.kills)], ['burst', 'RING OUTS', fmt(Save.data.stats.ringouts)],
-      ['paw', 'SPIRITS', `${Save.unlockedElements().length}/${ELEMENTS.length}`], ['bolt', 'BEST STREAK', fmt(a.bestStreak)],
+  function recordsTab() {
+    const d = Save.data, S = d.stats, R = d.rift;
+    const cleared = Object.values(d.stars).filter(v => v > 0).length;
+    const fav = Object.entries(R.relics || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => RELIC_BY_ID[id]).filter(Boolean);
+    const stats = [
+      ['rift', 'RIFT BEST FLOOR', fmt(R.best)], ['infinity', 'ENDLESS BEST', fmt(d.endlessBest)], ['star', 'CAMPAIGN STARS', `${Save.totalStars()}/${TOTAL_STAGES * 3}`],
+      ['map', 'STAGES CLEARED', `${cleared}/${TOTAL_STAGES}`], ['sword', 'FOES DEFEATED', fmt(S.kills)], ['burst', 'RING OUTS', fmt(S.ringouts)],
+      ['crown', 'BOSSES BEATEN', fmt(S.bosses)], ['ward', 'PERFECT WARDS', fmt(S.parries || 0)], ['dash', 'PERFECT STEPS', fmt(S.steps || 0)],
+      ['crush', 'BREAKS', fmt(S.breaks || 0)], ['swirl', 'FLOW S RANKS', fmt(S.flowS || 0)], ['paw', 'SPIRITS', `${Save.unlockedElements().length}/${ELEMENTS.length}`],
     ];
-    const strip = Meta.TIERS.map(T => {
-      const tt = Meta.tierOf(T.min), here = tt.i === t.i, reached = T.min <= a.peak;
-      return `<div class="tier-cell${here ? ' here' : ''}${reached ? ' reached' : ''}" style="--tc:${T.color}">${here ? '<span class="you">YOU</span>' : ''}${tierBadge(Object.assign({}, tt, { div: T.id === 'legend' ? 0 : -1, label: T.name }), 'sm')}<b>${T.name.toUpperCase()}</b><small>${fmt(T.min)}+</small><span class="rw">${T.reward ? `${ic('gem', 'gem')}${T.reward}` : '&nbsp;'}</span></div>`;
-    }).join('');
-    return `<div class="hub-grid ranks-tab">
-      <div class="hub-col" id="rkLeft">
-        <div class="card rank-hero" style="--tc:${t.color}">
-          ${tierBadge(t, 'xl')}
-          <div class="rk-info">
-            ${seasonChip()}<small>ARENA RANK</small><h3>${t.label}</h3>
-            <div class="trophies">${ic('trophy')}<b>${fmt(a.trophies)}</b><small>TROPHIES</small></div>
-            <div class="bar-track"><i style="width:${Math.round(t.pct * 100)}%"></i></div>
-            <small class="to-next">${t.next ? `${t.next.min - a.trophies} TO ${t.next.name.toUpperCase()}` : 'TOP TIER REACHED'}</small>
-          </div>
-          <div class="rk-stats">
-            <div><b>${a.wins}</b><small>WINS</small></div><div><b>${a.losses}</b><small>LOSSES</small></div>
-            <div><b>${games ? Math.round(a.wins / games * 100) : 0}%</b><small>WIN RATE</small></div><div><b>${a.streak > 0 ? a.streak : 0}</b><small>STREAK</small></div>
-          </div>
-          <button class="btn primary" id="rkPlay">${ic('swords')}<b>PLAY ARENA</b></button>
+    return `<div class="hub-grid records-tab">
+      <div class="card panel rec-hero">
+        <div class="rec-hero-ol"><canvas id="recCanvas"></canvas><div class="pf-lo">${Save.loadout().map(id => hex(id)).join('')}</div></div>
+        <div class="rec-rift">
+          <small>THE RIFT</small><b>${ic('rift')}FLOOR ${fmt(R.best)}</b><span>${fmt(R.runs)} RUN${R.runs === 1 ? '' : 'S'}</span>
+          ${fav.length ? `<div class="rec-relics"><small>FAVOURITE RELICS</small>${fav.map(r => `<span class="relic-chip" style="--c:${RARITY_COL[r.rarity]}">${ic(r.icon)}${r.name.toUpperCase()}</span>`).join('')}</div>` : ''}
+          <button class="btn primary" id="recRift">${ic('play')}<b>ENTER THE RIFT</b></button>
         </div>
       </div>
-      <div class="hub-col">
-        <div class="card panel">
-          <div class="panel-head"><h4>${ic('trophy')}ARENA TIERS</h4><small>GEMS ON FIRST PROMOTION</small></div>
-          <div class="tier-strip">${strip}</div>
-        </div>
-        <div class="card panel">
-          <div class="panel-head"><h4>${ic('ranks')}PERSONAL RECORDS</h4></div>
-          <div class="records">${recs.map(([i, l, v]) => `<div>${ic(i)}<b>${v}</b><small>${l}</small></div>`).join('')}</div>
-        </div>
+      <div class="card panel">
+        <div class="panel-head"><h4>${ic('trophy')}LIFETIME</h4></div>
+        <div class="pf-stats">${stats.map(([i, l, v]) => `<div class="ol">${ic(i)}<b>${v}</b><small>${l}</small></div>`).join('')}</div>
       </div>
     </div>`;
   }
-  // CrazyGames only, and only with real entries: a top-10 panel under your rank card
-  function loadLeaderboard() {
-    if (!Platform.hasSdk) return;
-    Platform.fetchLeaderboard().then(rows => {
-      const left = $('rkLeft');
-      if (!rows || !rows.length || !left || hubTab !== 'ranks') return;
-      const panel = document.createElement('div');
-      panel.className = 'card panel lb-panel';
-      panel.innerHTML = `<div class="panel-head"><h4>${ic('ranks')}LEADERBOARD</h4><small>TOP 10</small></div>
-        <div class="lb">${rows.slice(0, 10).map((r, i) => {
-          const rank = r.rank || i + 1, tt = Meta.tierOf(r.score || 0);
-          return `<div class="lb-row${rank <= 3 ? ' top top' + rank : ''}" style="--tc:${tt.color}"><span class="lb-rank">${rank <= 3 ? ic('crown') : ''}<b>${rank}</b></span><span class="lb-name"><b>${esc(String(r.name || ''))}</b><small>${tt.label}</small></span><span class="lb-tro">${ic('trophy')}${fmt(r.score || 0)}</span></div>`;
-        }).join('')}</div>`;
-      left.appendChild(panel);
-      Icons.hydrate(panel);
-    }).catch(() => {});
-  }
-  function softRefreshHub() {
-    const body = $('hubBody'), tmp = document.createElement('div');
-    tmp.innerHTML = hubTab === 'event' ? eventTab() : hubTab === 'quests' ? questsTab() : ranksTab();
-    const fresh = [...tmp.querySelectorAll('[data-part]')];
-    if (!fresh.length || fresh.some(n => !body.querySelector(`[data-part="${n.dataset.part}"]`))) { renderHub(); return; }
-    for (const n of fresh) body.querySelector(`[data-part="${n.dataset.part}"]`).replaceWith(n);
-    Icons.hydrate(body); drawHatThumbs(body);
-    const c = Meta.claimable();
-    $('hubTabs').querySelectorAll('button').forEach(b => { const dot = b.querySelector('.dot'); if (dot) dot.classList.toggle('hidden', !(b.dataset.tab === 'event' ? c.event : c.daily)); });
-    document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
-    bindHub(body);
-    fitScreen();
-  }
+
   function bindHub(body) {
-    const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => b.onclick = e => fn(b, e));
-    on('[data-evq]', b => { const n = Meta.claimEvent(+b.dataset.evq); if (n) { Sfx.pickup(); toast(`YOU GOT ${n} EVENT TOKENS`); softRefreshHub(); } });
-    on('[data-swap]', b => { Sfx.click(); b.disabled = true; Platform.rewarded(ok => {
-      if (ok && Meta.rerollDaily(+b.dataset.swap)) { Sfx.pickup(); toast('QUEST SWAPPED'); renderHub(); }
-      else { b.disabled = false; if (!ok) toast('AD UNAVAILABLE'); }
-    }); });
-    on('[data-dq]', b => { const n = Meta.claimDaily(+b.dataset.dq); if (n) { Sfx.pickup(); toast(`YOU GOT ${n} GEMS`); softRefreshHub(); } });
-    on('#dqBonusAd', b => { Sfx.click(); b.disabled = true; Platform.rewarded(ok => {
-      if (!ok) { b.disabled = false; toast('AD UNAVAILABLE'); return; }
-      const n = Meta.claimBonus(); if (!n) return;
-      Save.data.essence += n; Save.save();
-      Sfx.unlock(); toast(`YOU GOT ${n * 2} GEMS`); softRefreshHub();
-    }); });
-    on('#dqBonus', () => { const n = Meta.claimBonus(); if (n) { Sfx.unlock(); toast(`YOU GOT ${n} GEMS`); softRefreshHub(); } });
-    on('#rkPlay', () => { Sfx.click(); openArena(); });
-    on('#wfPlay', () => { Sfx.click(); mapMode = 'event'; openMap(); Game.idleScene(WINTER_REALM); });
-    on('[data-wfbuy]', b => {
-      const [kind, id] = b.dataset.wfbuy.split(':');
-      if (Meta.buyEventCosmetic(kind, id)) { Sfx.unlock(); Cosmetics.equip(kind, id); toast(`PURCHASED ${(kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id]).name.toUpperCase()}`); renderHub(); }
-      else { Sfx.denied(); toast('NOT ENOUGH SNOWFLAKES'); }
-    });
-    on('#evCache', () => { if (Meta.buyCache()) { Sfx.pickup(); toast('GEM CACHE OPENED'); softRefreshHub(); } else { Sfx.denied(); toast('NOT ENOUGH TOKENS'); } });
-    on('#evBuy', () => {
-      const st = Meta.eventState(); if (!st) return;
-      const el = ELEMENT_BY_ID[st.ev.element];
-      if (Meta.buyEventElement()) {
-        Sfx.unlock();
-        const l = Save.loadout(); if (l.length < 3 && !l.includes(el.id)) Save.setLoadout(l.concat(el.id));
-        toast(`OBTAINED ${el.name.toUpperCase()}`); softRefreshHub();
-      } else { Sfx.denied(); toast(`NEED ${st.price - st.tokens} MORE TOKENS`); }
-    });
-    on('#evEquip', () => {
-      const st = Meta.eventState(); if (!st) return;
-      const id = st.ev.element; let l = Save.loadout();
-      if (l.includes(id)) return;
-      if (l.length >= 3) l.shift(); l.push(id);
-      Sfx.click(); Save.setLoadout(l); applyAccentTheme(); toast(`${NAME(id)} EQUIPPED`); softRefreshHub();
-    });
-    on('#evPreview', () => { Sfx.click(); const st = Meta.eventState(); if (!st) return; previewFrom = 'hub'; openPreview(ELEMENT_BY_ID[st.ev.element]); });
+    const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => { b.onclick = () => fn(b); });
+    on('[data-dq]', b => { const n = Meta.claimDaily(+b.dataset.dq); if (n) { Sfx.pickup(); toast(`YOU GOT ${n} GEMS`); renderHub(); } });
+    on('#dqBonus', () => { const n = Meta.claimBonus(); if (n) { Sfx.unlock(); toast(`YOU GOT ${n} GEMS`); renderHub(); } });
+    on('#recRift', () => { Sfx.click(); openRift(); });
+    const cv = body.querySelector('#recCanvas');
+    if (cv) Cosmetics.liveMannequin(cv, () => ({ colour: Cosmetics.colour().id, hat: Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color }));
   }
 
-  // home: the live rail on the right (event, quests, rank)
+  // home: the journal rail on the right (quests, records)
   function refreshRail() {
-    const es = Meta.eventState(), ds = Meta.dailyState(), c = Meta.claimable(), a = Save.data.arena, t = Meta.tierOf(a.trophies);
+    const ds = Meta.dailyState(), c = Meta.claimable();
     const badge = n => (n ? '<i class="badge" aria-label="Rewards to claim"></i>' : '');
-    const ev = $('railEvent');
-    ev.classList.toggle('hidden', !es);   // no event, no card
-    if (es) {
-      ev.style.setProperty('--c', es.ev.color);
-      ev.innerHTML = `<span class="rc-gl">${es.ev.element ? elementIcon(es.ev.element) : ic('snow')}</span><span class="rc-t"><small><i class="live-dot"></i>EVENT · ${until(es.ev.end)}</small><b>${es.ev.name.toUpperCase()}</b></span>${badge(c.event)}`;
-    }
     $('railQuests').innerHTML = `<span class="rc-gl">${ic('scroll')}</span><span class="rc-t"><small>QUESTS</small><b>${ds.list.filter(q => q.done).length}/${ds.list.length} DONE</b></span>${badge(c.daily)}`;
-    $('railRanks').style.setProperty('--c', t.color);
-    $('railRanks').innerHTML = `<span class="rc-gl">${tierBadge(t, 'sm')}</span><span class="rc-t"><small>RANKS</small><b>${t.label}</b></span>`;
+    $('railRecords').innerHTML = `<span class="rc-gl">${ic('trophy')}</span><span class="rc-t"><small>RECORDS</small><b>RIFT ${Save.data.rift.best}</b></span>`;
     Icons.hydrate($('homeRail'));
   }
   // countdowns tick quietly wherever they are on screen
@@ -1302,80 +695,46 @@ const UI = (() => {
     document.querySelectorAll('[data-until]').forEach(el => { if (el.offsetParent !== null) el.textContent = (el.dataset.pre || '') + Meta.fmtLeft(+el.dataset.until - Date.now()); });
   }, 15000);
 
-  /* ------------------------------------------------------------- arena */
-  let mmToken = 0;
-  function seasonChip() {
-    const S = Meta.seasonOf();
-    return `<span class="season-chip ol">${ic('trophy')}SEASON ${S.n}<i></i>ENDS IN <b data-until="${S.end}">${Meta.fmtLeft(S.end - Date.now())}</b></span>`;
-  }
-  // a season ended since the last visit: a short summary with the reward
-  // daily login gift: shown once a day on the main menu, with an optional ad to double it
-  function maybeStreak() {
-    if (!Save.data.tutorialDone || current !== 'home' || modalOpen()) return false;
-    const g = Meta.takeStreak();
-    if (!g) return false;
-    const cells = g.table.map((n, i) => `<div class="stk ol${i + 1 < g.day ? ' got' : i + 1 === g.day ? ' now' : ''}"><small>DAY ${i + 1}</small>${ic('gem', 'gem')}<b>${n}</b></div>`).join('');
-    modal(`<h2>DAILY GIFT</h2><p class="sub">DAY ${g.day} OF 7 · MISSING A DAY NEVER RESETS IT</p>
-      <div class="stk-row">${cells}</div>
-      <div class="actions"><button class="btn${Platform.rewardedAvailable ? '' : ' primary'}" id="stkOk"><b>COLLECT ${g.gems}</b></button>${Platform.rewardedAvailable ? adBtn('stkAd', `COLLECT ${g.gems * 2}`, ' primary') : ''}</div>`, sh => {
+  /* -------------------------------------------------------------- rift */
+  function openRift() {
+    const R = Save.data.rift;
+    const rules = [
+      ['rift', 'FLOOR BY FLOOR', 'Each floor is a short fight in a random realm. Foes get tougher, faster and smarter the deeper you go.'],
+      ['gem', 'PICK A RELIC', 'Clearing a floor heals you a little and offers three relics. Keep one: they stack for the whole run.'],
+      ['crown', 'TAMERS AND SPIRITS', 'Every 5th floor a rogue tamer waits, built like you. Every 10th, a Great Spirit.'],
+      ['skull', 'ONE LIFE', 'Fall or run out of health and the run ends. Gems are paid for every floor you clear.'],
+    ];
+    modal(`<div class="rift-intro">
+        <div class="ri-head"><span class="ri-ic">${ic('rift')}</span><div><small>ROGUELITE DIVE</small><h2>THE RIFT</h2></div><div class="ri-best"><small>BEST</small><b>FLOOR ${R.best}</b></div></div>
+        <div class="ri-rules">${rules.map(([i, t, p]) => `<div class="ol">${ic(i)}<div><b>${t}</b><p>${p}</p></div></div>`).join('')}</div>
+        <div class="actions"><button class="btn" id="riLo"><b>LOADOUT</b></button><button class="btn primary" id="riGo">${ic('play')}<b>DIVE IN</b></button></div>
+      </div>`, sh => {
       Icons.hydrate(sh);
-      const done = () => { closeModal(); document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); }); };
-      sh.querySelector('#stkOk').onclick = () => { Sfx.pickup(); toast(`YOU GOT ${g.gems} GEMS`); done(); };
-      const ad = sh.querySelector('#stkAd');
-      if (ad) ad.onclick = () => { Sfx.click(); ad.disabled = true; Platform.rewarded(ok => {
-        if (ok) { Save.data.essence += g.gems; Save.save(); Sfx.unlock(); toast(`YOU GOT ${g.gems * 2} GEMS`); done(); }
-        else { ad.disabled = false; toast('AD UNAVAILABLE'); }
-      }); };
-    }, 'streak');
-    return true;
+      sh.querySelector('#riLo').onclick = () => { Sfx.click(); openLoadout(() => openRift()); };
+      sh.querySelector('#riGo').onclick = () => { Sfx.click(); closeModal(); barWipe(() => launch({ mode: 'rift' })); };
+    }, 'rift');
   }
-  function maybeSeasonSummary(then) {
-    const p = Meta.takeSeasonSummary();
-    if (!p) return false;
-    modal(`<div class="ssn-top" style="--tc:${p.color}"><small>SEASON ${p.ended} COMPLETE</small><h2>${p.tier}</h2><p>Your best rank this season</p></div>
-      <div class="ssn-stats"><div><b>${fmt(p.peak)}</b><small>SEASON PEAK</small></div><div><b>${fmt(p.before)} → ${fmt(p.after)}</b><small>TROPHIES RESET</small></div><div class="rw"><b>${ic('gem', 'gem')}+${p.reward}</b><small>SEASON REWARD</small></div></div>
-      <p class="tip">Season ${p.next} has begun. Trophies were halved, and tier rewards can be earned again as you climb.</p>
-      <div class="actions"><button class="btn primary" id="ssnGo"><b>START SEASON ${p.next}</b></button></div>`, sh => {
+  // three relics after each floor; the run waits until one is taken
+  function riftPick(choices, floor) {
+    const owned = (Game.run && Game.run.rift) ? Game.run.rift.relics : [];
+    const count = id => owned.filter(x => x === id).length;
+    modal(`<div class="relic-pick">
+        <small class="rp-sub">FLOOR ${floor} CLEARED · CHOOSE A RELIC</small>
+        <h2>RELICS</h2>
+        <div class="relic-row">${choices.map(r => `<button class="relic ol r-${r.rarity}" data-relic="${r.id}" style="--c:${RARITY_COL[r.rarity]}">
+          <span class="rl-rar">${r.rarity.toUpperCase()}${count(r.id) ? ` · OWNED ×${count(r.id)}` : ''}</span>
+          <span class="rl-ic">${ic(r.icon)}</span><b>${r.name.toUpperCase()}</b><p>${r.desc}</p></button>`).join('')}</div>
+        ${owned.length ? `<div class="rp-owned">${owned.map(id => RELIC_BY_ID[id]).map(r => `<span class="relic-chip sm" style="--c:${RARITY_COL[r.rarity]}" title="${r.name}">${ic(r.icon)}</span>`).join('')}</div>` : ''}
+      </div>`, sh => {
       Icons.hydrate(sh);
-      sh.querySelector('#ssnGo').onclick = () => { Sfx.click(); closeModal(); document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); }); then && then(); };
-    }, 'season');
-    Sfx.unlock();
-    return true;
+      sh.querySelectorAll('[data-relic]').forEach(b => b.onclick = () => {
+        Sfx.unlock(); closeModal();
+        Game.riftChoose(b.dataset.relic);
+      });
+    }, 'relics', true);
   }
-  function openArena() {
-    if (maybeSeasonSummary(() => openArena())) return;
-    const a = Save.data.arena, t = Meta.tierOf(a.trophies);
-    mmToken++;
-    modal(`
-      <h2>${ic('swords')} ARENA</h2>
-      ${seasonChip()}
-      <p class="sub">1V1 · BEST OF 3 · KNOCK OUT OR RING OUT YOUR RIVAL</p>
-      <div class="mm-card" style="--tc:${t.color}">
-        ${tierBadge(t, 'lg')}
-        <div class="mm-rank"><small>YOUR RANK</small><b>${t.label}</b><span>${ic('trophy')}${fmt(a.trophies)} TROPHIES</span></div>
-        <div class="mm-lo"><small>YOUR SPIRITS</small><div>${Save.loadout().map(id => hex(id)).join('')}<button class="btn small" id="mmLo"><b>CHANGE</b></button></div></div>
-      </div>
-      <div class="mm-stakes">
-        <div class="win"><small>WIN</small><b>${ic('trophy')}+30</b><b>${ic('gem', 'gem')}+${30 + t.i * 8}</b></div>
-        <div class="loss"><small>LOSS</small><b>${ic('trophy')}${a.trophies === 0 ? '0' : '−' + (a.trophies < Meta.TIERS[1].min ? 9 : 18)}</b><b>${ic('gem', 'gem')}+10</b></div>
-      </div>
-      <div class="actions" id="mmActions"><button class="btn" id="mmBack"><b>BACK</b></button><button class="btn primary" id="mmFind">${ic('swords')}<b>FIGHT</b></button></div>
-`, sh => {
-      sh.querySelector('#mmBack').onclick = () => { Sfx.click(); mmToken++; closeModal(); if (current === 'home') refreshHome(); };
-      sh.querySelector('#mmLo').onclick = () => { Sfx.click(); openLoadout(() => openArena()); };
-      sh.querySelector('#mmFind').onclick = e => { Sfx.click(); e.currentTarget.disabled = true; Platform.maybeMidgame(() => { if (modalOpen()) enterDuel(); }, { grace: true }); };
-    }, 'arena');
-  }
-  // straight into the fight: the bars cover the switch and lift on round 1
-  function enterDuel() {
-    const token = ++mmToken;
-    Meta.findMatch().then(rival => {
-      if (token !== mmToken) return;
-      closeModal();
-      barWipe(() => startDuel(rival));
-    });
-  }
-  // bar transition: bars drop to cover the screen, the swap happens behind them, then they lift
+
+  // a black-bar wipe that covers a scene change
   function barWipe(mid) {
     const b = $('bars');
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { mid(); return; }
@@ -1386,25 +745,6 @@ const UI = (() => {
       // hold the cover a beat so the arena is built before the bars lift
       setTimeout(() => { b.className = 'out'; setTimeout(() => { b.className = ''; }, 1500); }, 220);
     }, 1300);
-  }
-  // your own name on the versus screen: your CrazyGames username if logged in, otherwise YOU
-  const myName = () => String((Platform.user && Platform.user.username) || 'YOU').toUpperCase().slice(0, 16);
-  const roundText = r => `ROUND ${r.n} · ${r.me} – ${r.them}`;
-  function startDuel(rival) {
-    lastStart = { mode: 'duel', rival };
-    closeModal(); show(null);
-    Game.start({ mode: 'duel', rival });
-    hudCache = {};
-    buildHud();
-    setChip(rival.element, 'ARENA · ' + rival.name.toUpperCase());
-    $('waveDots').innerHTML = ''; $('chipSub').textContent = roundText({ n: 1, me: 0, them: 0 });
-    banner('ROUND 1');
-  }
-  function forfeitDuel() {
-    const rv = lastStart && lastStart.rival;
-    const r = Meta.recordDuel(false, rv);
-    Meta.track('duels');
-    toast(`MATCH FORFEITED ${r.delta} TROPHIES`);
   }
 
   /* -------------------------------------------------------------- forge */
@@ -1481,20 +821,22 @@ const UI = (() => {
   }
   function closeModal() { $('modal').classList.add('hidden'); }
 
-  // the combat guide: the five ideas the fight is built on
+  // the combat guide: the ideas the fight is built on
   function openGuide() {
     const touch = document.body.classList.contains('touch');
     const k = (desk, tch) => touch ? tch : desk;
     const rows = [
       ['bolt', 'SPIRIT ENERGY', `Every basic hit builds energy (it also trickles back over time). Spells spend it: the cost is on each spell. ${k('Q / E', 'The small orbs')} cast them.`],
       ['swirl', 'WEAVE', 'The third hit of your basic chain is a finisher. Land it and your next spell within 1.5s is Woven: half cost and 25% stronger.'],
-      ['shield', 'WARD', `${k('Hold SHIFT or right-click', 'Hold the shield orb')} to Ward: you take a quarter of the damage, but it drains energy. Ward the instant a hit lands for a Perfect Ward: no damage, projectiles fly back, attackers stagger, and you gain energy and Bond.`],
+      ['dash', 'SPIRIT STEP', `${k('SHIFT', 'The dash orb')} bursts you sideways through attacks (2 charges that refill). Step through a hit as it lands for a Perfect Step: nearby foes slow to a crawl (Spirit Time) and your next hit is a +50% Counter. A step also cancels a basic attack's follow-through.`],
+      ['ward', 'WARD', `${k('Hold F or right-click', 'Hold the shield orb')} to Ward: you take a quarter of the damage, but it drains energy. Ward the instant a hit lands for a Perfect Ward: no damage, projectiles fly back, attackers stagger, and you gain energy and Bond.`],
       ['crush', 'BREAK', 'Foes carry a Break gauge under their health. Spells and Unleashes fill it fastest. A Broken foe is helpless and takes 50% more damage; defeat it while Broken to Purify it for bonus energy, Bond and gems.'],
       ['star', 'BOND & UNLEASH', `Dealing and taking damage fills your Bond. When it is full, ${k('press R', 'tap the glowing orb')} to Unleash: your spirit manifests and you are untouchable while it acts.`],
+      ['swords', 'FLOW', 'Mix basics, spells, perfect wards and steps to climb the Flow rank: DRIFT, CLASH, BLAZE, AWAKEN, SPIRITBREAK. Higher ranks hit harder, refill energy faster and pay more gems. Getting hit or standing idle drops it.'],
     ];
     modal(`<h2>HOW TO FIGHT</h2>
       <div class="guide">${rows.map(([icn, t, d], i) => `<div class="g-row" style="--i:${i}"><span class="g-ic">${ic(icn)}</span><div><b>${t}</b><p>${d}</p></div></div>`).join('')}</div>
-      <p class="fine center">Bosses Awaken below half health and use their own Unleash. Knocking anyone off the islands still wins the fight.</p>
+      <p class="fine center">Foes read you now: they guard, hop back and punish whiffs. Break a guard by hitting it hard, or step behind it. Knocking anyone off the islands still wins the fight.</p>
       <div class="actions"><button class="btn primary" id="gBack"><b>GOT IT</b></button></div>`, sh => { sh.querySelector('#gBack').onclick = () => { Sfx.click(); closeModal(); }; }, 'guide-sheet');
   }
   const modalOpen = () => !$('modal').classList.contains('hidden');
@@ -1510,15 +852,13 @@ const UI = (() => {
         <span><kbd>${key('KeyW')}</kbd><kbd>SPACE</kbd></span><span>Jump, again in the air</span>
         <span><kbd>CLICK</kbd></span><span>Main attack toward the cursor</span>
         <span><kbd>${KEYS[1]}</kbd><kbd>${KEYS[2]}</kbd></span><span>Spells (cost spirit energy)</span>
-        <span><kbd>SHIFT</kbd><kbd>RIGHT-CLICK</kbd></span><span>Hold to Ward · tap as a hit lands to deflect it</span>
+        <span><kbd>SHIFT</kbd></span><span>Spirit Step: dash through attacks (2 charges)</span>
+        <span><kbd>F</kbd><kbd>RIGHT-CLICK</kbd></span><span>Hold to Ward · tap as a hit lands to deflect it</span>
         <span><kbd>R</kbd></span><span>Unleash (when your Bond is full)</span>
         <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Swap spirit</span>
         <span><kbd>${key('KeyP')}</kbd></span><span>Pause</span>
       </div>`}
-      ${Platform.hasSdk ? '<button class="link-btn" id="setPrivacy">Privacy &amp; Terms</button>' : ''}
       <div class="actions"><button class="btn primary" id="setBack"><b>${fromPause ? 'BACK' : 'DONE'}</b></button><button class="btn danger" id="setReset"><b>RESET</b></button></div>`, s => {
-      const pv = s.querySelector('#setPrivacy');
-      if (pv) pv.onclick = () => { Sfx.click(); openPrivacy(fromPause); };   // only on CrazyGames (SDK present)
       s.querySelectorAll('.toggle').forEach(t => t.onclick = () => {
         const k = t.dataset.k;
         st[k] = !st[k];
@@ -1541,31 +881,15 @@ const UI = (() => {
   function applySettings() { const st = Save.data.settings; Sfx.setSfx(st.sfx); Sfx.setMusic(st.music); }
 
   function openPause() {
-    if (Game.state !== 'play') return;
-    // the Arena never pauses: its menu opens over the running match (like a real online match)
-    if (Game.mode !== 'duel') { Game.paused = true; Platform.gameplayStop(); }
-    else { Game.setKey('left', false); Game.setKey('right', false); Game.release('attack'); }   // let go of held controls
-    const label = Game.mode === 'stage' ? `${REALMS[lastStart.r].name.toUpperCase()} · ${stageLabel(lastStart.r, lastStart.s)}` : Game.mode === 'tutorial' ? 'TRAINING' : Game.mode === 'test' ? 'TESTING' : Game.mode === 'duel' ? `ARENA${lastStart && lastStart.rival ? ' · VS ' + esc(lastStart.rival.name.toUpperCase()) : ''}` : 'ENDLESS';
-    if (Game.mode === 'duel') {
-      // an Arena match cannot be restarted or re-equipped mid-fight; leaving it is a forfeit
-      modal(`
-        <h2>MATCH MENU</h2>
-        <p class="sub">${label}</p>
-        <div class="pause-stack">
-          <button class="btn primary" id="pResume"><b>BACK TO THE FIGHT</b></button>
-          <button class="btn" id="pSettings"><b>SETTINGS</b></button>
-          <button class="btn danger" id="pQuit"><b>FORFEIT MATCH</b></button>
-        </div>
-        <p class="fine center">The match keeps going while this menu is open. Forfeiting counts as a loss.</p>`, s => {
-        s.querySelector('#pResume').onclick = resume;
-        s.querySelector('#pSettings').onclick = () => openSettings(true);
-        s.querySelector('#pQuit').onclick = () => { Sfx.click(); closeModal(); forfeitDuel(); Game.quit(); Game.idleScene(0); show('home'); };
-      }, 'pause');
-      return;
-    }
+    if (Game.state !== 'play' || (Game.run && Game.run.rift && Game.run.rift.picking)) return;
+    Game.paused = true; Platform.gameplayStop();
+    const R = Game.run && Game.run.rift;
+    const label = Game.mode === 'stage' ? `${REALMS[lastStart.r].name.toUpperCase()} · ${stageLabel(lastStart.r, lastStart.s)}` : Game.mode === 'tutorial' ? 'TRAINING' : Game.mode === 'test' ? 'TESTING' : Game.mode === 'rift' ? `THE RIFT · FLOOR ${R ? R.floor : 1}` : 'ENDLESS';
+    const relics = R && R.relics.length ? `<div class="rp-owned center">${R.relics.map(id => RELIC_BY_ID[id]).map(r => `<span class="relic-chip sm" style="--c:${RARITY_COL[r.rarity]}" title="${r.name}: ${r.desc}">${ic(r.icon)}</span>`).join('')}</div>` : '';
     modal(`
       <h2>PAUSED</h2>
       <p class="sub">${label}</p>
+      ${relics}
       <div class="pause-stack">
         <button class="btn primary" id="pResume"><b>RESUME</b></button>
         <button class="btn" id="pRestart"><b>RESTART</b></button>
@@ -1579,7 +903,6 @@ const UI = (() => {
       s.querySelector('#pSettings').onclick = () => openSettings(true);
       s.querySelector('#pQuit').onclick = () => {
         Sfx.click(); closeModal();
-        // Quit always returns to the actual home screen, not back to stage selection.
         Game.quit();
         Game.idleScene(0);
         show('home');
@@ -1594,62 +917,47 @@ const UI = (() => {
   }
 
   /* ------------------------------------------------------------ results */
-  // Result buttons: with ad offers, the offers sit on one row with the main action (RETRY /
-  // NEXT / AGAIN) and the menu-type buttons share the row below; without offers, one row.
-  function resultActions(secondary, primary, offers) {
-    if (!offers) return `<div class="actions result-actions">${secondary}${primary}</div>`;
-    return `<div class="actions result-actions has-offers"><div class="act-row act-main">${offers}${primary}</div><div class="act-row">${secondary}</div></div>`;
-  }
-
-  // No midgame is launched on its own at the end of a run (CrazyGames review): midgames
-  // come from the buttons that start the next run (Next, Retry, Again, Play, Endless,
-  // Find Match, a stage in Stages).
+  function resultActions(secondary, primary) { return `<div class="actions result-actions">${secondary}${primary}</div>`; }
   function showResult(res) {
     $('bossBar').classList.add('hidden');
     renderResult(res);
   }
   function renderResult(res) {
-    // combat grade: rewards style (combos, perfect wards, breaks, purifies), not just survival
-    const score = res.bestCombo + res.parries * 4 + res.purified * 3 + res.breaks * 2 + res.unleashes * 3 + res.ringouts;
-    const grade = !res.won ? '' : score >= 70 ? 'S' : score >= 40 ? 'A' : score >= 20 ? 'B' : 'C';
+    // combat grade: rewards style (Flow, combos, perfect wards and steps, breaks), not just survival
+    const score = res.bestCombo + res.parries * 4 + res.steps * 4 + res.purified * 3 + res.breaks * 2 + res.unleashes * 3 + res.ringouts + res.flowBest * 6 + res.flowS * 8;
+    const grade = !res.won && res.mode === 'stage' ? '' : score >= 80 ? 'S' : score >= 45 ? 'A' : score >= 22 ? 'B' : 'C';
     const medal = (icon, n, label) => `<span class="medal${n ? '' : ' none'}">${ic(icon)}<b>${n}</b><small>${label}</small></span>`;
-    const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.ringouts}</b><small>RING OUTS</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div></div>
-      <div class="medals">${grade ? `<span class="grade g${grade}"><b>${grade}</b><small>GRADE</small></span>` : ''}${medal('shield', res.parries, 'PERFECT WARDS')}${medal('crush', res.breaks, 'BREAKS')}${medal('heal', res.purified, 'PURIFIED')}${medal('star', res.unleashes, 'UNLEASHES')}</div>`;
-    const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} CLEAR BONUS</small>` : ''}</div>`;
-    const hasRewardOpportunity = (!res.won && res.canRevive) || res.essence > 0;
-    // dying offers one revive per run (the game allows one revive a run, and Retry starts a new
-    // run, so it comes back); a win offers double gems
-    const offerRevive = Platform.rewardedAvailable && !res.won && res.canRevive;
-    res.revOffered = offerRevive;
-    // one ad offer per screen at most: a revive replaces double-gems on that defeat
-    const offers = offerRevive ? adBtn('rRevive', 'REVIVE') : Platform.rewardedAvailable && res.essence > 0 ? adBtn('rDouble', 'DOUBLE GEMS') : '';
-    const adRow = !Platform.rewardedAvailable && Platform.adBlock && hasRewardOpportunity ? '<p class="fine center">Optional ad rewards are unavailable while an ad blocker is active. The game remains fully playable.</p>' : '';
-    const bindAds = sh => {
-      const d = sh.querySelector('#rDouble');
-      if (d) d.onclick = () => { Sfx.click(); d.disabled = true; Platform.rewarded(ok => {
-        if (ok) { Save.data.essence += res.essence; Save.save(); sh.querySelector('#payoutNum').textContent = '+' + res.essence * 2; toast('GEMS DOUBLED!'); d.remove(); }
-        else { d.disabled = false; toast('AD UNAVAILABLE'); }
-      }); };
-      const rv = sh.querySelector('#rRevive');
-      if (rv) rv.onclick = () => { Sfx.click(); rv.disabled = true; Platform.rewarded(ok => {
-        if (ok && Game.revive()) { closeModal(); banner('REVIVED!'); }
-        else { rv.disabled = false; toast('AD UNAVAILABLE'); }
-      }); };
-    };
-    if (res.mode !== 'duel') Meta.track('gems', res.essence);
-    if (res.mode === 'duel') { showDuelResult(res, tiles); return; }
-    if (res.mode === 'event') { showWinterResult(res, tiles, reward, adRow, offers, bindAds); return; }
+    const flowTxt = res.flowBest >= 0 ? Game.FLOW_NAMES[res.flowBest] : '—';
+    const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div><div style="--fc:${res.flowBest >= 0 ? Game.FLOW_COLS[res.flowBest] : '#9aa6bb'}"><b class="flow-best">${flowTxt}</b><small>BEST FLOW</small></div></div>
+      <div class="medals">${grade ? `<span class="grade g${grade}"><b>${grade}</b><small>GRADE</small></span>` : ''}${medal('ward', res.parries, 'PERFECT WARDS')}${medal('dash', res.steps, 'PERFECT STEPS')}${medal('crush', res.breaks, 'BREAKS')}${medal('heal', res.purified, 'PURIFIED')}</div>`;
+    const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} ${res.mode === 'rift' ? 'DEPTH' : 'CLEAR'} BONUS</small>` : ''}</div>`;
+    Meta.track('gems', res.essence);
+    if (res.mode === 'rift') {
+      const relics = res.relics.length ? `<div class="rp-owned center">${res.relics.map(id => RELIC_BY_ID[id]).map(r => `<span class="relic-chip sm" style="--c:${RARITY_COL[r.rarity]}" title="${r.name}">${ic(r.icon)}</span>`).join('')}</div>` : '';
+      modal(`
+        <h2 class="${res.best ? 'win' : 'lose'}">${res.best ? 'NEW DEPTH!' : 'THE RIFT CLAIMS YOU'}</h2>
+        <div class="result-content">
+          <p class="sub">REACHED FLOOR ${res.floor} · BEST ${res.bestFloor}</p>
+          ${relics}${tiles}${reward}
+          <p class="tip">${pick(TIPS)}</p>
+        </div>
+        ${resultActions('<button class="btn" id="rMenu"><b>HOME</b></button><button class="btn" id="rForge"><b>UPGRADES</b></button>', '<button class="btn primary" id="rAgain"><b>DIVE AGAIN</b></button>')}`, s => {
+        s.querySelector('#rMenu').onclick = toMenu;
+        s.querySelector('#rForge').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(0); returnTo = 'home'; openForge(); };
+        s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); startRift(); };
+      }, 'result');
+      return;
+    }
     if (res.mode === 'endless') {
       modal(`
         <h2 class="${res.best ? 'win' : ''}">${res.best ? 'NEW RECORD!' : 'RUN OVER'}</h2>
         <div class="result-content">
           <p class="sub">${res.kills} DEFEATED · BEST ${res.bestKills}</p>
-          ${tiles}${reward}${adRow}
+          ${tiles}${reward}
         </div>
-        ${resultActions('<button class="btn" id="rMenu"><b>HOME</b></button>', '<button class="btn primary" id="rAgain"><b>AGAIN</b></button>', offers)}`, s => {
-        bindAds(s);
+        ${resultActions('<button class="btn" id="rMenu"><b>HOME</b></button>', '<button class="btn primary" id="rAgain"><b>AGAIN</b></button>')}`, s => {
         s.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(0); show('home'); };
-        s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startEndless(), { kind: 'retry' }); };
+        s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); startEndless(); };
       }, 'result');
       return;
     }
@@ -1667,74 +975,32 @@ const UI = (() => {
         <div class="result-content">
           <div class="big-stars">${[1, 2, 3].map(k => `<span class="ic${k <= res.stars ? ' on' : ''}" data-icon="star"></span>`).join('')}</div>
           <p class="sub">${REALMS[r].name.toUpperCase()} · STAGE ${stageLabel(r, s)}</p>
-          ${tiles}${reward}${adRow}
+          ${tiles}${reward}
           ${u ? `<div class="unlock" style="--c:${u.color}">${hex(u.id)}<div><small>NEW SPIRIT BONDED</small><b>${u.name.toUpperCase()}</b><p>${u.blurb}</p></div></div>` : ''}
           ${boss && res.firstClear && hasNext ? `<p class="sub">${REALMS[nextR].name.toUpperCase()} IS NOW OPEN</p>` : ''}
         </div>
         ${hasNext
-          ? resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rRetry"><b>RETRY</b></button>', '<button class="btn primary" id="rNext"><b>NEXT</b></button>', offers)
-          : resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
-        bindAds(sh);
-        sh.querySelector('#rMenu').onclick = boss ? () => Platform.maybeMidgame(toMenu, { kind: 'boss', light: r === 0 }) : toMenu;
-        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s), { kind: boss ? 'boss' : 'retry', light: r === 0 }); };
+          ? resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rRetry"><b>RETRY</b></button>', '<button class="btn primary" id="rNext"><b>NEXT</b></button>')
+          : resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>')}`, sh => {
+        sh.querySelector('#rMenu').onclick = boss ? () => toMenu() : toMenu;
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); startStage(r, s); };
         const nb = sh.querySelector('#rNext');
-        if (nb) nb.onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(nextR, nextS), boss ? { kind: 'boss', light: r === 0 } : { grace: true, light: nextR === 0 }); };
+        if (nb) nb.onclick = () => { Sfx.click(); closeModal(); startStage(nextR, nextS); };
       }, 'result');
     } else {
       modal(`
         <h2 class="lose">DEFEATED</h2>
         <div class="result-content">
           <p class="sub">${REALMS[r].name.toUpperCase()} · STAGE ${stageLabel(r, s)}</p>
-          ${tiles}${reward}${adRow}
+          ${tiles}${reward}
           <p class="tip">${pick(TIPS)}</p>
         </div>
-        ${resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rForge"><b>UPGRADES</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
-        bindAds(sh);
+        ${resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rForge"><b>UPGRADES</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>')}`, sh => {
         sh.querySelector('#rMenu').onclick = toMenu;
         sh.querySelector('#rForge').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(r); returnTo = 'map'; openForge(); };
-        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s), { kind: 'retry', light: r === 0 }); };
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); startStage(r, s); };
       }, 'result');
     }
-  }
-
-  function showDuelResult(res, tiles) {
-    const rv = res.rival;
-    const r = Meta.recordDuel(res.won, rv);
-    // a lost match can be shielded with a rewarded ad: the trophies come back (3 a day)
-    const ads = Save.data.ads, dn = Math.floor(Date.now() / 86400000);
-    if (ads.shieldDay !== dn) { ads.shieldDay = dn; ads.shieldN = 0; }
-    const shield = !res.won && r.delta < 0 && ads.shieldN < SHIELD_CAP;
-    Meta.track('duels');
-    if (res.won) Meta.track('duelWins');
-    modal(`
-      <h2 class="${res.won ? 'win' : 'lose'}">${res.won ? 'VICTORY!' : 'DEFEAT'}</h2>
-      <div class="result-content">
-        <p class="sub">ARENA · VS ${esc(rv.name.toUpperCase())}${res.rounds ? ` · ROUNDS ${res.rounds.me} – ${res.rounds.them}` : ''}</p>
-        <div class="trophy-delta ${res.won ? 'gain' : 'drop'}" style="--tc:${r.tier.color}">${tierBadge(r.tier, 'md')}<div><b>${ic('trophy')}${r.delta > 0 ? '+' : ''}${r.delta}</b><small>${fmt(r.trophies)} TROPHIES · ${r.tier.label}</small></div></div>
-        ${tiles}
-        <div class="payout">${ic('gem')}<span id="payoutNum">+${r.gems + res.essence}</span>${r.tierGems ? `<small>INCL. ${r.tierGems} PROMOTION REWARD</small>` : ''}</div>
-        ${!Platform.rewardedAvailable && Platform.adBlock ? '<p class="fine center">Optional ad rewards are unavailable while an ad blocker is active.</p>' : ''}
-        ${r.promoted ? `<div class="unlock" style="--c:${r.promoted.color}">${tierBadge(r.tier, 'md')}<div><small>PROMOTED</small><b>${r.promoted.name.toUpperCase()}</b><p>You reached a new Arena tier.</p></div></div>` : ''}
-      </div>
-      ${resultActions('<button class="btn" id="rMenu"><b>HOME</b></button><button class="btn" id="rRanks"><b>RANKS</b></button>', '<button class="btn primary" id="rAgain"><b>NEXT MATCH</b></button>', !Platform.rewardedAvailable ? '' : shield ? adBtn('rShield', 'KEEP TROPHIES') : adBtn('rDouble', 'DOUBLE GEMS'))}`, sh => {
-      if (r.promoted) { Sfx.unlock(); }
-      const dbl = sh.querySelector('#rDouble'), total = r.gems + res.essence;
-      if (dbl) dbl.onclick = () => { Sfx.click(); dbl.disabled = true; Platform.rewarded(ok => {
-        if (ok) { Save.data.essence += total; Save.save(); sh.querySelector('#payoutNum').textContent = '+' + total * 2; toast('GEMS DOUBLED!'); dbl.remove(); }
-        else { dbl.disabled = false; toast('AD UNAVAILABLE'); }
-      }); };
-      const sb = sh.querySelector('#rShield');
-      if (sb) sb.onclick = () => { Sfx.click(); sb.disabled = true; Platform.rewarded(ok => {
-        if (!ok) { sb.disabled = false; toast('AD UNAVAILABLE'); return; }
-        const a = Save.data.arena; a.trophies -= r.delta; Save.data.ads.shieldN++; Save.save();
-        const d = sh.querySelector('.trophy-delta b'); if (d) d.innerHTML = `${ic('trophy')}0`;
-        const sm = sh.querySelector('.trophy-delta small'); if (sm) sm.textContent = `${fmt(a.trophies)} TROPHIES · ${r.tier.label}`;
-        Sfx.unlock(); toast('TROPHIES KEPT'); sb.remove();
-      }); };
-      sh.querySelector('#rMenu').onclick = toMenu;
-      sh.querySelector('#rRanks').onclick = () => { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); openHub('ranks'); };
-      sh.querySelector('#rAgain').onclick = () => { Sfx.click(); Game.quit(); Game.idleScene(0); show('home'); openArena(); };
-    }, 'result');
   }
 
   /* --------------------------------------------------------------- run */
@@ -1748,7 +1014,23 @@ const UI = (() => {
     setChip(realm.element, `${realm.name.toUpperCase()} ${stageLabel(r, s)}`);
     banner(s === STAGES_PER_REALM - 1 ? 'BOSS STAGE' : `STAGE ${stageLabel(r, s)}`, s === STAGES_PER_REALM - 1 ? 'boss' : '');
   }
-  // stage twists: a badge on the stage card, and a heads-up when the stage starts
+  function startRift() {
+    lastStart = { mode: 'rift' };
+    closeModal(); show(null);
+    Game.start({ mode: 'rift' });
+    hudCache = {};
+    buildHud();
+    riftChip();
+    banner('FLOOR 1');
+  }
+  function riftChip() {
+    const h = Game.hud(), R = h && h.rift;
+    if (!R) return;
+    const realm = REALMS[Game.realmIdx];
+    setChip(realm.element, `THE RIFT · FLOOR ${R.floor}`);
+  }
+  // one entry point for the mode buttons
+  function launch(o) { if (o.mode === 'rift') startRift(); else if (o.mode === 'endless') startEndless(); else if (o.mode === 'stage') startStage(o.r, o.s); }
   function startEndless() {
     lastStart = { mode: 'endless' };
     closeModal(); show(null);
@@ -1771,7 +1053,8 @@ const UI = (() => {
     { label: 'DOUBLE JUMP', key: () => cap('SPACE') + cap('SPACE'), focus: '.orb-jump', icon: 'up', done: t => t.jumped >= 2 },
     { label: 'HIT THE DUMMY', key: () => MOUSE, focus: '.orb-main', icon: 'palm', count: t => `${Math.min(3, t.hits)}/3`, done: t => t.hits >= 3 },
     { label: 'CAST A SPELL', key: () => cap(KEYS[1]) + cap(KEYS[2]), focus: '.orb-p1, .orb-p2', icon: 'burst', done: t => t.powers >= 1 },
-    { label: 'HOLD TO WARD', key: () => cap('SHIFT') + '<span class="tut-or">OR</span>' + MOUSE.replace('M13 2.6V15H2.6v-2A10.4 10.4 0 0 1 13 2.6z', 'M13 2.6V15h10.4v-2A10.4 10.4 0 0 0 13 2.6z'), focus: '.orb-ward', icon: 'shield', done: t => (t.wards || 0) >= 1 },
+    { label: 'SPIRIT STEP (DASH)', key: () => cap('SHIFT'), focus: '.orb-step', icon: 'dash', done: t => (t.steps || 0) >= 1 },
+    { label: 'HOLD TO WARD', key: () => cap('F') + '<span class="tut-or">OR</span>' + MOUSE.replace('M13 2.6V15H2.6v-2A10.4 10.4 0 0 1 13 2.6z', 'M13 2.6V15h10.4v-2A10.4 10.4 0 0 0 13 2.6z'), focus: '.orb-ward', icon: 'ward', done: t => (t.wards || 0) >= 1 },
     { label: 'UNLEASH YOUR SPIRIT', key: () => cap('R'), focus: '.orb-ult', icon: 'star', prep: () => { const p = Game.dev.player(); if (p) p.bond = p.bondMax || 100; }, done: t => (t.unleashes || 0) >= 1 },
     { label: 'KNOCK THE DUMMY OFF', key: () => GOAL, touchKey: () => GOAL, done: t => (t.ringouts || 0) >= 1 },
   ];
@@ -1835,7 +1118,7 @@ const UI = (() => {
     startStage(r, s);
   }
 
-  function relaunch() { if (!lastStart) return; if (lastStart.mode === 'duel') { startDuel(lastStart.rival); return; } if (lastStart.mode === 'event') { startWinter(lastStart.i); return; } lastStart.mode === 'stage' ? startStage(lastStart.r, lastStart.s) : lastStart.mode === 'tutorial' ? startTutorial() : lastStart.mode === 'test' ? startTesting() : startEndless(); }
+  function relaunch() { if (!lastStart) return; const m = lastStart.mode; m === 'stage' ? startStage(lastStart.r, lastStart.s) : m === 'tutorial' ? startTutorial() : m === 'test' ? startTesting() : m === 'rift' ? startRift() : startEndless(); }
 
   // Testing ground: the tutorial island with a dummy that respawns; no waves, no rewards
   function startTesting() {
@@ -1932,6 +1215,28 @@ const UI = (() => {
       const wc = $('wardChip'), ow = document.querySelector('.orb-ward');
       for (const el of [wc, ow]) if (el) { el.classList.toggle('on', w > 0); el.classList.toggle('perfect', w === 2); el.classList.toggle('locked', w < 0); }
     });
+    // Spirit Step charges: a pip per charge, the next one filling as it recharges
+    set('steps', h.steps + ':' + h.stepMax + ':' + Math.round(h.stepCharge * 10) + ':' + h.counter, () => {
+      const pips = Array.from({ length: h.stepMax }, (_, i) => `<i class="${i < h.steps ? 'on' : i === h.steps ? 'fill' : ''}" style="--p:${i === h.steps ? h.stepCharge.toFixed(2) : 0}"></i>`).join('');
+      for (const id of ['stepPips', 'stepPipsTouch']) { const el = $(id); if (el) el.innerHTML = pips; }
+      const sc = $('stepChip'), so = document.querySelector('.orb-step');
+      for (const el of [sc, so]) if (el) { el.classList.toggle('empty', h.steps <= 0); el.classList.toggle('counter', !!h.counter); }
+    });
+    // Flow rank: letter, name and the bar to the next rank
+    const F = h.flow;
+    set('flowR', F.rank, r => {
+      const el = $('flow');
+      el.classList.toggle('hidden', r < 0);
+      if (r < 0) return;
+      $('flowRank').textContent = 'DCBAS'[r];
+      $('flowName').textContent = Game.FLOW_NAMES[r];
+      el.style.setProperty('--fc', Game.FLOW_COLS[r]);
+      el.dataset.rank = 'DCBAS'[r];
+    });
+    set('flowF', Math.round(F.frac * 40) + ':' + (F.idle > 1.4), () => {
+      $('flowFill').style.width = (F.rank >= 4 ? 100 : F.frac * 100).toFixed(1) + '%';
+      $('flow').classList.toggle('fading', F.idle > 1.4);
+    });
   }
 
   function tick() {
@@ -1975,15 +1280,12 @@ const UI = (() => {
     } else if (Game.mode === 'endless') {
       set('endless', h.kills, k => { $('waveDots').innerHTML = ''; $('chipSub').textContent = `${k} DEFEATED · BEST ${Save.data.endlessBest}`; });
     }
-    else if (Game.mode === 'event' && h.obj) {
-      const o = h.obj;
-      const txt = o.kind === 'gifts' ? `PRESENTS ${o.cur}/${o.max}`
-        : o.kind === 'snowman' ? `SNOWMAN ${Math.ceil(o.hp * 100)}% · ${Math.floor(o.left / 60)}:${String(Math.ceil(o.left) % 60).padStart(2, '0')}`
-        : o.kind === 'tut' ? 'HOW-TO' : `${h.left} FOE${h.left === 1 ? '' : 'S'} REMAIN`;
-      set('evobj', txt + ':' + h.wave + ':' + h.waves, () => {
-        $('waveDots').innerHTML = (o.kind === 'brawl' || o.kind === 'boss') ? Array.from({ length: h.waves }, (_, i) => `<i class="${i < h.wave || (i === h.wave && h.left === 0) ? 'done' : i === h.wave ? 'now' : ''}"></i>`).join('') : '';
-        $('chipSub').textContent = txt;
-        $('stageChip').classList.toggle('wf-urgent', o.kind === 'snowman' && o.hp < 0.3);
+    else if (Game.mode === 'rift' && h.rift) {
+      const R = h.rift;
+      set('rift', R.floor + ':' + h.wave + ':' + h.waves + ':' + h.left + ':' + R.picking, () => {
+        riftChip();
+        $('waveDots').innerHTML = R.picking ? '' : Array.from({ length: h.waves }, (_, i) => `<i class="${i < h.wave || (i === h.wave && h.left === 0) ? 'done' : i === h.wave ? 'now' : ''}"></i>`).join('');
+        $('chipSub').textContent = R.picking ? 'CHOOSE A RELIC' : `${h.left} FOE${h.left === 1 ? '' : 'S'} REMAIN${R.relics.length ? ` · ${R.relics.length} RELIC${R.relics.length === 1 ? '' : 'S'}` : ''}`;
       });
     }
     const bb = $('bossBar');
@@ -1996,7 +1298,7 @@ const UI = (() => {
         hudCache.rivalEl = h.boss.el;
       }
       // Arena: the emblems show the opponent's equipped element and fade when it swaps
-      if (Game.mode === 'duel') set('rivalEl', h.boss.el, el => { fadeEmblem($('chipEmblem'), el); fadeEmblem($('bossEmblem'), el); });
+      if (Game.mode === 'rift' && h.rift && h.rift.rogue) set('rivalEl', h.boss.el, el => { fadeEmblem($('chipEmblem'), el); fadeEmblem($('bossEmblem'), el); });
       set('boss', Math.round(h.boss.ratio * 300), () => { $('bossFill').style.width = h.boss.ratio * 100 + '%'; });
       set('bossBrk', Math.round((h.boss.brk || 0) * 60) + ':' + (h.boss.broken ? 1 : 0), () => { $('bossBrk').style.width = (h.boss.brk || 0) * 100 + '%'; bb.classList.toggle('broken', !!h.boss.broken); });
     } else if (!bb.classList.contains('hidden')) bb.classList.add('hidden');
@@ -2114,9 +1416,9 @@ const UI = (() => {
     applyUiScale();
     loadKeyLayout();
     if (matchMedia('(pointer: coarse)').matches || /mobile|tablet/.test(Platform.device())) document.body.classList.add('touch');
-    $('btnPlay').onclick = () => { Sfx.ensure(); Sfx.click(); if (!Save.data.tutorialDone) { startTutorial(); return; } const [r, s] = Save.nextStage(); Platform.maybeMidgame(() => startStage(r, s), { grace: s !== STAGES_PER_REALM - 1, light: r === 0 }); };
-    $('btnEndless').onclick = () => { Sfx.ensure(); Sfx.click(); Platform.maybeMidgame(() => startEndless()); };
-    $('btnArena').onclick = () => { Sfx.ensure(); Sfx.click(); openArena(); };
+    $('btnPlay').onclick = () => { Sfx.ensure(); Sfx.click(); if (!Save.data.tutorialDone) { startTutorial(); return; } const [r, s] = Save.nextStage(); startStage(r, s); };
+    $('btnEndless').onclick = () => { Sfx.ensure(); Sfx.click(); startEndless(); };
+    $('btnRift').onclick = () => { Sfx.ensure(); Sfx.click(); openRift(); };
     document.querySelectorAll('[data-hub]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openHub(b.dataset.hub); });
     document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
       Sfx.ensure(); Sfx.click();
@@ -2168,32 +1470,36 @@ const UI = (() => {
       t.style.setProperty('--rx', (inkCx - boxW / 2).toFixed(1) + 'px');
       t.style.setProperty('--ry', (inkCy - boxH / 2).toFixed(1) + 'px');
     }
-    Game.hooks.onRound = r => {
-      $('chipSub').textContent = roundText(r);
-      if (r.over) banner(r.won ? 'ROUND WON' : 'ROUND LOST', r.won ? '' : 'boss');
-      else { hudCache = {}; buildHud(); banner(r.n === 3 ? 'FINAL ROUND' : `ROUND ${r.n}`); }
-    };
-    Game.hooks.onCombo = n => { onCombo(n); if (Game.mode === 'stage' || Game.mode === 'endless' || Game.mode === 'duel' || Game.mode === 'event') Meta.track('combo', n); };
+    const counts = () => Game.mode === 'stage' || Game.mode === 'endless' || Game.mode === 'rift';   // training and testing never count
+    Game.hooks.onCombo = n => { onCombo(n); if (counts()) Meta.track('combo', n); };
     Game.hooks.onRhythm = (mv, o = {}) => Rhythm.start(mv, pct => Game.endRhythm(pct, o.owner), o);
     Game.hooks.onBoss = e => banner(e.ai.boss.name.toUpperCase(), 'boss');
     Game.hooks.onToast = (t, big) => (big ? banner(t.toUpperCase()) : toast(t.toUpperCase()));
-    Game.hooks.onWave = (i, n, boss) => { if (!boss && (Game.mode === 'stage' || Game.mode === 'event') && i > 0) banner(i === n - 1 ? 'FINAL WAVE' : `WAVE ${i + 1}`); };
+    Game.hooks.onWave = (i, n, boss) => { if (!boss && (Game.mode === 'stage' || Game.mode === 'rift') && i > 0) banner(i === n - 1 ? 'FINAL WAVE' : `WAVE ${i + 1}`); };
     Game.hooks.onKill = (e, ringout) => {
       const m = Game.mode;
-      if (ringout && m !== 'duel') toast('RING OUT! +2');
-      if (m !== 'stage' && m !== 'endless' && m !== 'duel' && m !== 'event') return;   // training and testing never count
+      if (ringout) toast('RING OUT! +2');
+      if (!counts()) return;
       Meta.track('kills');
       if (ringout) Meta.track('ringouts');
       if (m === 'endless') Meta.track('endlessKills');
       const h = Game.hud(); if (h) Meta.track('elKills', 1, { el: h.el });
     };
-    Game.hooks.onEventCard = (key, go) => eventCard(key, go);
-    Game.hooks.onGift = () => Meta.track('gifts');
-    Game.hooks.onEventKill = () => Meta.track('evKills');
     Game.hooks.onItemUsed = () => {};
+    Game.hooks.onBreak = () => { if (counts()) Meta.track('breaks'); };
+    Game.hooks.onParry = () => { if (counts()) Meta.track('parries'); };
+    Game.hooks.onPerfectStep = () => { if (counts()) Meta.track('steps'); };
+    Game.hooks.onFlowS = () => { if (counts()) Meta.track('flowS'); };
+    Game.hooks.onFlowRank = (r, up) => { const el = $('flow'); if (el && up && r >= 0) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); } };
+    Game.hooks.onRiftFloorClear = () => { Meta.track('riftFloors'); };
+    Game.hooks.onRiftPick = (choices, floor) => riftPick(choices, floor);
+    Game.hooks.onRiftFloor = (floor, def) => {
+      hudCache = {}; riftChip();
+      const tw = def.twist && def.twist !== 'none' ? TWISTS[def.twist] : null;
+      banner(def.boss && !def.rogue ? `FLOOR ${floor} · GREAT SPIRIT` : def.rogue ? `FLOOR ${floor} · ROGUE TAMER` : `FLOOR ${floor}`, def.boss ? 'boss' : '');
+      if (tw) setTimeout(() => toast(`${tw.name.toUpperCase()}: ${tw.desc.toUpperCase()}`), 900);
+    };
     Meta.onNotify(text => toast(text));
-
-    Platform.onAuth(() => { Save.load(); applySettings(); if (current === 'home') refreshHome(); });
 
     applySettings();
     Game.idleScene(0);
@@ -2211,7 +1517,6 @@ const UI = (() => {
     const k = clamp(Math.min(innerWidth / 1280, innerHeight / 760), 1, 1.75);
     document.documentElement.style.setProperty('--ui', k.toFixed(3));
     homeShift();
-    syncBanner();
   }
 
   // the home menu is a column on the left, so frame the arena in the space to its right
@@ -2221,63 +1526,8 @@ const UI = (() => {
     Game.setShift(w * 0.5);
   }
 
-  function openPrivacy(fromPause) {
-    modal(`
-      <h2>PRIVACY &amp; TERMS</h2>
-      <div class="legal">
-        <p>Rag Showdown saves your progress (stars, gems, bonded spirits, upgrades and settings) so you can continue later. On CrazyGames it is stored with the CrazyGames SDK, linked to your CrazyGames account if you are logged in; elsewhere it stays in this browser.</p>
-        <p>Quests, events and Arena trophies are part of that same save. There is no chat, and nothing about you is shown to other players.</p>
-        <p>If the CrazyGames leaderboard is active and you are logged in, your Arena trophy count (one number) is sent to it and shown with your CrazyGames username. Nothing else is sent.</p>
-        <p>On CrazyGames the game shows ads served by CrazyGames: a short ad now and then before a match or stage and optional ads you can choose to watch for a bonus. The game itself does not ask for or collect any other personal information and has no purchases.</p>
-        <p>Playing on CrazyGames is covered by the CrazyGames <a href="https://www.crazygames.com/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://www.crazygames.com/terms-and-conditions" target="_blank" rel="noopener">Terms and Conditions</a>.</p>
-      </div>
-      <div class="actions"><button class="btn primary" id="prBack"><b>BACK</b></button></div>`, s => {
-      s.querySelector('#prBack').onclick = () => { Sfx.click(); openSettings(fromPause); };
-    });
-  }
 
   function toMenu() { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('home'); }
-  function toWinterMap() { Sfx.click(); closeModal(); Game.quit(); mapMode = Meta.winterLive() ? 'event' : 'chapters'; openMap(); if (mapMode === 'event') Game.idleScene(WINTER_REALM); }
-  function showWinterResult(res, tiles, reward, adRow, offers, bindAds) {
-    const i = res.evI, w = WINTER_STAGES[i], M = WINTER_MODES[w.mode];
-    const hasNext = i + 1 < WINTER_COUNT;
-    if (res.won) {
-      Meta.track('evStages');
-      if (w.mode === 'snowman') Meta.track('snowman');
-      const hat = res.hat ? HAT_BY_ID[res.hat] : null;
-      modal(`
-        <h2 class="win">${res.tutorial ? 'READY FOR WINTERFEST!' : w.mode === 'boss' ? (i === WINTER_COUNT - 1 ? 'WINTERFEST SAVED!' : 'BOSS DEFEATED!') : 'STAGE CLEARED!'}</h2>
-        <div class="result-content">
-          <div class="big-stars">${[1, 2, 3].map(k => `<span class="ic${k <= res.stars ? ' on' : ''}" data-icon="star"></span>`).join('')}</div>
-          <p class="sub">WINTERFEST · ${winterLabel(i)} · ${M.name.toUpperCase()}</p>
-          ${tiles}${reward}${adRow}
-          ${hat ? `<div class="unlock wf-unlock" style="--c:#7fe0ff">${hatThumb(hat.id, 56)}<div><small>EXCLUSIVE HAT UNLOCKED</small><b>${hat.name.toUpperCase()}</b><p>Wear it from the Shop's Accessories tab.</p></div><button class="btn small primary" id="rWear"><b>WEAR IT</b></button></div>` : ''}
-        </div>
-        ${hasNext
-          ? resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rRetry"><b>RETRY</b></button>', '<button class="btn primary" id="rNext"><b>NEXT</b></button>', offers)
-          : resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
-        bindAds(sh); drawHatThumbs(sh);
-        const afterBoss = w.mode === 'boss' && !res.tutorial;
-        sh.querySelector('#rMenu').onclick = afterBoss ? () => Platform.maybeMidgame(toWinterMap, { kind: 'boss' }) : toWinterMap;
-        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i), { kind: afterBoss ? 'boss' : 'retry' }); };
-        const nb = sh.querySelector('#rNext'); if (nb) nb.onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i + 1), afterBoss ? { kind: 'boss' } : undefined); };
-        const wr = sh.querySelector('#rWear'); if (wr) wr.onclick = () => { Sfx.click(); Cosmetics.equip('hat', hat.id); wr.disabled = true; wr.querySelector('b').textContent = 'WORN'; };
-      }, 'result');
-    } else {
-      modal(`
-        <h2 class="lose">${res.reason === 'snowman' || (w.mode === 'snowman' && !res.won) ? 'THE SNOWMAN FELL' : 'DEFEATED'}</h2>
-        <div class="result-content">
-          <p class="sub">WINTERFEST · ${winterLabel(i)} · ${M.name.toUpperCase()}</p>
-          ${tiles}${reward}${adRow}
-          <p class="tip">${w.mode === 'snowman' ? 'Stand between the snowman and the Kramplings, and knock them off its island.' : w.mode === 'gifts' ? 'Presents glow and gold arrows point to the ones off screen. Kramplings sometimes drop them too.' : pick(TIPS)}</p>
-        </div>
-        ${resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>', offers)}`, sh => {
-        bindAds(sh);
-        sh.querySelector('#rMenu').onclick = toWinterMap;
-        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startWinter(i), { kind: 'retry' }); };
-      }, 'result');
-    }
-  }
 
   // Portrait phones get their own layout (body.portrait). Landscape still gives the widest view of the
   // arena, so the first time a session is in portrait a small card suggests turning sideways. It never

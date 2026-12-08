@@ -1070,12 +1070,7 @@ class Fighter {
       }
       ctx.fillStyle = ec;
       ctx.fillRect(hd.x - hr, hd.y - hr * 0.55, hr * 2, 5 * s);
-      ctx.strokeStyle = (this.stopT > 0 ? '#b8b8c0' : this.accent); ctx.lineWidth = 3.5 * s; ctx.lineCap = 'round';
-      const wave = Math.sin(time * 6 + this.t) * 3 * s;
-      ctx.beginPath();
-      ctx.moveTo(hd.x - f * hr, hd.y - hr * 0.45);
-      ctx.quadraticCurveTo(hd.x - f * (hr + 10 * s), hd.y - hr * 0.5 + wave, hd.x - f * (hr + 18 * s), hd.y - hr * 0.1 + wave);
-      ctx.stroke();
+      // (the hood used to trail a second band from the head on top of the cape: one trail is enough)
       if (this.hat) Cosmetics.drawHat(ctx, this.hat, hd.x, hd.y, hr, f, time, s);   // shop accessory
       return;
     }

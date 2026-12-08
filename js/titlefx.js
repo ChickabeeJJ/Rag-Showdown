@@ -1,17 +1,17 @@
 'use strict';
 /* =========================================================================
-   Title card: RAG SHOWDOWN, animated.
+   Title card: SPIRITBREAK, animated.
 
-   Each letter of RAG carries one spirit beast's magic:
-       R Phoenix (fire) · A Kraken (water) · G Thunderbird (lightning)
-   On load the letters slam in one by one (CSS) and each lands with its
-   spirit's spell bursting off it; then the SHOWDOWN tag hits with a shockwave.
+   Each letter of SPIRIT carries one spirit's magic (fire, water, storm, twice
+   over in different hues). On load the letters slam in one by one (CSS) and
+   each lands with its spell bursting off it; then the BREAK tag hits with a
+   shockwave.
 
    Then, on a loop, a SPIRIT SURGE: a comet of light runs along the word.
    Every letter it passes flares in its spirit's colours, hops on a spring and
    throws off that spirit's magic (flame tongues and embers, droplets and
    splash rings, branching bolts and sparks). At the end the comet dives into
-   the SHOWDOWN tag: a white flash, light rays and a ring in every colour,
+   the BREAK tag: a white flash, light rays and a ring in every colour,
    while the tag squashes and springs back.
 
    Between surges a single mote now and then drifts off a random letter so
@@ -20,11 +20,14 @@
    ========================================================================= */
 
 const TitleFx = (() => {
-  // one spirit per letter of RAG: Phoenix (fire), Kraken (water), Thunderbird (lightning)
+  // one spirit per letter of SPIRIT: fire, water and storm magic, twice over in shifting hues
   const EL = [
     { k: 'fire', c: '#ffb347', d: '#ff5a1f', rgb: '255,150,60' },
     { k: 'water', c: '#7cc8ff', d: '#2f7fe0', rgb: '110,190,255' },
     { k: 'lightning', c: '#fff27a', d: '#a77bff', rgb: '255,240,140' },
+    { k: 'fire', c: '#ff7ab6', d: '#d6246e', rgb: '255,120,180' },
+    { k: 'water', c: '#8dfcc8', d: '#1fae7a', rgb: '140,250,200' },
+    { k: 'lightning', c: '#c9b4ff', d: '#6a3cff', rgb: '200,180,255' },
   ];
   const TAU = Math.PI * 2;
   const LOOP = 8.5;                 // seconds between surges

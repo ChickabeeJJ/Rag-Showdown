@@ -4,8 +4,7 @@
    - COLOURS: the hero's body colour (shade is derived)
    - HATS:    accessories worn on the head, drawn on the ragdoll in play
    - ITEMS:   one-run boosts, bought with gems and armed for the next run
-   Event exclusives (`event: 'winterfest'`) can't be bought with gems: they are
-   earned in that event (chapter milestones, or its token shop).
+   Everything is bought with gems: there are no event exclusives.
    ========================================================================= */
 
 const COLOURS = [
@@ -21,11 +20,11 @@ const COLOURS = [
   { id: 'cobalt', name: 'Cobalt', body: '#5b8cff', price: 260 },
   { id: 'ember', name: 'Ember', body: '#ff7a59', price: 260 },
   { id: 'onyx', name: 'Onyx', body: '#3b3f4a', price: 320 },
-  // Winterfest exclusives (event token shop)
-  { id: 'holly', name: 'Holly Red', body: '#e2394b', event: 'winterfest', tokens: 160 },
-  { id: 'evergreen', name: 'Evergreen', body: '#2f9e62', event: 'winterfest', tokens: 160 },
-  { id: 'gingerbread', name: 'Gingerbread', body: '#c47a43', event: 'winterfest', tokens: 200 },
-  { id: 'frostbite', name: 'Frostbite', body: '#bff0ff', event: 'winterfest', tokens: 220, glow: '#7fe0ff' },
+  // deep colours
+  { id: 'holly', name: 'Ember Red', body: '#e2394b', price: 320 },
+  { id: 'evergreen', name: 'Evergreen', body: '#2f9e62', price: 320 },
+  { id: 'gingerbread', name: 'Copper', body: '#c47a43', price: 380 },
+  { id: 'frostbite', name: 'Rime', body: '#bff0ff', price: 460, glow: '#7fe0ff' },
 ];
 
 const HATS = [
@@ -37,16 +36,16 @@ const HATS = [
   { id: 'wizard', name: 'Star Hat', price: 340 },
   { id: 'crown', name: 'Crown', price: 450 },
   { id: 'halo', name: 'Halo', price: 520 },
-  // Winterfest exclusives: milestones in the event chapter, plus one in the token shop
-  { id: 'elf', name: 'Elf Cap', event: 'winterfest', how: 'Clear Winterfest stage 5' },
-  { id: 'antlers', name: 'Reindeer Antlers', event: 'winterfest', how: 'Clear Winterfest stage 10' },
-  { id: 'tophat', name: 'Frosty Top Hat', event: 'winterfest', how: 'Clear Winterfest stage 15' },
-  { id: 'santa', name: 'Festive Hat', event: 'winterfest', how: 'Clear Winterfest stage 20' },
-  { id: 'beanie', name: 'Pom Beanie', event: 'winterfest', tokens: 240 },
+  // more hats
+  { id: 'elf', name: 'Wanderer Cap', price: 260 },
+  { id: 'antlers', name: 'Stag Antlers', price: 340 },
+  { id: 'tophat', name: 'Top Hat', price: 300 },
+  { id: 'santa', name: 'Night Cap', price: 220 },
+  { id: 'beanie', name: 'Pom Beanie', price: 200 },
 ];
 
 // one-run boosts: arm up to two, they are used up when the next stage, Endless run or
-// event stage starts (never in the Arena, where fights are even)
+// Rift run starts
 const ITEMS = [
   { id: 'tonic', name: 'Health Tonic', desc: '+30% max health for one run', price: 60, icon: 'heart', color: '#ff6b81' },
   { id: 'charm', name: 'Power Charm', desc: '+20% damage for one run', price: 80, icon: 'burst', color: '#ffb347' },

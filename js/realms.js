@@ -111,8 +111,8 @@ const ARENAS = [
 // arenas a twist can't use (Tight trims every island, so it skips the ones that are already small)
 const TWIST_ARENA_SKIP = { tight: ['Lily Stones', 'Scattered Isles', 'Totems'] };
 
-/* Twists (special rules for a stage). Only Winterfest stages use them now: campaign
-   stages are classic fights, with their variety coming from arenas and foe mixes. */
+/* Twists (special rules for a fight). Rift floors use them; campaign stages are
+   classic fights, with their variety coming from arenas and foe mixes. */
 const TWISTS = {
   none:    { name: 'Plain Rite', desc: 'A straight fight.', icon: 'swords' },
   swarm:   { name: 'Hollow Swarm', desc: 'More foes, each a little frailer.', icon: 'skull' },
@@ -155,9 +155,9 @@ function enemyStats(type, d) {
     // Lower cooldown + decision intervals makes enemies attack more often, without
     // shortening their existing readable attack wind-ups.
     cdMul: lerp(1.3, 0.8, Math.min(d, 1.2)) * t.cd * 0.85,
-    think: lerp(0.32, 0.12, Math.min(d, 1.2)) * 0.85,
+    think: lerp(0.26, 0.09, Math.min(d, 1.3)) * 0.85,
     aimErr: lerp(0.14, 0.04, Math.min(d, 1.1)),
-    windupMul: lerp(2.5, 1.5, Math.min(d, 1)),
+    windupMul: lerp(2.25, 1.3, Math.min(d, 1.2)),
   };
 }
 
@@ -261,6 +261,8 @@ function endlessWave(kills, waveNo) {
   const n = 1 + Math.floor(Math.random() * conc);
   const wave = [];
   for (let i = 0; i < n; i++) wave.push({ type: rollType(Math.random, Math.min(4, 1 + Math.floor(kills / 8)), 3), element: rollElement(Math.random, realm, 0.25), d });
+  // deep into a run some foes come with an elite affix (see rift.js)
+  if (kills >= 20) for (const sp of wave) if (Math.random() < Math.min(0.4, (kills - 15) / 100)) sp.affix = pick(AFFIX_IDS);
   return { realm: r, d, wave: capRoles(capElements(wave), realm) };
 }
 

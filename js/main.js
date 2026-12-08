@@ -41,9 +41,9 @@
   window.addEventListener('keydown', e => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;   // typing in a search box
     // P pauses. Escape is left to the browser (it leaves fullscreen); it only closes an open pause menu.
-    if (e.code === 'KeyP' || (e.code === 'Escape' && UI.modalOpen() && (Game.paused || Game.mode === 'duel'))) {
+    if (e.code === 'KeyP' || (e.code === 'Escape' && UI.modalOpen() && Game.paused)) {
       if (UI.screen !== null) return;
-      if (UI.modalOpen()) { if ((Game.paused || Game.mode === 'duel') && Game.state === 'play') UI.resume(); }
+      if (UI.modalOpen()) { if (Game.paused && Game.state === 'play') UI.resume(); }
       else UI.openPause();
       return;
     }
@@ -57,7 +57,8 @@
       case 'KeyQ': case 'KeyK': Game.press('p1'); break;
       case 'KeyE': case 'KeyL': Game.press('p2'); break;
       case 'KeyR': case 'KeyI': Game.press('ult'); break;
-      case 'ShiftLeft': case 'ShiftRight': case 'KeyF': case 'KeyU': e.preventDefault(); if (!e.repeat) Game.press('ward'); break;
+      case 'ShiftLeft': case 'ShiftRight': case 'KeyO': e.preventDefault(); if (!e.repeat) Game.press('step'); break;
+      case 'KeyF': case 'KeyU': e.preventDefault(); if (!e.repeat) Game.press('ward'); break;
       case 'Tab': e.preventDefault(); Game.cycleSlot(1); break;
       case 'Digit1': case 'Digit2': case 'Digit3': Game.selectSlot(+e.code.slice(5) - 1); break;
       default: break;
@@ -66,14 +67,14 @@
   window.addEventListener('keyup', e => {
     if (MOVE[e.code]) Game.setKey(MOVE[e.code], false);
     if (e.code === 'KeyJ') Game.release('attack');
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyF' || e.code === 'KeyU') Game.release('ward');
+    if (e.code === 'KeyF' || e.code === 'KeyU') Game.release('ward');
   });
   window.addEventListener('blur', () => { Game.setKey('left', false); Game.setKey('right', false); Game.release('attack'); Game.release('ward'); });
 
   window.addEventListener('resize', () => { Game.resize(); UI.checkRotate(); UI.applyUiScale(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      if (UI.screen === null && Game.state === 'play' && !Game.paused && Game.mode !== 'duel') UI.openPause();   // the Arena never pauses
+      if (UI.screen === null && Game.state === 'play' && !Game.paused && !UI.modalOpen()) UI.openPause();
       Sfx.suspend(true);
     } else Sfx.suspend(false);
   });

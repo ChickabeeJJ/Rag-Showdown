@@ -1,19 +1,24 @@
-# Rag Showdown
+# SPIRITBREAK
 
-A ragdoll brawler set on floating islands, where you fight with **spirit beasts**. Every fighter is an **active ragdoll**: a verlet skeleton held upright by muscle springs, so bodies wobble, flinch and get flung around. Big hits make them go limp and tumble, and they pick themselves back up once they land. Knock a foe off the islands for an instant **ring-out**, but careful: if you fall into the void yourself, the run is over.
+A fast physics brawler on floating islands, where you fight with **spirit beasts**. Every fighter is an **active ragdoll**: a verlet skeleton held upright by muscle springs, so bodies wobble, flinch and get flung around. Big hits make them go limp and tumble. Knock a foe off the islands for an instant **ring-out**, but if you fall into the void yourself, the run is over.
 
-**The core idea: bond with spirit beasts and fight with their kits.** Each of the **25 spirits** has its own four-move kit built from scratch: a **basic chain**, **two spells** and an **Unleash**, where the spirit itself manifests in the arena. No two abilities share an animation, an effect or an icon. A three-hit basic chain ends in a finisher, spells spend **Spirit Energy**, and **Ward** turns defence into a timing skill.
+**The core idea: dash, read, break.** You **Spirit Step** through attacks, **Ward** them at the last instant, crack your foes' seals open with your spirits' spells, and keep the pressure varied to climb the **Flow** rank. Each of the **25 spirits** has its own four-move kit: a **basic chain**, **two spells** and an **Unleash**, where the spirit itself manifests in the arena. Foes fight back smartly: they guard, hop away from swings, jump bolts, punish whiffs and take turns pressing in.
 
-Twenty-four spirits are bonded with **gems** earned in battle (the Gryphon is free). The campaign has **80 stages** across ten realms. Your bond of up to three spirits is saved. **Play** drops you straight into your next stage, and **Stage Select** lets you replay any cleared one. Change your spirits from the home screen, the map or the pause menu, and swap between the three mid-combo. There's also an **Endless** mode, an **Arena** (1v1 duels with trophies), **daily quests** and a **Ranks** page, plus a short, skippable tutorial on first launch. **How to fight** on the home screen explains the whole combat system on one page.
+Three ways to play:
+- **Campaign**: 80 stages across ten realms, each realm ending in a Great Spirit.
+- **The Rift**: a roguelite dive. Floor after floor of rising danger, a relic choice between floors, a rogue tamer every 5th floor and a Great Spirit every 10th.
+- **Endless**: waves forever, with elite foes appearing deeper in.
 
-**No ads.** Rag Showdown never shows or requests an ad of any kind: the CrazyGames SDK is used only for loading and gameplay events, saves, settings and the player's account.
+Twenty-four spirits are bonded with **gems** earned in battle (the Gryphon is free). Your team of up to three spirits is saved, and you can swap between them mid-combo. The **Journal** holds three daily quests and your lifetime records. **How to fight** on the home screen explains the whole combat system on one page.
 
-It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art is drawn procedurally (every spirit has its own beast emblem and every ability its own icon) and every sound is synthesized.
+**No ads, no accounts, no tracking.** There is no ad code, no portal SDK, no leaderboard and no event calendar. Progress is saved in the browser's `localStorage` and never leaves the device.
 
-To play, serve the folder (for example `python3 -m http.server`) and open `index.html`.
+It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art is drawn procedurally and every sound is synthesized. To play, serve the folder (for example `python3 -m http.server`) and open `index.html`.
 
 ## Combat
 
+- **Spirit Step** (`Shift`, or the dash orb on touch): a burst dash with **2 charges** that refill (about 1 s each); one air step per jump. It has a short window of no-hit frames and cancels a basic attack's follow-through. Step through an attack as it lands for a **Perfect Step**: nearby foes drop into **Spirit Time** (they move and act at 30% speed for about 1.3 s), the charge is refunded, you gain energy and Bond, and your next hit is a **Counter** (+50% damage and Break).
+- **Flow**: a style rank from **D (DRIFT)** through **C (CLASH)**, **B (BLAZE)** and **A (AWAKEN)** to **S (SPIRITBREAK)**. Hits build it (spells and Unleashes more than basics, and switching between moves more than repeating one), and so do Perfect Wards, Perfect Steps, Counters, Breaks, Purifies, kills and ring-outs. It fades after 1.4 s without action and drops sharply when you're hit. Each rank adds 3% damage, 15% energy regeneration and 12% gems.
 - **Spirit Energy** (0-100): every basic hit builds energy, and it also trickles back on its own. Each spell shows its cost; the skill bar dims spells you can't afford yet.
 - **Weave**: the third hit of a basic chain is a finisher. Land it and the next spell within 1.5 s is **Woven**: half the cost and 25% stronger. The energy meter shows a WOVEN tag while the window is open.
 - **Ward**: hold to take a quarter of the damage while draining energy. Ward the instant a hit lands for a **Perfect Ward**: no damage, projectiles fly back, melee attackers stagger, and you gain energy and Bond.
@@ -21,7 +26,9 @@ To play, serve the folder (for example `python3 -m http.server`) and open `index
 - **Bond & Unleash**: dealing and taking damage fills the Bond dial. When it's full, **Unleash**: your spirit manifests for a screen-wide set piece and you're untouchable while it acts.
 - **Bosses Awaken** below half health: they get faster and use their own Unleash.
 - **Statuses** come from the kits themselves: burn, poison, chill and freeze, soak, root, shock, confuse, fear, sink, gild, leech and dazzle. Many spells set up partners: **combos** fire when one spirit's status is cashed in by another.
-- The results screen grades each stage (S/A/B/C) and shows medals for Perfect Wards, Breaks, Purified foes and Unleashes.
+- **Smarter foes**: foes watch your wind-ups and either raise a **Guard** (a bright arc on the side facing you: 35% damage and little knockback from the front, but their Break gauge fills 80% faster) or hop back; they jump or guard against incoming bolts, and they punish a whiffed swing or a shattered Ward at once. Only the two or three nearest melee foes press in at a time (attack tokens); the rest keep their distance and work round to your open side. Their reaction speed and odds scale with difficulty, and rogue tamers use Spirit Step themselves.
+- **Elite affixes** appear in the Rift from floor 3 and late in Endless: **Warded** (a regenerating barrier), **Swift** (faster moves and attacks), **Volatile** (bursts after a delay when defeated), **Vampiric** (heals from its hits) and **Enraged** (stronger below half health). The affix is named above the foe's health bar.
+- The results screen grades each run (S/A/B/C), shows your best Flow rank and medals for Perfect Wards, Perfect Steps, Breaks and Purified foes.
 
 ## Spirits
 
@@ -64,25 +71,27 @@ Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deal
 - Your foes are **Hollows**, spirits gone dark behind cracked bone masks with glowing eyes. Hollows (horn nubs) fight up close, Wisp Callers (hooded, with a floating wisp) keep their distance and cast, Golems (ram horns, rune-carved chest stone) are heavy, hard to knock away and carry a spell, and Great Spirits (antler crowns, a flickering spectral mane, three eyes) are the bosses. Hurt enemies fly further when hit, and a defeated Hollow's mask cracks and its freed soul floats away.
 - You fight as a spirit tamer in a beast-ear hood, with your bonded spirit floating beside you as a glowing orb bearing its emblem. It lunges to your hand whenever you cast. Every spell opens a rune circle (big spells also draw one on the ground), shots trail tapering spirit ribbons with a turning rune halo, and hits throw four-point spirit sparks.
 - Stages have at most three waves; when a boss falls, its reinforcements fall with it. Stars come from the health you have left (3 stars also needs no falls). Gems come from kills, ring-outs, pickups and clears. They unlock new spirits and buy permanent upgrades: Vitality, Might, Ward, Focus, Swiftness and Anchor.
-- Every campaign stage has a fixed twist so neighbouring stages never play alike (boss stages and the first two stages are classic): Hollow Swarm (more, frailer foes), Elite (a big glowing Golem), Spirit Gale (telegraphed gusts), Weightless Veil (low gravity), Drifting Shrines (moving side islands), Blood Frenzy (faster foes), Lanterns Out (only the area around you is lit) and Narrow Path (narrower islands). Twists show as a badge on the stage card and are announced when the stage starts. There are 12 arena layouts.
-- The Shop (formerly Spirits) has four tabs: Spirits, Items (one-run boosts bought with gems: Health Tonic, Power Charm, Lucky Clover, Swift Boots, Guardian Feather; arm up to two, used up when the next stage, Endless run or Winterfest stage starts, never in the Arena), Accessories (hats worn on your hero) and Colours (your hero's body colour). Winterfest exclusives can't be bought with gems.
-- Winterfest runs every year from 1 to 31 December (UTC). Stages gets a WINTERFEST button for its 20-stage chapter with its own modes: Gift Rush (grab the presents while Kramplings keep coming; gold arrows point to off-screen presents), Snowman Defence (keep the snowman standing until the timer runs out; raiders go for it), Brawl, and bosses Gloomgrump (stage 10) and Frostbeard (stage 20). Campaign twists layer on top. Stages 5/10/15/20 award exclusive hats (Elf Cap, Reindeer Antlers, Frosty Top Hat, Festive Hat). Daily Winterfest quests pay Snowflakes for its token shop (Holly Red, Evergreen, Gingerbread and Frostbite colours, the Pom Beanie, gem caches). The first time a player ever plays it, stage 1 is a guided how-to (never again, even next year). Stars in the chapter carry over between years; Snowflakes reset each year. The Pixel Wyrm event (November 2026) does not return.
-- Arena seasons follow the calendar quarters (UTC; October-December 2026 is Season 1). When a season ends, trophies are halved, the season's best tier pays gems (40 Bronze up to 800 Legend), tier rewards can be earned again, and a season summary is shown on the next visit. The season and its countdown show in the Arena and on the Ranks tab.
-- On CrazyGames, the profile chip opens the player's profile: avatar and name, current rank and season, best Arena rating (all-time peak trophies) with record, win rate and best streak, past seasons, and lifetime stats. It shows only the player's own data.
-- During Winterfest about a third of regular foes (and many bosses) wear festive hats. Winterfest stars are kept separately and never count towards campaign stars.
-- Falling into the void ends a stage. There are **no ads**: `ADS_ENABLED` in `js/platform.js` is `false`, so no midgame, rewarded or banner ad is ever requested, and every offer that used to need one (revive, double gems, double chest, gems when short, trying a locked spirit) simply isn't shown. gameplayStart is only sent when a run actually starts (a new player's tutorial starts from Play, not after loading).
-- **Endless** sends waves forever. Realms and arenas rotate every 10 kills, and an elder champion appears every 8th wave.
+- Campaign stages are classic fights; their variety comes from 12 arena layouts and foe mixes. Rift floors add **twists**: Hollow Swarm (more, frailer foes), Spirit Gale (telegraphed gusts), Weightless Veil (low gravity), Drifting Shrines (moving side islands), Blood Frenzy (faster foes), Lanterns Out (only the area around you is lit) and Narrow Path (narrower islands).
+- The Shop has four tabs: Spirits, Items (one-run boosts bought with gems: Health Tonic, Power Charm, Lucky Clover, Swift Boots, Guardian Feather; arm up to two, used up when the next stage, Rift run or Endless run starts), Accessories (hats worn on your hero) and Colours (your hero's body colour). Everything is bought with gems.
+- Falling into the void ends a stage or run. There is no revive and no ad of any kind.
+- **Endless** sends waves forever. Realms and arenas rotate every 10 kills, an elder champion appears every 8th wave, and from 20 kills on some foes carry elite affixes.
+
+## The Rift
+
+- Each **floor** is a short fight (one to three waves) in a realm that changes every floor. Difficulty, foe count, toughness and the chance of elite affixes rise with depth.
+- Every **5th floor** a **rogue tamer** waits: a fighter built like you, with three spirits it swaps between, upgrades scaled to the floor, energy, Ward, Spirit Step and an Unleash. Every **10th floor** holds a **Great Spirit**.
+- Clearing a floor heals 15%, pays gems and offers **three relics**; pick one. Relics stack for the rest of the run, and owned relics show in the pause menu.
+- **Relics** (common, rare, mythic): Keen Talon (+20% basic damage), Spellfire Coal (+20% spell damage), Deep Well (+35% energy from basics), Thrifty Sigil (spells cost 20% less), Echo Feather (+1 Step charge), Mirror Scale (Perfect Ward and Step windows +60%), Sealbreaker (Break 35% faster), Cleansing Bell (Purify heals 8%), Kindred Knot (Bond 35% faster), Hearty Root (+25% max health and a full heal), Gale Anklet (+12% speed, Step recharges 25% faster), Flowstone (Flow fades slower and survives hits better), Vampire Fang (4% lifesteal), Bramble Ward (Ward thorns), Moment Stone (Spirit Time +60%), Loom Thread (Weave lasts twice as long, Woven spells +45%), Glass Fang (+40% damage, -25% health), Gilded Purse (+40% gems) and Crescendo (+60% damage to Broken foes).
+- The run ends when you fall or run out of health. Results show the floor reached, your relics and a depth bonus; your best floor and favourite relics are kept in the Journal's Records.
 
 ## Shop
 
-The Shop's Spirits tab and the loadout picker share one browser built for a long roster. It has a search box (it matches spirit and spell names), filter chips with live counts (All, Owned, Locked, Event), a main-attack filter (Any, Melee, Ranged) and a Price / A-Z sort. Spirits show as a dense grid of tiles that scrolls inside its own panel, so the details and DONE button never move. Each tile shows the spirit's slot number when equipped, a lock and price when locked, and a star when it's an event exclusive. In the picker, owned spirits come first and locked ones sit under a divider.
+The Shop's Spirits tab and the loadout picker share one browser built for a long roster. It has a search box (it matches spirit and spell names), filter chips with live counts (All, Owned, Locked), a main-attack filter (Any, Melee, Ranged) and a Price / A-Z sort.
 
-## Arena, quests, events and ranks
+## Journal
 
-- **Arena**: a best-of-three 1v1 duel (knock out or ring out the opponent). Pressing FIGHT goes straight into the match: no search and no waiting. The opponent is a computer fighter built like a player at your rank: a player-style name, rank-scaled upgrades, three spirits it swaps between, and AI that plays better the higher the rank. Matches move trophies through seven tiers (Bronze to Legend), the first promotion to each tier pays gems, and leaving a match is a forfeit. Pausing a duel pauses it like any other mode. (Live matchmaking is kept on the `multiplayer` branch.)
-- **Daily quests**: three per day, resetting at 00:00 UTC, paid in gems, plus a daily chest for claiming all three. Training and Testing don't count.
-- **Events**: added by hand in `EVENTS` in `js/meta.js` (currently empty; the December Winterfest chapter lives in `js/winterfest.js`). Each has an id, its exclusive spirit and start and end dates (UTC, about a month). The Event tab has three **daily event quests** (new each day at 00:00 UTC, 100-120 tokens in total), so the 600-token spirit takes several days. Event tokens come only from event quests; spare tokens buy gem caches. The spirit can only be unlocked while its event is live, and tokens expire when the event ends. With no live event, the Event tab shows an empty state and the home card is hidden.
-- **Ranks**: your Arena rank card, a tier strip and personal records. A top-10 leaderboard appears only on CrazyGames and only with real entries from `Platform.fetchLeaderboard()`. The CrazyGames SDK documents score submission but no way to read entries, so the panel stays hidden until such a source exists. A small row in the bottom-right corner of the home screen shows the live event, quest progress and your rank, with a small dot in your theme colour when something can be claimed.
+- **Quests**: three daily quests (resetting at 00:00 UTC, paid in gems) drawn from kills, ring-outs, stages, 3-star clears, Rift floors, Endless kills, combos, Perfect Wards, Perfect Steps, Breaks, Flow S ranks, gems earned and kills with a given spirit, plus a daily chest for claiming all three. Training and Testing don't count.
+- **Records**: your best Rift floor, Rift runs and favourite relics, and lifetime stats. A small row in the bottom-right corner of the home screen shows quest progress and your best floor, with a dot when something can be claimed.
 
 ## Controls
 
@@ -95,11 +104,12 @@ The Shop's Spirits tab and the loadout picker share one browser built for a long
 | `Q` (or `K`) | Spell I |
 | `E` (or `L`) | Spell II |
 | `R` / middle click (or `I`) | Unleash (when Bond is full) |
-| Hold `Shift` / right click (or `F`, `U`) | Ward |
+| `Shift` (or `O`) | Spirit Step (dash) in the direction you're holding |
+| Hold `F` / right click (or `U`) | Ward |
 | `1` `2` `3`, `Tab`, wheel | Swap spirit |
 | `P` (or `Esc`) | Pause |
 
-On touch screens, a floating joystick on the left handles movement (pull down to drop through). On the right, the basic, spell, jump, Unleash and Ward orbs sit in a thumb arc around a big basic button and scale with the screen. Hold the shield orb to Ward. Attacks auto-aim at the nearest foe, or you can drag off a button to aim it yourself. On small screens the camera zooms in and follows you, and edge arrows point to foes off screen.
+On touch screens, a floating joystick on the left handles movement (pull down to drop through). On the right, the basic, spell, jump, Unleash, Ward and Step orbs sit around a big basic button and scale with the screen. Tap the dash orb to Spirit Step (pips under it show charges); hold the shield orb to Ward. Attacks auto-aim at the nearest foe, or you can drag off a button to aim it yourself. On small screens the camera zooms in and follows you, and edge arrows point to foes off screen.
 
 Key labels follow the player's keyboard layout (for example, AZERTY shows Z Q S D), and `P` pauses so `Esc` can stay free for leaving fullscreen.
 
@@ -109,9 +119,8 @@ Key labels follow the player's keyboard layout (for example, AZERTY shows Z Q S 
 index.html
 css/style.css     UI: ink panels with cut corners, square spirit tiles, skill badges, touch orbs
 js/util.js        math, seeded RNG, glow sprite cache
-js/platform.js    CrazyGames SDK v3 wrapper: events, accounts, data (ads switched off)
+js/platform.js    browser wrapper: localStorage saves, gameplay flags, device type
 js/cosmetics.js   Shop catalogue: colours, hats (and how they're drawn), one-run items
-js/winterfest.js  Winterfest: the yearly December event chapter (modes, stages, rewards)
 js/titlefx.js     the animated title card on the home screen
 js/audio.js       synthesized SFX + generative per-realm music
 js/elements.js    spirit roster, weaknesses, combos, beast emblems
@@ -121,24 +130,21 @@ js/kits_b.js      kits: Thunderbird, Stag, Mantis, Viper, Kitsune
 js/kits_c.js      kits: Raven, Sun Lion, Tortoise, Sky Whale, Bat, Dragon, Scorpion
 js/kits_d.js      kits: Chameleon, Moth, Bloodhound, Moon Hare, Frog, Panther, Scarab, Owl
 js/kits_link.js   attaches each kit to its spirit
-js/realms.js      realm themes, arenas, enemy archetypes, stages, endless waves
+js/realms.js      realm themes, arenas, twists, enemy archetypes, stages, endless waves
+js/rift.js        the Rift: relics, elite affixes, floor generator
 js/progress.js    save data, unlocks, loadout, upgrades
-js/meta.js        Arena trophies and tiers, bots, daily quests, hand-scheduled events
+js/meta.js        daily quests and the Rift's rogue tamers
 js/ragdoll.js     Fighter: active ragdoll, poses, tumble/recover, hurtboxes
 js/world.js       one-way floating islands (blocky tile pyramids), backdrop, weather
 js/fx.js          particles, rings, arcs, beams, combat text
-js/game.js        combat core (energy, weave, ward, break, bond), hits/ring-outs, enemy AI, waves, rendering
+js/game.js        combat core (step, flow, energy, weave, ward, break, bond), relics, affixes, hits/ring-outs, enemy AI, waves, rendering
 js/icons.js       UI and move icons
-js/ui.js          home, stage select, spirit browser, forge, live hub, arena, pause, tutorial, HUD, touch
+js/ui.js          home, stage select, spirit browser, forge, journal, Rift screens, pause, tutorial, HUD, touch
 js/main.js        boot, loop, keyboard/mouse
 assets/fonts/     Rubik (SIL Open Font License)
 ```
 
-The CrazyGames SDK v3 script is always included. Every call is guarded, so the game also runs offline or on other hosts, and progress falls back to `localStorage`. 
-
-**Leaderboard:** CrazyGames leaderboards are invite-only. Once your game is invited, put the encryption key from the developer portal in `LEADERBOARD_KEY` in `js/platform.js`. First check the payload format against the [leaderboard docs](https://docs.crazygames.com/sdk/leaderboards/). The game then submits Arena trophies (one number, logged-in players only) after each match. While the key is empty, nothing is sent.
-
-**Live PvP:** the `multiplayer` branch keeps the matchmaking version (`Platform.findLiveMatch()` against your own backend, with an AI fallback). `main` always uses computer opponents.
+Saves keep the storage key prefix `ragshowdown_spirits_`, so progress from earlier builds carries over (old Arena, event and ad data is dropped on load).
 
 ## Credits
 

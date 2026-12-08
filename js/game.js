@@ -97,12 +97,12 @@ const Game = (() => {
 
   function setRealm(i) {
     const def = typeof i === 'object' ? i : null;
-    realmIdx = def ? 3 : i; realm = def || REALMS[i];   // the Winterfest realm borrows Frostpeak's music
+    realmIdx = def ? 3 : i; realm = def || REALMS[i];
     amb.setRealm(realm, view);
     Sfx.setRealm(realmIdx);
     hooks.onRealm && hooks.onRealm(realmIdx);
   }
-  const idleRealm = () => (realm && realm.id === 'winterfest' ? WINTER_REALM : realmIdx);
+  const idleRealm = () => realmIdx;
 
   // variant reseeds island shapes so each stage looks a little different
   const ISLAND_MIN_W = 200;
@@ -131,10 +131,9 @@ const Game = (() => {
     f.root.grounded = true; f.root.plat = islands[0];
     f.team = 'player';
     f.loadout = Save.loadout();
-    if (run && run.trial) f.loadout = [run.trial].concat(f.loadout.filter(id => id !== run.trial)).slice(0, 3);   // ad trial leads
     f.elIdx = 0; f.swapT = 0; f.comboIdx = 0; f.comboT = 0;
-    initSpirit(f);
-    f.energy = 50;
+    initSpirit(f); initStep(f);
+    f.energy = 50; f.baseSpeed = f.speed;
     setPlayerElement(f, f.loadout[0], true);
     return f;
   }
@@ -157,7 +156,7 @@ const Game = (() => {
     enemies = []; projectiles = []; zones = []; waves = []; strikes = []; spawns = []; pickups = [];
     eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; glitchFx = 0;
     timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0;
-    Spells.clear(); tint = null;
+    Spells.clear(); tint = null; volatiles = []; flowReset();
     combo.n = 0; combo.t = 0; combo.best = 0;
     input.attack = false; input.ward = false; input.queued = {}; vineSwing = null; enemyVines = [];
   }
@@ -181,10 +180,8 @@ const Game = (() => {
     paused = false;
     pStats = Save.playerStats();
     run = { kills: 0, ringouts: 0, hits: 0, essence: 0, essenceRemainder: 0, dmgTaken: 0, r: opts.r || 0, s: opts.s || 0, falls: 0 };
-    // a trial element lasts this whole run (stage, Arena match or Endless run), then it's gone
-    if (mode === 'stage' || mode === 'duel' || mode === 'endless' || mode === 'event') run.trial = Save.takeTrial();
-    // armed Shop items are spent on a stage, an Endless run or an event stage (never the Arena)
-    run.items = mode === 'stage' || mode === 'endless' || mode === 'event' ? Cosmetics.consume() : [];
+    // armed Shop items are spent on a stage, an Endless run or a Rift run
+    run.items = mode === 'stage' || mode === 'endless' || mode === 'rift' ? Cosmetics.consume() : [];
     applyItems(run.items);
     if (mode === 'stage') {
       stageDef = buildStage(opts.r, opts.s);
@@ -192,21 +189,15 @@ const Game = (() => {
       setRealm(opts.r);
       buildArena(stageDef.arena, 1 + opts.r * 16 + opts.s);
       waveIdx = -1;
-    } else if (mode === 'event') {
-      // Winterfest: one of the 20 event stages (or the first-time how-to)
-      stageDef = buildWinterStage(opts.i);
-      run.twist = opts.tutorial ? 'none' : stageDef.twist;
-      run.evI = opts.i;
-      setRealm(WINTER_REALM);
-      buildArena(opts.tutorial ? { name: 'Snowfield', isl: [[800, 700, 760], [330, 590, 200], [1270, 590, 200], [800, 470, 200]] } : stageDef.arena, 5000 + opts.i * 13);
+    } else if (mode === 'rift') {
+      // the Rift: endless floors of rising danger, a relic between each, a tamer or a Great Spirit every few
+      run.rift = { floor: 1, relics: [], mods: riftMods([]) };
+      applyRelicStats(run.rift);
+      stageDef = riftFloor(1, run.rift.seed = randi(1, 99999));
+      run.twist = stageDef.twist;
+      setRealm(stageDef.realm);
+      buildArena(stageDef.arena, 7000 + run.rift.seed);
       waveIdx = -1;
-    } else if (mode === 'duel') {
-      // Arena: one rival, one island chain, first knock-out or ring-out wins
-      stageDef = null;
-      run.rival = opts.rival;
-      run.rounds = { n: 1, me: 0, them: 0 };   // best of three
-      setRealm(opts.rival.realm % REALMS.length);
-      buildArena(arenaNamed(opts.rival.arena) || ARENAS[opts.rival.realm % ARENAS.length], 900 + opts.rival.seed);
     } else if (mode === 'tutorial' || mode === 'test') {
       stageDef = null;
       setRealm(0);
@@ -227,34 +218,30 @@ const Game = (() => {
       dummy.decor = true; dummy.facing = -1;
     }
     if (mode === 'test') spawnTestDummy();
-    if (mode === 'duel') spawnRival(opts.rival);
-    if (mode === 'event') setupEvent(!!opts.tutorial);
     waveTimer = 1.0;
     pickupTimer = rand(9, 13);
     state = 'play';
     readyT = 0; readyN = -1;
-    if (mode === 'duel') startCount(1.6);   // after the bars lift
     Platform.gameplayStart();
     hooks.onStart && hooks.onStart();
   }
 
-  /* Arena rival: built like a player (upgrades, three elements it swaps between,
-     double jump) and played by the AI; skill scales with the rival's rank */
+  /* Rogue tamer (the Rift's mid-boss): built like a player (upgrades, three spirits it swaps
+     between, energy, ward and dash) and played by the AI; skill scales with the floor */
   function spawnRival(rv) {
     const sp = islands[0];
     const x = clamp(sp.x + 240, sp.left + 70, sp.right - 70);
     const u = rv.stats;
-    const f = spawnEnemyAt({ type: 'rival', element: rv.loadout[0], d: rv.d, scale: 1.05, weight: 1, hp: u.hp, rival: true, hat: rv.hat || null, boss: { name: rv.name, title: rv.tier.label } }, x, sp.top, true);
+    const f = spawnEnemyAt({ type: 'rival', element: rv.loadout[0], d: rv.d, scale: 1.05, weight: 1, hp: Math.round(u.hp * (rv.hpMul || 1)), rival: true, hat: rv.hat || null, boss: { name: rv.name, title: rv.title.toUpperCase() } }, x, sp.top, true);
     f.body = rv.body; f.shade = mixHex(rv.body, '#10131b', 0.16);
     f.speed = 400 * u.speedMul; f.jumpV = 1060 * u.jumpMul;
     f.facing = -1;
     const ai = f.ai;
     ai.rv = u; ai.loadout = rv.loadout; ai.elIdx = 0; ai.swapT = rand(3, 5);
-    ai.net = !!rv.live && !rv.dropped;   // a live opponent drives this fighter over the network
     ai.stats.cdMul = u.cdMul * 0.85;          // attacks come a little quicker than a player's base rate
     ai.stats.think *= 0.7;                    // reads and reacts faster
     ai.thinkT = 1.4;   // a beat to get ready before the first exchange
-    initSpirit(f);
+    initSpirit(f); initStep(f);
     setRivalElement(f, rv.loadout[0], true);
     return f;
   }
@@ -270,32 +257,7 @@ const Game = (() => {
     }
   }
 
-  // a live opponent left: the AI quietly takes over the same fighter, mid-round
-  function rivalTakeover() {
-    if (run && run.rival) run.rival.dropped = true;
-    for (const e of enemies) if (e.ai && e.ai.rival) { e.ai.net = false; e.ai.thinkT = 0.2; }
-  }
 
-  // Arena rounds: first to two
-  function duelRoundOver(won) {
-    const R = run.rounds;
-    if (won) R.me++; else R.them++;
-    if (R.me >= 2 || R.them >= 2) { if (won) win(); else lose(true); return; }
-    state = 'round'; endTimer = 2.4; slowmo = Math.max(slowmo, 1.1);
-    if (won) Sfx.pickup(); else Sfx.ringout();
-    hooks.onRound && hooks.onRound({ n: R.n, me: R.me, them: R.them, over: true, won });
-  }
-  function nextRound() {
-    const R = run.rounds, best = combo.best;
-    R.n++;
-    clearField();
-    combo.best = best;
-    player = makePlayer(); player.invuln = 1;
-    spawnRival(run.rival);
-    state = 'play';
-    startCount(1.1);   // after the round banner
-    hooks.onRound && hooks.onRound({ n: R.n, me: R.me, them: R.them, over: false });
-  }
   // lead seconds of the round banner, then 3 · 2 · 1 at COUNT_STEP each, then FIGHT
   const COUNT_STEP = 0.75;
   function startCount(lead) {
@@ -371,14 +333,12 @@ const Game = (() => {
     });
     f.team = 'enemy';
     if (spec.elite) f.elite = true;
-    if (spec.raider) f.raider = true;
     if (spec.hat) f.hat = spec.hat;
-    // during Winterfest some foes everywhere else dress for the season too
-    else if (!spec.rival && (mode === 'stage' || mode === 'endless') && Meta.winterLive() && Math.random() < (spec.type === 'boss' ? 0.6 : 0.35)) f.hat = pick(['santa', 'santa', 'elf', 'beanie', 'antlers']);
     if (spec.frenzy || spec.speedMul > 1) f.frenzy = true;
     if (run && run.twist === 'lowgrav') f.gMul = LOWGRAV;
     f.ai = { stats, thinkT: 0.6, kit: enemyKit(spec.element, spec.type, realm.id), boss: spec.boss || null, rival: !!spec.rival, summoned: 0, d: spec.d, jumpCd: 0 };
     initBreak(f);
+    if (spec.affix) applyAffix(f, spec.affix);
     if (instant) { f.root.grounded = true; f.root.plat = islands.find(i => x >= i.left && x <= i.right && Math.abs(i.top - y) < 4) || null; }
     else { f.root.grounded = false; f.root.vy = 600; f.root.ghostTo = isl || null; }
     enemies.push(f);
@@ -502,6 +462,7 @@ const Game = (() => {
   function gainBond(f, n) {
     if (!f || f.bond == null || state !== 'play') return;
     const was = f.bond;
+    if (f.isPlayer) n *= RM().bondGain;
     f.bond = clamp(f.bond + n, 0, BOND_MAX);
     if (f.isPlayer && was < BOND_MAX && f.bond >= BOND_MAX) { hooks.onBondFull && hooks.onBondFull(); Sfx.unlock(); const c = f.center(); fx.ring(c.x, c.y, AURA[f.el], 120, 0.5, 8); fx.text(c.x, c.y - 120, 'UNLEASH READY', AURA[f.el], 22, { dur: 1.1 }); }
   }
@@ -558,7 +519,8 @@ const Game = (() => {
     const W = t.ward;
     if (!W || o.unblockable || !att || att === t) return null;
     const c = t.center();
-    if (W.t <= PERFECT_WINDOW || W.parried) {
+    if (t.isPlayer && RM().thorns && att.alive && !att.decor) { const ac = att.center(); applyHit(t, att, { mv: null, el: 'nature', dmg: RM().thorns, knock: 180, lift: 0.1, dirX: Math.sign(ac.x - c.x) || 1, dirY: 0, idx: P.PELVIS, px: ac.x, py: ac.y, quiet: true, noGain: true }); }
+    if (W.t <= PERFECT_WINDOW * (t.isPlayer ? RM().parryWin : 1) || W.parried) {
       W.parried = true; W.t = 0;   // a parry refreshes the window, so a quick flurry can be parried in full
       t.invuln = Math.max(t.invuln, 0.12);
       if (o.proj && Spells.reflect(o.proj, t)) fx.text(o.px, o.py - 30, 'REFLECT', '#bfe9ff', 18, { dur: 0.7 });
@@ -574,6 +536,7 @@ const Game = (() => {
       fx.text(c.x, c.y - 110, 'PERFECT WARD', '#fff3c4', 24, { dur: 0.9 });
       slowmo = Math.max(slowmo, 0.22); hitstop = Math.max(hitstop, 0.06); Sfx.shield(); Sfx.zap();
       if (run) run.parries = (run.parries || 0) + 1;
+      if (t.isPlayer) flowGain(35);
       hooks.onParry && hooks.onParry();
       return 'blocked';
     }
@@ -583,6 +546,241 @@ const Game = (() => {
     o.dmg *= 0.25; o.knock *= 0.2; o.lift = 0; o.wardChip = true;
     fx.burst(o.px, o.py, '#cfe8ff', 6, 200); fx.ring(c.x, c.y, '#cfe8ff', 70, 0.2, 5);
     return null;
+  }
+
+  /* --------------------------------------------- spirit step, flow, relics */
+  /* Spirit Step: a short burst dash with two charges. It slips through attacks (a brief
+     window of no-hit frames); slipping a real attack is a PERFECT STEP, which drops the foes
+     around you into Spirit Time (they crawl for a moment), refunds the charge and primes a
+     Counter (the next hit lands for +50%). A step also cancels a basic attack's follow-through. */
+  const STEP_SPEED = 1180, STEP_T = 0.17, STEP_IFRAME = 0.17, STEP_RECHARGE = 0.95, STEP_MAX = 2, SPIRIT_SLOW = 0.3;
+  // relic mods for the Rift (plain defaults anywhere else)
+  const RM = () => (run && run.rift ? run.rift.mods : RIFT_BASE_MODS);
+  const stepMax = f => STEP_MAX + (f.isPlayer ? RM().steps : 0);
+  function initStep(f) { f.steps = stepMax(f); f.stepCd = 0; f.stepIT = 0; f.airStep = false; f.counterT = 0; f.timeSlow = 0; }
+  function canStepCancel(f) {
+    const A = f.action;
+    if (!A) return true;
+    // basic attacks can be cut short once they've swung; spells and Unleashes commit you
+    return A.move.slot === 'main' && A.fired && !A.lock;
+  }
+  function spiritStep(f, dir) {
+    if (!f || !f.alive || f.mode !== 'active' || f.status.freeze > 0 || f.brokenT > 0 || f.engulf || f.burrow || f.zip) return false;
+    if (state !== 'play' || f.dash || (f.steps | 0) <= 0 || (!f.root.grounded && f.airStep) || !canStepCancel(f)) { if (f.isPlayer && (f.steps | 0) <= 0) Sfx.denied(); return false; }
+    if (f.action) f.action = null;
+    if (f.ward) endWard(f, true);
+    if (f.steps >= stepMax(f)) f.stepCd = STEP_RECHARGE * (f.isPlayer ? RM().stepCd : 1);
+    f.steps--;
+    if (!f.root.grounded) f.airStep = true;
+    const d = dir || f.facing || 1;
+    f.facing = d;
+    f.dash = { t: STEP_T, vx: d * STEP_SPEED, vy: f.root.grounded ? 0 : -40 };
+    f.stepIT = STEP_IFRAME * (f.isPlayer ? RM().parryWin : 1);
+    f.stepPerfect = false;
+    f.knockT = 0;
+    const c = f.center();
+    fx.ring(c.x, c.y, AURA[f.el] || '#ffffff', 60, 0.22, 4);
+    for (let i = 0; i < 10; i++) fx.add({ x: c.x + rand(-16, 16), y: c.y + rand(-50, 40), vx: -d * rand(200, 520), vy: rand(-40, 40), color: pick([AURA[f.el] || '#ffffff', '#ffffff']), size: rand(2.5, 5), life: rand(0.18, 0.32), drag: 2 });
+    Sfx.blink();
+    if (f.isPlayer && run && run.tut) run.tut.steps = (run.tut.steps || 0) + 1;
+    return true;
+  }
+  // an attack met the step's no-hit window
+  function perfectStep(f, att) {
+    f.invuln = Math.max(f.invuln, 0.25);
+    if (f.stepPerfect) return;
+    f.stepPerfect = true;
+    const c = f.center(), dur = 1.35 * (f.isPlayer ? RM().spiritTime : 1);
+    for (const e of opponents(f)) {
+      if (!e.alive || e.decor) continue;
+      const ec = e.center();
+      if (dist(c.x, c.y, ec.x, ec.y) < 600 || e === att) e.timeSlow = Math.max(e.timeSlow || 0, dur * (e.kind === 'boss' ? 0.55 : 1));
+    }
+    if (f.steps < stepMax(f)) f.steps++;
+    gainEnergy(f, 15); gainBond(f, 8);
+    f.counterT = 1.6;
+    fx.ring(c.x, c.y, '#c9f3ff', 180, 0.45, 8); fx.sigil(c.x, c.y, '#c9f3ff', 80, 0.5);
+    fx.text(c.x, c.y - 120, 'PERFECT STEP', '#c9f3ff', 26, { dur: 1 });
+    tint = { col: '#0a2440', a: 0.3, t: 0.6, max: 0.6 };
+    slowmo = Math.max(slowmo, 0.18); hitstop = Math.max(hitstop, 0.05); Sfx.zap();
+    if (f.isPlayer) {
+      if (run) run.steps = (run.steps || 0) + 1;
+      flowGain(40);
+      hooks.onPerfectStep && hooks.onPerfectStep();
+    }
+  }
+  function stepTick(f, dt) {
+    if (f.steps == null) return;
+    f.stepIT = Math.max(0, f.stepIT - dt);
+    f.counterT = Math.max(0, f.counterT - dt);
+    if (f.root.grounded) f.airStep = false;
+    const max = stepMax(f);
+    if (f.steps < max) {
+      f.stepCd -= dt;
+      if (f.stepCd <= 0) { f.steps++; f.stepCd = f.steps < max ? STEP_RECHARGE * (f.isPlayer ? RM().stepCd : 1) : 0; }
+    }
+    if (f.dash && f.stepIT > 0 && Math.random() < dt * 60) {
+      // afterimage sparks along the body while stepping
+      const q = f.pts[pick([P.HEAD, P.NECK, P.PELVIS, P.FHAND, P.BHAND, P.FKNEE, P.BKNEE])];
+      fx.add({ x: q.x, y: q.y, vx: -f.dash.vx * 0.15, vy: 0, color: AURA[f.el] || '#ffffff', size: rand(4, 7), life: 0.22, drag: 3 });
+    }
+  }
+
+  /* Flow: a style rank (D, C, B, A, S) built by mixing your moves, perfect wards and steps,
+     breaks and purifies, and lost by getting hit or idling. Higher ranks regenerate energy
+     faster, hit a little harder and pay more gems. */
+  const FLOW_NAMES = ['DRIFT', 'CLASH', 'BLAZE', 'AWAKEN', 'SPIRITBREAK'];
+  const FLOW_COLS = ['#9aa6bb', '#7fd4ff', '#8dfc9a', '#ffd166', '#ff6bd6'];
+  let flow = { pts: 0, idle: 0, lastSlot: null, best: 0, sCount: 0, rank: -1 };
+  const flowRank = () => (flow.pts <= 0 ? -1 : Math.min(4, Math.floor(flow.pts / 100)));
+  function flowReset() { flow = { pts: 0, idle: 0, lastSlot: null, best: 0, sCount: 0, rank: -1 }; }
+  function flowGain(n, slot) {
+    if (!run || state !== 'play' || mode === 'tutorial') return;
+    if (slot) { if (slot !== flow.lastSlot) n *= 1.5; flow.lastSlot = slot; }
+    flow.pts = Math.min(499, flow.pts + n);
+    flow.idle = 0;
+    flowCheck();
+  }
+  function flowCheck() {
+    const r = flowRank();
+    if (r !== flow.rank) {
+      const up = r > flow.rank;
+      flow.rank = r;
+      if (up && r >= 0) {
+        flow.best = Math.max(flow.best, r);
+        if (r === 4) { flow.sCount++; hooks.onFlowS && hooks.onFlowS(); }
+        if (player && r >= 2) { const c = player.center(); fx.text(c.x, c.y - 150, FLOW_NAMES[r], FLOW_COLS[r], r === 4 ? 30 : 22, { dur: 0.9 }); }
+      }
+      hooks.onFlowRank && hooks.onFlowRank(r, up);
+    }
+  }
+  function flowTick(dt) {
+    if (!run || state !== 'play' || flow.pts <= 0) return;
+    flow.idle += dt;
+    if (flow.idle > 1.4) { const r = Math.max(0, flowRank()); flow.pts = Math.max(0, flow.pts - (10 + r * 7) * dt / RM().flowKeep); flowCheck(); }
+  }
+  function flowHurt(dmg) {
+    if (flow.pts <= 0 || dmg < 1) return;
+    flow.pts = Math.max(0, flow.pts - 110 / RM().flowKeep); flow.idle = 0; flowCheck();
+  }
+  const flowMul = () => 1 + Math.max(0, flowRank()) * 0.03;   // damage
+  const flowGemMul = () => 1 + Math.max(0, flowRank()) * 0.12;
+
+  /* --------------------------------------------------------- elite affixes */
+  let volatiles = [];
+  function applyAffix(e, id) {
+    const A = AFFIXES[id];
+    if (!A) return;
+    e.affix = id; e.affixCol = A.col;
+    e.maxHp = e.hp = Math.round(e.maxHp * 1.3);
+    if (e.brkMax) e.brkMax = Math.round(e.brkMax * 1.25);
+    if (id === 'warded') { e.affShieldMax = Math.round(e.maxHp * 0.35); e.shield = e.affShieldMax; e.shieldT = 1e9; e.affShieldCd = 0; }
+    if (id === 'swift') { e.speed *= 1.3; e.baseSpeed = e.speed; e.ai.stats = Object.assign({}, e.ai.stats, { cdMul: e.ai.stats.cdMul * 0.75, windupMul: e.ai.stats.windupMul * 0.85, think: e.ai.stats.think * 0.75 }); }
+  }
+  function affixTick(e, dt) {
+    if (!e.affix || !e.alive) return;
+    if (e.affix === 'warded' && e.shield < e.affShieldMax) {
+      e.affShieldCd -= dt;
+      if (e.affShieldCd <= 0) { e.shield = Math.min(e.affShieldMax, (e.shield || 0) + e.affShieldMax * 0.12 * dt); e.shieldT = 1e9; }
+    }
+    if (e.affix === 'enraged' && !e.enraged && e.hp < e.maxHp * 0.5) {
+      e.enraged = true;
+      e.speed *= 1.2; e.baseSpeed = e.speed;
+      e.ai.stats = Object.assign({}, e.ai.stats, { dmgMul: e.ai.stats.dmgMul * 1.35, cdMul: e.ai.stats.cdMul * 0.7, windupMul: e.ai.stats.windupMul * 0.85 });
+      const c = e.center();
+      fx.text(c.x, c.y - 120, 'ENRAGED', '#ff4d4d', 24, { dur: 1 }); fx.ring(c.x, c.y, '#ff4d4d', 120, 0.4, 8); Sfx.charge();
+    }
+    if (e.enraged && Math.random() < dt * 14) { const q = e.center(); fx.add({ kind: 'flame', x: q.x + rand(-16, 16), y: q.y + rand(-40, 20), vx: rand(-20, 20), vy: -rand(80, 160), color: pick(['#ff4d4d', '#ff9a3c']), size: rand(5, 8), life: 0.35, add: true }); }
+  }
+  function volatileBurst(e) {
+    const c = e.center();
+    volatiles.push({ x: c.x, y: c.y, t: 0.9, max: 0.9, r: 190, dmg: 18 + (e.ai ? e.ai.d : 0.5) * 22, col: AFFIXES.volatile.col });
+  }
+  function volatileTick(dt) {
+    for (const v of volatiles) {
+      v.t -= dt;
+      if (v.t > 0) { if (Math.random() < dt * 8) fx.ring(v.x, v.y, v.col, v.r * (1 - v.t / v.max), 0.15, 3); continue; }
+      fx.ring(v.x, v.y, v.col, v.r, 0.4, 12); fx.burst(v.x, v.y, v.col, 30, 520); fx.burst(v.x, v.y, '#ffffff', 10, 300); Sfx.boom(1.2);
+      shake = Math.max(shake, 14);
+      if (player && player.alive) {
+        const c = player.center();
+        if (dist(c.x, c.y, v.x, v.y) < v.r + 20) applyHit(null, player, { mv: null, el: 'fire', dmg: v.dmg, knock: 700, lift: 0.6, dirX: Math.sign(c.x - v.x) || 1, dirY: -0.3, idx: P.PELVIS, px: c.x, py: c.y });
+      }
+    }
+    volatiles = volatiles.filter(v => v.t > 0);
+  }
+  function drawVolatiles(c) {
+    for (const v of volatiles) {
+      const k = 1 - v.t / v.max;
+      c.save();
+      c.globalAlpha = 0.18 + k * 0.3; c.fillStyle = v.col;
+      c.beginPath(); c.arc(v.x, v.y, v.r, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = 0.9; c.strokeStyle = v.col; c.lineWidth = 4; c.setLineDash([14, 10]); c.lineDashOffset = -time * 80;
+      c.beginPath(); c.arc(v.x, v.y, v.r * (0.3 + 0.7 * k), 0, Math.PI * 2); c.stroke();
+      c.restore();
+    }
+  }
+
+  /* --------------------------------------------------------------- the Rift */
+  function applyRelicStats(R) {
+    const f = player;
+    if (!f || !R) return;
+    if (R.baseHp == null) { R.baseHp = f.maxHp; R.baseSpeed = f.baseSpeed || f.speed; }
+    const frac = clamp(f.hp / f.maxHp, 0, 1);
+    f.maxHp = Math.round(R.baseHp * R.mods.hpMul);
+    f.hp = Math.max(1, Math.min(f.maxHp, frac * f.maxHp));
+    f.baseSpeed = R.baseSpeed * R.mods.speedMul;
+    if (!(f.haste > 0) && !(f.speedBuffT > 0)) f.speed = f.baseSpeed;
+    f.steps = Math.min(stepMax(f), (f.steps || 0) + R.mods.steps);
+  }
+  function riftFloorCleared() {
+    const R = run.rift;
+    if (R.picking) return;
+    R.picking = true;
+    if (player) { heal(player, player.maxHp * 0.15); const c = player.center(); fx.text(c.x, c.y - 130, 'FLOOR ' + R.floor + ' CLEAR', '#ffe9a8', 28, { dur: 1.3 }); }
+    grantEssence(6 + R.floor * 2, player ? player.center().x : W / 2, player ? player.center().y - 160 : H / 2);
+    run.floorsCleared = R.floor;
+    hooks.onRiftFloorClear && hooks.onRiftFloorClear(R.floor);
+    R.choices = rollRelics(R.relics);
+    Sfx.win();
+    // a beat to breathe, then the relic choice
+    R.pickT = 1.1;
+  }
+  function riftChoose(id) {
+    const R = run && run.rift;
+    if (!R || !R.picking || state !== 'play') return false;
+    if (id && RELIC_BY_ID[id]) {
+      R.relics.push(id);
+      R.mods = riftMods(R.relics);
+      applyRelicStats(R);
+      if (RELIC_BY_ID[id].now === 'healFull' && player) heal(player, player.maxHp);
+    }
+    R.floor++;
+    R.choices = null; R.picking = false; R.pickT = 0;
+    stageDef = riftFloor(R.floor, R.seed);
+    run.twist = stageDef.twist;
+    if (player) player.gMul = run.twist === 'lowgrav' ? LOWGRAV : 1;
+    setRealm(stageDef.realm);
+    buildArena(stageDef.arena, 7000 + R.seed + R.floor);
+    const sp = spawnPoint();
+    teleport(player, sp.x, sp.y - 300);
+    player.invuln = 1.2; player.action = null; player.dash = null;
+    zones = []; waves = []; pickups = []; volatiles = []; projectiles = []; strikes = [];
+    Spells.clear();
+    enemies = enemies.filter(e => e.alive);
+    realmFlash = 1;
+    waveIdx = -1; waveTimer = 1.2;
+    hooks.onRiftFloor && hooks.onRiftFloor(R.floor, stageDef);
+    return true;
+  }
+  function riftTick(dt) {
+    const R = run && run.rift;
+    if (!R || !R.picking || R.pickT <= 0) return;
+    R.pickT -= dt;
+    if (R.pickT <= 0) {
+      if (hooks.onRiftPick) hooks.onRiftPick(R.choices.map(id => RELIC_BY_ID[id]), R.floor);
+      else riftChoose(R.choices[0]);
+    }
   }
 
   /* ----------------------------------------------------------- moves */
@@ -607,7 +805,7 @@ const Game = (() => {
         if (f.bond < BOND_MAX) { if (f.isPlayer) Sfx.denied(); return false; }
       } else if (mv.cost) {
         woven = f.weaveT > 0;
-        const cost = mv.cost * (woven ? 0.5 : 1);
+        const cost = mv.cost * (woven ? 0.5 : 1) * (f.isPlayer ? RM().costMul : 1);
         if (f.energy < cost) { if (f.isPlayer) { Sfx.denied(); hooks.onNoEnergy && hooks.onNoEnergy(); } return false; }
         f.energy -= cost;
         if (woven) f.weaveT = 0;
@@ -639,8 +837,8 @@ const Game = (() => {
       comboStep = f.comboIdx;
     }
     f.comboAlt ^= 1;
-    f.action = { move: m, t: 0, fired: false, tx, ty, el: f.el, alt: !!f.comboAlt, lock: !!lockKinds[mv.kind] || !!mv.lock, hitSet: new Set(), comboStep, woven };
-    if (mv.kind === 'spell' && mv.combo && comboStep === mv.combo.n - 1 && f.energy != null) f.weaveT = WEAVE_T;   // the chain's finisher opens a weave
+    f.action = { move: m, t: 0, fired: false, tx, ty, el: f.el, alt: !!f.comboAlt, lock: !!lockKinds[mv.kind] || !!mv.lock, hitSet: new Set(), comboStep, woven, wovenMul: f.isPlayer ? RM().weaveMul : 1.25 };
+    if (mv.kind === 'spell' && mv.combo && comboStep === mv.combo.n - 1 && f.energy != null) f.weaveT = WEAVE_T * (f.isPlayer ? RM().weaveT : 1);   // the chain's finisher opens a weave
     if (woven) { const c = f.center(); fx.text(c.x, c.y - 120, 'WOVEN', AURA[f.el], 20, { dur: 0.7 }); fx.sigil(c.x, c.y, AURA[f.el], 60, 0.4); }
     if (mv.slot === 'ult') {
       f.invuln = Math.max(f.invuln, (mv.windup || 0.3) + 0.5);
@@ -1453,6 +1651,7 @@ const Game = (() => {
       return;
     }
     if (!t.alive) { const k = o.knock * 0.9; t.impulse(o.idx, o.dirX * k, (o.dirY - o.lift) * k, 0.6); return; }
+    if (t.stepIT > 0 && att !== t && !o.linked) { if (!o.quiet) perfectStep(t, att); return; }
     if (t.invuln > 0) return;
     if (t.ward) { o = Object.assign({}, o); if (wardHit(att, t, o) === 'blocked') return; }
     if (t.counter && att && att !== t && t.counter(att, o)) return;   // counter stances (the Mantis)
@@ -1463,6 +1662,20 @@ const Game = (() => {
     if (att && att.pact > 0) dmg *= att.pactMul;
     if (o.el === 'tempo') dmg *= 1.25;   // Tempo hits 25% harder across its whole kit (incl. the rhythm finale)
     if (o.crit) dmg *= 2;
+    let counter = false;
+    // a guarding foe shrugs off most of a hit from the front (but its seal cracks faster)
+    if (t.guardT > 0 && att && att !== t && enemyTarget && o.slot !== 'ult' && t.brokenT <= 0 && Math.sign(att.root.x - t.root.x) === t.guardDir) {
+      dmg *= 0.35; o = Object.assign({}, o, { knock: o.knock * 0.3, lift: 0, brk: (o.brk != null ? o.brk : o.slot === 'main' ? 0.85 : 1.35) * 1.8 });
+      if (!(t.tagCd > 0)) { fx.text(o.px, o.py - 80, 'GUARD', '#e6ecff', 18, { dur: 0.6 }); t.tagCd = 0.4; }
+      fx.burst(o.px, o.py, '#e6ecff', 8, 200); Sfx.shield();
+    }
+    if (att && att.isPlayer && enemyTarget) {
+      const M = RM();
+      dmg *= M.dmgMul * flowMul() * (o.slot === 'main' ? M.basicDmg : o.slot === 'ult' ? 1 : M.spellDmg);
+      if (t.brokenT > 0) dmg *= M.brokenMul;
+      if (att.counterT > 0 && !o.quiet) { dmg *= 1.5; att.counterT = 0; counter = true; }
+    }
+    if (att && att.enraged) dmg *= 1.15;
     if (t.bouncy > 0) {
       // Rubber's Bounce Back: half damage, and the attacker is flung away
       dmg *= 0.5;
@@ -1506,16 +1719,21 @@ const Game = (() => {
     if (att && att.markT > 0 && att.mark === t) dmg *= 1.3;   // the Bloodhound's Scent Mark
     if (t.exposed > 0) dmg *= 1.2;                            // painted by the Chameleon
     t.hp -= dmg;
+    if (t.affix === 'warded' && t.affShieldMax) t.affShieldCd = 3;
+    if (counter) { fx.text(o.px, o.py - 110, 'COUNTER', '#c9f3ff', 26, { dur: 0.9 }); fx.ring(o.px, o.py, '#c9f3ff', 90, 0.3, 6); hitstop = Math.max(hitstop, 0.08); flowGain(20); }
+    if (att && att.isPlayer && enemyTarget && dmg > 0) { if (RM().lifesteal) heal(att, dmg * RM().lifesteal); if (!o.quiet) flowGain(o.slot === 'main' ? 6 : o.slot === 'ult' ? 30 : 14, o.slot || 'x'); }
+    if (att && att.affix === 'vampiric' && t.isPlayer && dmg > 0) { heal(att, dmg * 1.2); const ac = att.center(); fx.burst(ac.x, ac.y, '#ff6b81', 6, 160); }
+    if (t.isPlayer && dmg > 0 && !o.wardChip) flowHurt(dmg);
     if (t.dummy) t.hp = t.maxHp;   // the Testing dummy never runs out of health
     // the seal: damage builds a foe's break bar
     if (t.brkMax && !t.isPlayer && t.brokenT <= 0 && t.brkImmune <= 0 && dmg > 0) {
       const bm = o.brk != null ? o.brk : o.slot === 'ult' ? 2.2 : o.slot === 'main' ? 0.85 : 1.35;
-      t.brk += dmg * bm; t.brkT = 2.2;
+      t.brk += dmg * bm * (att && att.isPlayer ? RM().brkMul * (counter ? 1.5 : 1) : 1); t.brkT = 2.2;
       if (t.brk >= t.brkMax && t.hp > 0) breakFoe(t);
     }
     // charge: basic hits feed spirit energy, every hit feeds the bond
     if (att && att !== t && att.energy != null && dmg > 0 && !o.noGain) {
-      if (o.slot === 'main') gainEnergy(att, (o.mv && o.mv.gain) || 7);
+      if (o.slot === 'main') gainEnergy(att, ((o.mv && o.mv.gain) || 7) * (att.isPlayer ? RM().energyGain : 1));
       if (o.slot !== 'ult') gainBond(att, Math.min(12, dmg * (att.isPlayer ? 0.32 : 0.22)));
     }
     if (t.isPlayer && dmg > 0) gainBond(t, Math.min(6, dmg * 0.15));   // taking hits builds a little bond too
@@ -1662,10 +1880,13 @@ const Game = (() => {
       // finishing a Broken foe purifies it: the soul goes free and rewards the tamer
       fx.text(c.x, c.y - 130, 'PURIFIED', '#bff7ff', 26, { dur: 1.1 });
       fx.soul(c.x - 20, c.y - 30, '#ffffff', 14); fx.soul(c.x + 20, c.y - 20, '#ffffff', 10);
-      gainEnergy(att, 20); gainBond(att, 12);
+      gainEnergy(att, 20); gainBond(att, 12); flowGain(25);
+      if (RM().purifyHeal) heal(att, att.maxHp * RM().purifyHeal);
       if (run) { run.purified = (run.purified || 0) + 1; grantEssence(1, clamp(c.x, 60, W - 60), clamp(c.y - 120, 60, H - 60)); }
       hooks.onPurify && hooks.onPurify();
     }
+    if (t.affix === 'volatile') volatileBurst(t);
+    if (att && att.isPlayer) flowGain(ringout ? 25 : 10);
     fx.burst(c.x, c.y, t.accent, 18, 360);
     fx.stars(c.x, c.y, t.accent, 10, 420);
     fx.ring(c.x, c.y, t.accent, 110, 0.5, 10);
@@ -1675,7 +1896,7 @@ const Game = (() => {
     if (run) {
       run.kills++;
       Save.data.stats.kills++;
-      const reward = t.ai && t.ai.rival ? 0 : (t.kind === 'boss' ? 25 : t.elite ? 12 : t.kind === 'brute' ? 4 : 2) + (t.status.gilded > 0 ? 5 : 0);   // golden foes pay out; Arena pays on the result screen
+      const reward = t.ai && t.ai.rival ? 0 : (t.kind === 'boss' ? 25 : t.elite ? 12 : t.affix ? 6 : t.kind === 'brute' ? 4 : 2) + (t.status.gilded > 0 ? 5 : 0);   // golden foes pay out; Arena pays on the result screen
       const at = ringout && player ? player.center() : c;
       grantEssence(reward + (ringout ? 1 : 0), clamp(at.x, 60, W - 60), clamp(at.y - 80, 60, H - 60));
     }
@@ -1686,12 +1907,11 @@ const Game = (() => {
       if (!t.happytimeSent) { t.happytimeSent = true; Platform.happytime(); }
       Sfx.boom(2); fx.ring(c.x, c.y, t.accent, 300, 0.9, 16); slowmo = 1.6; if (!(t.ai && t.ai.rival)) Save.data.stats.bosses++;
       // the boss's reinforcements collapse with it
-      if (mode === 'stage' || mode === 'event') {
+      if (mode === 'stage' || mode === 'rift') {
         spawns.length = 0;
         for (const e of aliveEnemies()) { const ec = e.center(); e.die(0, -300, P.PELVIS); fx.burst(ec.x, ec.y, e.accent, 18, 300); fx.ring(ec.x, ec.y, e.accent, 90, 0.45, 8); }
       }
     }
-    if (run && run.ev) eventKill(t, c);
     hooks.onKill && hooks.onKill(t, ringout);
     if (state === 'play' && aliveEnemies().length === 0 && spawns.length === 0) waveCleared();
   }
@@ -1700,7 +1920,7 @@ const Game = (() => {
     n = Math.round(n);
     if (!run || mode === 'test') return;
     // Carry fractional bonus between rewards so small drops benefit from Scavenger too.
-    const scaled = n * pStats.essenceMul + (run.essenceRemainder || 0);
+    const scaled = n * pStats.essenceMul * RM().gemMul * flowGemMul() + (run.essenceRemainder || 0);
     n = Math.floor(scaled);
     run.essenceRemainder = scaled - n;
     run.essence += n;
@@ -3103,257 +3323,21 @@ const Game = (() => {
     c.globalCompositeOperation = 'source-over';
   }
 
-  /* -------------------------------------------------------- Winterfest */
-  // the event chapter's own game modes (data in winterfest.js)
-  const GIFT_COLS = [['#e2394b', '#ffd34d'], ['#2f9e62', '#ffffff'], ['#4f8cff', '#ffd34d'], ['#ffcf4a', '#e2394b'], ['#b46bff', '#7fe0ff']];
-  function setupEvent(tutorial) {
-    const def = stageDef, i = run.evI;
-    const ev = run.ev = { mode: tutorial ? 'tut' : def.mode, n: def.n, d: def.d, gifts: null, snow: null, left: 0, trickleT: 2.2, spawned: 0, tut: null };
-    if (tutorial) { ev.tut = { phase: 'intro' }; return; }
-    if (def.mode === 'gifts') { ev.gifts = { need: def.n, got: 0, list: [], spawnT: 0.4 }; }
-    if (def.mode === 'snowman') makeSnowman(def.snowmanHp, def.n);
-  }
-  function makeSnowman(hp, secs) {
-    const isl = islands[0];
-    run.ev.snow = { isl, ox: 0, hp, max: hp, hitT: 0, wob: 0 };
-    run.ev.left = secs;
-    if (player) { const sp = spawnPoint(); if (Math.abs(player.root.x - sp.x) < 60) teleport(player, sp.x - 150, player.root.y); }
-  }
-  function placeGift(near) {
-    const g = run.ev.gifts;
-    // spread presents out: prefer an island other than the hero's, away from the last one
-    const pool = islands.filter(isl => !near || isl !== (player && player.root.plat));
-    const isl = pick(pool.length ? pool : islands);
-    const ox = rand(-isl.w * 0.38, isl.w * 0.38);
-    const [col, rib] = pick(GIFT_COLS);
-    g.list.push({ isl, ox, t: rand(0, 6), col, rib, born: 0 });
-  }
-  function giftAt(x, y) {
-    const isl = platformBelow(x, y - 5, 900) || nearestIsland(x);
-    const [col, rib] = pick(GIFT_COLS);
-    run.ev.gifts.list.push({ isl, ox: clamp(x - isl.x, -isl.w * 0.42, isl.w * 0.42), t: 0, col, rib, born: 0 });
-  }
-  function eventKill(t, c) {
-    const ev = run.ev;
-    hooks.onEventKill && hooks.onEventKill();
-    // Gift Rush: a defeated Krampling sometimes drops a present
-    if (ev.gifts && ev.gifts.got + ev.gifts.list.length < ev.gifts.need + 1 && Math.random() < 0.35 && !t.gone) giftAt(c.x, c.y);
-  }
-  function trickle(dt, raiders) {
-    const ev = run.ev, tr = stageDef.trickle;
-    if (!tr) return;
-    ev.trickleT -= dt;
-    if (ev.trickleT > 0 || aliveEnemies().length + spawns.length >= (ev.cap || tr.cap)) return;
-    ev.trickleT = tr.every * rand(0.85, 1.15);
-    const spec = Object.assign(tr.spec(), ev.weak ? { d: 0.08, hpMul: 0.55 } : {});
-    ev.spawned++;
-    if (raiders && ev.spawned % 3 !== 0) {
-      // raiders walk in from the ends of the snowman's island
-      spec.raider = true;
-      const isl = islands[0], side = Math.random() < 0.5 ? -1 : 1;
-      spawns.push({ spec, isl, ox: side * (isl.w / 2 - 50), t: 1.0, el: spec.element });
-    } else queueSpawn(spec);
-  }
-  function card(key, then) {
-    // the how-to pauses on a card; the UI resumes it
-    paused = true;
-    const go = () => { paused = false; then && then(); };
-    if (hooks.onEventCard) hooks.onEventCard(key, go); else go();
-  }
-  function updateEvent(dt) {
-    const ev = run && run.ev;
-    if (!ev || state !== 'play') return;
-    // ---- the first-time how-to
-    if (ev.tut) {
-      const T = ev.tut;
-      if (T.phase === 'intro') { T.phase = 'wait'; card('welcome', () => {
-        T.phase = 'gifts'; ev.gifts = { need: 3, got: 0, list: [], spawnT: 99 };
-        for (let k = 0; k < 3; k++) placeGift(k > 0);
-      }); }
-      else if (T.phase === 'gifts' && ev.gifts.got >= 3) { T.phase = 'wait'; card('snowman', () => {
-        T.phase = 'snowman'; ev.gifts = null; ev.weak = true; ev.cap = 2; makeSnowman(70, 16);
-      }); }
-      else if (T.phase === 'snowman' && ev.left <= 0) {
-        T.phase = 'wait';
-        for (const e of aliveEnemies()) { const ec = e.center(); e.die(0, -300, P.PELVIS); fx.burst(ec.x, ec.y, '#ffffff', 18, 300); }
-        spawns.length = 0;
-        card('rewards', () => { T.phase = 'done'; Save.data.winter.tutDone = true; Save.save(); win(); });
-      }
-    }
-    // ---- presents
-    const g = ev.gifts;
-    if (g) {
-      if (!ev.tut) {
-        g.spawnT -= dt;
-        const want = g.need - g.got > 2 ? 2 : 1;
-        if (g.spawnT <= 0 && g.list.length < want && g.got + g.list.length < g.need + 1) { placeGift(true); g.spawnT = rand(1.2, 2.4); }
-      }
-      for (const p of g.list) {
-        p.t += dt; p.born += dt;
-        p.x = p.isl.x + p.ox; p.y = p.isl.top - 22 + Math.sin(p.t * 2.4) * 5;
-        if (p.born > 0.3 && player && player.alive && dist(player.chest().x, player.chest().y, p.x, p.y) < 62) {
-          p.dead = true; g.got++;
-          fx.burst(p.x, p.y, p.col, 26, 340); fx.burst(p.x, p.y, p.rib, 14, 260); fx.ring(p.x, p.y, '#ffffff', 80, 0.4, 6);
-          for (let k = 0; k < 18; k++) fx.add({ kind: 'star', x: p.x, y: p.y, vx: rand(-320, 320), vy: -rand(200, 520), g: 900, vr: rand(-8, 8), color: pick(['#ffd34d', '#ffffff', p.col]), size: rand(4, 7), life: 0.9, add: true });
-          fx.text(p.x, p.y - 60, `${Math.min(g.got, g.need)}/${g.need}`, '#ffd34d', 26, { dur: 0.9 });
-          Sfx.pickup(); grantEssence(2, p.x, p.y - 30);
-          hooks.onGift && hooks.onGift();
-        }
-      }
-      g.list = g.list.filter(p => !p.dead);
-      if (!ev.tut && g.got >= g.need) win();
-      else if (!ev.tut) trickle(dt, false);
-    }
-    // ---- the snowman
-    const S = ev.snow;
-    if (S) {
-      S.hitT = Math.max(0, S.hitT - dt); S.wob *= Math.pow(0.02, dt);
-      ev.left = Math.max(0, ev.left - dt);
-      trickle(dt, true);
-      if (S.hp <= 0) {
-        const x = S.isl.x + S.ox, y = S.isl.top;
-        fx.chunks(x, y - 60, '#ffffff', 30, 520, 12); fx.burst(x, y - 60, '#dff4ff', 40, 420);
-        ev.snow = null; shake = Math.max(shake, 16);
-        ev.snowFell = true;
-        hooks.onToast && hooks.onToast('The snowman fell!', true);
-        lose();
-      } else if (!ev.tut && ev.left <= 0) {
-        for (const e of aliveEnemies()) { const ec = e.center(); e.die(0, -300, P.PELVIS); fx.burst(ec.x, ec.y, '#ffffff', 18, 300); }
-        spawns.length = 0;
-        win();
-      }
-    }
-  }
-  function hitSnowman(e, dmg) {
-    const S = run.ev.snow;
-    if (!S || S.hp <= 0) return;
-    S.hp = Math.max(0, S.hp - dmg); S.hitT = 0.25; S.wob = Math.sign(S.isl.x + S.ox - e.root.x) * 1 || 1;
-    const x = S.isl.x + S.ox, y = S.isl.top - 70;
-    fx.burst(x, y, '#ffffff', 12, 260); fx.chunks(x, y, '#e8f6ff', 5, 300, 7);
-    Sfx.thud && Sfx.thud();
-  }
-  // raiders go for the snowman, but turn on the hero if they get close
-  function raiderAI(e, dt) {
-    const S = run.ev.snow, me = e.root, ai = e.ai;
-    if (player && player.alive && dist(player.root.x, player.root.y, me.x, me.y) < 130) return false;
-    const sx = S.isl.x + S.ox, dx = sx - me.x;
-    if (me.plat !== S.isl) return false;                     // knocked off the snowman's island: fight normally
-    if (Math.abs(dx) > 70) { e.input.x = Math.sign(dx); e.facing = Math.sign(dx); return true; }
-    e.input.x = 0; e.facing = Math.sign(dx) || 1;
-    ai.smashT = (ai.smashT ?? 0.6) - dt;
-    if (ai.smashT <= 0 && !e.action) {
-      ai.smashT = lerp(1.6, 1.0, run.ev.d) * (e.frenzy ? 0.78 : 1);
-      const mv = ai.kit.melee || ai.kit.powers[0] || ai.kit.ranged;
-      if (mv) { e.cds[mv.id] = 0; tryMove(e, mv, sx, S.isl.top - 60); }
-      hitSnowman(e, (7 + run.ev.d * 7) * (e.kind === 'brute' ? 1.5 : 1));
-    }
-    return true;
-  }
-
-  function drawGift(c, p) {
-    const x = p.x, y = p.y, w = 34, h = 26, pop = Math.min(1, p.born * 5);
-    c.save(); c.translate(x, y); c.scale(pop, pop);
-    c.globalCompositeOperation = 'lighter'; Glow.draw(c, '#ffe9a8', 0, 0, 58, 0.35 + Math.sin(p.t * 4) * 0.1); c.globalCompositeOperation = 'source-over';
-    const gr = c.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
-    gr.addColorStop(0, mixHex(p.col, '#ffffff', 0.25)); gr.addColorStop(1, mixHex(p.col, '#000000', 0.2));
-    c.fillStyle = gr; c.beginPath(); c.roundRect(-w / 2, -h / 2 + 4, w, h - 4, 3); c.fill();
-    c.fillStyle = mixHex(p.col, '#ffffff', 0.12); c.beginPath(); c.roundRect(-w / 2 - 3, -h / 2 - 2, w + 6, 9, 3); c.fill();   // lid
-    c.fillStyle = p.rib; c.fillRect(-3.5, -h / 2 - 2, 7, h + 2); c.fillRect(-w / 2, -2, w, 6);
-    // bow
-    c.beginPath(); c.ellipse(-8, -h / 2 - 7, 8, 5, -0.5, 0, TAU); c.ellipse(8, -h / 2 - 7, 8, 5, 0.5, 0, TAU); c.fill();
-    c.fillStyle = mixHex(p.rib, '#000000', 0.25); c.beginPath(); c.arc(0, -h / 2 - 5, 3.5, 0, TAU); c.fill();
-    c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(-w / 2 + 3, -h / 2 + 7, 4, h - 12);
-    // a twinkle
-    const tw = Math.max(0, Math.sin(p.t * 3));
-    c.globalCompositeOperation = 'lighter'; c.fillStyle = `rgba(255,255,255,${tw})`;
-    c.beginPath(); c.moveTo(w / 2 + 2, -h / 2 - 12); c.lineTo(w / 2 + 4, -h / 2 - 6); c.lineTo(w / 2 + 10, -h / 2 - 4); c.lineTo(w / 2 + 4, -h / 2 - 2); c.lineTo(w / 2 + 2, -h / 2 + 4); c.lineTo(w / 2, -h / 2 - 2); c.lineTo(w / 2 - 6, -h / 2 - 4); c.lineTo(w / 2, -h / 2 - 6); c.closePath(); c.fill();
-    c.restore();
-  }
-  function drawSnowman(c, S) {
-    const x = S.isl.x + S.ox, base = S.isl.top, wob = S.wob * Math.sin(time * 30) * 0.08 + (S.hitT > 0 ? Math.sin(time * 60) * 0.03 : 0);
-    const dmg = 1 - S.hp / S.max;
-    c.save(); c.translate(x, base); c.rotate(wob);
-    const ball = (y, r) => {
-      const g = c.createRadialGradient(-r * 0.35, y - r * 0.4, r * 0.1, 0, y, r);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, '#eef7ff'); g.addColorStop(1, '#c6dcef');
-      c.fillStyle = S.hitT > 0 ? '#ffffff' : g; c.beginPath(); c.arc(0, y, r, 0, TAU); c.fill();
-    };
-    ball(-34, 36); ball(-92, 27); ball(-136, 20);
-    // cracks as it takes damage
-    if (dmg > 0.35) { c.strokeStyle = 'rgba(120,150,180,0.7)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-14, -50); c.lineTo(-4, -36); c.lineTo(-12, -22); c.lineTo(-2, -10); if (dmg > 0.65) { c.moveTo(12, -110); c.lineTo(4, -96); c.lineTo(14, -84); } c.stroke(); }
-    // stick arms
-    c.strokeStyle = '#6b4a2e'; c.lineWidth = 3.5; c.lineCap = 'round';
-    const wave = Math.sin(time * 2) * 0.15;
-    c.beginPath(); c.moveTo(-22, -98); c.lineTo(-58, -122 + wave * 20); c.moveTo(-48, -116 + wave * 15); c.lineTo(-56, -132); c.moveTo(22, -98); c.lineTo(58, -118 - wave * 20); c.moveTo(48, -113 - wave * 15); c.lineTo(60, -104); c.stroke();
-    // buttons, eyes, smile, carrot
-    c.fillStyle = '#2b2f3a';
-    for (const by of [-78, -96, -112]) { c.beginPath(); c.arc(0, by, 3.4, 0, TAU); c.fill(); }
-    c.beginPath(); c.arc(-7, -141, 3, 0, TAU); c.arc(7, -141, 3, 0, TAU); c.fill();
-    for (let k = -2; k <= 2; k++) { c.beginPath(); c.arc(k * 4.5, -126 + Math.abs(k) * -1.4, 1.6, 0, TAU); c.fill(); }
-    c.fillStyle = '#ff8a2a'; c.beginPath(); c.moveTo(0, -136); c.lineTo(20, -132); c.lineTo(0, -131); c.closePath(); c.fill();
-    // scarf
-    // wrapped snugly round the neck: a band that follows the pinch between head and body
-    c.fillStyle = '#e2394b';
-    c.beginPath(); c.ellipse(0, -116, 18, 6.5, 0, 0, TAU); c.fill();
-    c.fillStyle = '#c42a3c'; c.beginPath(); c.ellipse(0, -114, 17, 3, 0, 0, Math.PI); c.fill();
-    c.fillStyle = '#e2394b';
-    c.beginPath(); c.moveTo(7, -114); c.quadraticCurveTo(13, -104, 15 + Math.sin(time * 4) * 2, -95); c.lineTo(7 + Math.sin(time * 4) * 2, -94); c.quadraticCurveTo(6, -104, 1, -113); c.closePath(); c.fill();
-    c.fillStyle = '#ffffff'; for (const sx of [-11, -3, 5]) c.fillRect(sx, -121, 3, 10);
-    // top hat
-    c.fillStyle = '#1d1f27'; c.beginPath(); c.roundRect(-24, -158, 48, 6, 3); c.fill(); c.fillRect(-15, -184, 30, 28);
-    c.fillStyle = '#2f9e62'; c.fillRect(-15, -164, 30, 5);
-    c.restore();
-    // health bar
-    const w = 90, bx = x - w / 2, by = base - 206;
-    c.fillStyle = 'rgba(20,18,28,0.75)'; c.beginPath(); c.roundRect(bx - 2, by - 2, w + 4, 12, 6); c.fill();
-    c.fillStyle = S.hp / S.max < 0.3 ? '#ff6b6b' : '#7fe0ff'; c.beginPath(); c.roundRect(bx, by, Math.max(8, w * S.hp / S.max), 8, 4); c.fill();
-  }
-  function drawEventWorld(c) {
-    const ev = run && run.ev;
-    if (!ev) return;
-    if (ev.snow) drawSnowman(c, ev.snow);
-    if (ev.gifts) for (const p of ev.gifts.list) if (p.x != null) drawGift(c, p);
-  }
-  // gold edge arrows for presents outside the zoomed camera
-  function drawEventScreen(c) {
-    const ev = run && run.ev;
-    if (!ev || !ev.gifts || state !== 'play') return;
-    const cw = view.cw, ch = view.ch, m = 30;
-    for (const p of ev.gifts.list) {
-      if (p.x == null) continue;
-      const sx = p.x * cam.k + cam.ox, sy = p.y * cam.k + cam.oy;
-      if (sx > 0 && sx < cw && sy > 0 && sy < ch) continue;
-      const x = clamp(sx, m, cw - m), y = clamp(sy, m + 110, ch - m), a = Math.atan2(sy - y, sx - x);
-      c.save(); c.translate(x, y);
-      c.fillStyle = 'rgba(16,19,31,0.8)'; c.beginPath(); c.arc(0, 0, 17, 0, TAU); c.fill();
-      c.fillStyle = p.col; c.fillRect(-7, -5, 14, 11); c.fillStyle = p.rib; c.fillRect(-1.5, -5, 3, 11);
-      c.rotate(a); c.fillStyle = '#ffd34d'; c.beginPath(); c.moveTo(24, 0); c.lineTo(15, -6); c.lineTo(15, 6); c.closePath(); c.fill();
-      c.restore();
-    }
-  }
-  function eventObjective() {
-    const ev = run && run.ev;
-    if (!ev) return null;
-    if (ev.gifts) return { kind: 'gifts', cur: Math.min(ev.gifts.got, ev.gifts.need), max: ev.gifts.need };
-    if (ev.snow) return { kind: 'snowman', hp: ev.snow.hp / ev.snow.max, left: ev.left };
-    if (ev.tut) return { kind: 'tut' };
-    return { kind: ev.mode };
-  }
-
   /* ----------------------------------------------------------- waves */
   function waveCleared() {
     if (state !== 'play') return;
-    if (mode === 'duel') duelRoundOver(true);
-    else if ((mode === 'stage' || (mode === 'event' && stageDef.waves.length)) && waveIdx >= stageDef.waves.length - 1) win();
-    else waveTimer = 1.2;
+    if ((mode === 'stage' || mode === 'rift') && waveIdx >= stageDef.waves.length - 1) { if (mode === 'rift') riftFloorCleared(); else win(); }
+    else waveTimer = 0.8;
   }
 
   function nextWave() {
-    if (mode === 'tutorial' || mode === 'test' || mode === 'duel') return;
-    if (mode === 'event' && !stageDef.waves.length) return;      // gift / snowman stages use the trickle instead
-    if (mode === 'stage' || mode === 'event') {
+    if (mode === 'tutorial' || mode === 'test') return;
+    if (run && run.rift && run.rift.picking) return;
+    if (mode === 'stage' || mode === 'rift') {
       waveIdx++;
-      queueSpawnWave(stageDef.waves[waveIdx]);
+      const wv = stageDef.waves[waveIdx];
+      if (wv.some(sp => sp.rogue)) wv.filter(sp => sp.rogue).forEach(sp => spawnRival(sp.rogue));
+      queueSpawnWave(wv.filter(sp => !sp.rogue));
       hooks.onWave && hooks.onWave(waveIdx, stageDef.waves.length, stageDef.boss && waveIdx === stageDef.waves.length - 1);
     } else {
       const w = endlessWave(run.kills, endlessWaveNo++);
@@ -3386,7 +3370,6 @@ const Game = (() => {
   }
   function lose(final) {
     if (state !== 'play') return;
-    if (mode === 'duel' && !final) { duelRoundOver(false); return; }
     state = 'lost'; endTimer = 2.0; slowmo = 1.2;
     Sfx.setMusicPaused(true);
     Sfx.lose();
@@ -3396,9 +3379,12 @@ const Game = (() => {
     Platform.gameplayStop();
     const hpRatio = Math.max(0, player.hp) / player.maxHp;
     const res = {
-      mode, won, canRevive: !won && !run.revived && mode !== 'duel' && !(run.ev && (run.ev.snowFell || run.ev.tut)), rival: run.rival || null, rounds: run.rounds || null, hpLeft: hpRatio, r: run.r, s: run.s, kills: run.kills, ringouts: run.ringouts, bestCombo: combo.best, parries: run.parries || 0, purified: run.purified || 0, unleashes: run.unleashes || 0, breaks: run.breaks || 0,
+      mode, won, canRevive: false, hpLeft: hpRatio, r: run.r, s: run.s, kills: run.kills, ringouts: run.ringouts, bestCombo: combo.best, parries: run.parries || 0, purified: run.purified || 0, unleashes: run.unleashes || 0, breaks: run.breaks || 0,
       essence: run.essence + Math.round(run.essenceRemainder || 0), stars: 0, unlocked: null, firstClear: false, best: false,
+      steps: run.steps || 0, flowBest: flow.best, flowS: flow.sCount,
     };
+    const S = Save.data.stats;
+    S.parries = (S.parries || 0) + res.parries; S.steps = (S.steps || 0) + res.steps; S.breaks = (S.breaks || 0) + res.breaks; S.flowS = (S.flowS || 0) + res.flowS;
     if (mode === 'stage' && res.won) {
       res.stars = hpRatio >= 0.65 && run.falls === 0 ? 3 : hpRatio >= 0.3 ? 2 : 1;
       const rec = Save.recordClear(run.r, run.s, res.stars);
@@ -3409,20 +3395,16 @@ const Game = (() => {
       res.essence += res.bonus;
       if (rec.firstClear) res.unlocked = elementUnlockedBy(run.r, run.s);
     }
-    if (mode === 'event') {
-      res.evI = run.evI; res.evMode = stageDef.mode; res.tutorial = !!(run.ev && run.ev.tut);
-      if (res.won) {
-        res.stars = hpRatio >= 0.65 && run.falls === 0 ? 3 : hpRatio >= 0.3 ? 2 : 1;
-        const W = Save.data.winter, k = winterKey(run.evI), prev = W.stars[k] || 0;
-        if (res.stars > prev) W.stars[k] = res.stars;
-        res.firstClear = prev === 0;
-        res.bonus = Math.round((14 + run.evI * 2 + (res.firstClear ? 20 : 0) + Math.max(0, res.stars - prev) * 5) * pStats.essenceMul);
-        res.essence += res.bonus;
-        // milestone stages award an exclusive hat the first time they're cleared
-        const hat = WINTER_MILESTONES[run.evI];
-        if (hat && Cosmetics.grant('hat', hat)) res.hat = hat;
-        if (res.firstClear && (run.evI + 1) % 10 === 0) Platform.happytime();
-      }
+    if (mode === 'rift') {
+      const R = run.rift, best = Save.data.rift;
+      res.floor = R.floor; res.relics = R.relics.slice();
+      res.best = R.floor > 1 && R.floor > best.best;
+      if (res.best) best.best = R.floor;
+      best.runs++;
+      for (const id of R.relics) best.relics[id] = (best.relics[id] || 0) + 1;
+      res.bestFloor = best.best;
+      res.bonus = Math.round((R.floor - 1) * 12 * pStats.essenceMul);
+      res.essence += res.bonus;
     }
     if (mode === 'endless') {
       res.best = run.kills > Save.data.endlessBest;
@@ -3434,23 +3416,6 @@ const Game = (() => {
     hooks.onEnd && hooks.onEnd(res);
   }
 
-  // rewarded-ad revive: once per run, back on the main island at half health
-  function revive() {
-    if (!run || run.revived || state !== 'done' || !player) return false;
-    run.revived = true;
-    run.falls++;
-    run.essence = 0; run.essenceRemainder = 0;   // the gems so far were paid out when the player died: don't pay them twice
-    const f = player, sp = spawnPoint();
-    f.gone = false;
-    teleport(f, sp.x, sp.y - 300);
-    f.mode = 'active'; f.m = 1; f.stunT = 0; f.action = null; f.dash = null; f.slam = false;
-    f.hp = f.maxHp * 0.5; f.invuln = 2.5;
-    for (const k in f.status) f.status[k] = 0;
-    state = 'play'; slowmo = 0; timeScale = 1;
-    Sfx.setMusicPaused(false);
-    Platform.gameplayStart();
-    return true;
-  }
 
   function quit() {
     if (run && (state === 'play' || state === 'won' || state === 'lost')) {
@@ -3466,6 +3431,109 @@ const Game = (() => {
   function groundAt(x, y, tol) { return islands.find(i => x >= i.left && x <= i.right && Math.abs(i.top - y) < tol); }
   function platformBelow(x, y, maxDrop, except) { return islands.filter(i => i !== except && x >= i.left && x <= i.right && i.top > y + 8 && i.top - y < maxDrop).sort((a, b) => a.top - b.top)[0]; }
   function nearestIsland(x) { return islands.slice().sort((a, b) => Math.abs(clamp(x, a.left, a.right) - x) - Math.abs(clamp(x, b.left, b.right) - x))[0]; }
+
+  /* ---------------------------------------------- AI: reading the hero
+     Foes watch what the hero does instead of only running their own script:
+     - they Guard (raise an arm: much less damage and knockback from the front) or hop back
+       when they see a swing winding up in reach;
+     - they hop over or step around bolts flying at them;
+     - they punish a whiffed swing or a shattered Ward at once;
+     - only a few melee foes press in at a time (attack tokens); the rest keep their distance
+       and work round to the hero's open side.
+     How sharp they are scales with difficulty (d). */
+  function incomingBolt(e) {
+    const c = e.center();
+    let best = null, bd = 1e9;
+    const check = p => {
+      if (!p || p.dead || p.vx == null || p.team === e.team || !p.owner || p.owner === e) return;
+      const d = dist(p.x, p.y, c.x, c.y);
+      if (d > 320 || d >= bd) return;
+      if ((c.x - p.x) * p.vx + (c.y - p.y) * p.vy <= 0) return;   // moving away
+      best = p; bd = d;
+    };
+    for (const p of Spells.ents) check(p);
+    for (const p of projectiles) check(p);
+    return best;
+  }
+  function meleeThreat(e) {
+    const A = player && player.action;
+    if (!A || A.fired) return null;
+    const mv = A.move;
+    const melee = mv.kind === 'melee' || (mv.kind === 'spell' && mv.type === 'melee') || mv.kind === 'slam' || mv.kind === 'nova';
+    if (!melee) return null;
+    const pc = player.center(), ec = e.center();
+    const reach = (mv.reach || mv.radius || 160) + 90;
+    if (dist(pc.x, pc.y, ec.x, ec.y) > reach) return null;
+    if (mv.kind !== 'nova' && Math.sign(ec.x - pc.x) !== player.facing) return null;
+    return mv;
+  }
+  function safeBehind(e, dir, far) { return !!groundAt(e.root.x + dir * (far || 140), e.root.y, 12); }
+  function aiReact(e, dt) {
+    const ai = e.ai, me = e.root;
+    ai.reactT = (ai.reactT || 0) - dt;
+    if (ai.reactT > 0 || e.action || !player || !player.alive || player.vanish > 0) return false;
+    const skill = clamp(ai.d, 0, 1.6);
+    const boss = e.kind === 'boss', rival = ai.rival;
+    const pc = player.center(), ec = e.center();
+    const away = Math.sign(ec.x - pc.x) || 1;
+    // 1) a swing winding up in reach: guard, back off or (tamers) step out
+    const mv = meleeThreat(e);
+    if (mv) {
+      ai.reactT = lerp(0.55, 0.22, skill / 1.6);
+      const chance = (rival ? 0.4 : boss ? 0.3 : 0.12) + skill * 0.3;
+      if (Math.random() > chance) return false;
+      if (rival && e.steps > 0 && safeBehind(e, away, 220)) { spiritStep(e, away); return true; }
+      if (!boss && me.grounded && Math.random() < 0.45 && safeBehind(e, away)) {
+        e.dash = { t: 0.15, vx: away * 820, vy: -160 }; me.grounded = false; me.plat = null;
+        fx.burst(me.x, me.y, '#ffffff', 6, 140, { life: 0.25 });
+        return true;
+      }
+      e.guardT = 0.55 + skill * 0.15; e.guardDir = -away;   // faces the hero
+      e.facing = -away;
+      fx.ring(ec.x - away * 20, ec.y, '#e6ecff', 46, 0.2, 4);
+      return true;
+    }
+    // 2) a bolt flying at it: jump it or sidestep
+    const b = incomingBolt(e);
+    if (b) {
+      ai.reactT = lerp(0.6, 0.25, skill / 1.6);
+      if (Math.random() > (rival ? 0.35 : 0.1) + skill * 0.3) return false;
+      if (rival && e.steps > 0 && Math.random() < 0.5) { spiritStep(e, Math.sign(b.vx) || away); return true; }
+      if (me.grounded && Math.abs(b.vy) < Math.abs(b.vx)) { e.jump(); ai.jumpCd = 0.4; return true; }
+      e.guardT = 0.4; e.guardDir = -Math.sign(b.vx) || -away;
+      return true;
+    }
+    // 3) punish: the hero just whiffed a swing, or their Ward shattered
+    const A = player.action;
+    const whiff = A && A.fired && A.t > (A.move.windup || 0) + (A.move.active || 0.1) && A.hitSet && A.hitSet.size === 0;
+    if ((whiff || player.wardLock > 0.8 || player.brokenT > 0) && Math.random() < 0.25 + skill * 0.4) {
+      ai.thinkT = 0; ai.reactT = 0.5;
+      ai.punish = 1;
+    }
+    return false;
+  }
+  // only the nearest few melee foes press in; recomputed each frame
+  function assignTokens(dt) {
+    if (!player) return;
+    for (const e of enemies) if (e.ai && e.ai.punish > 0) e.ai.punish -= dt;
+    const pc = player.root;
+    const melee = enemies.filter(e => e.alive && e.ai && !e.decor && !e.ai.rival && e.kind !== 'boss' && e.ai.kit && e.ai.kit.melee);
+    melee.sort((a, b) => Math.abs(a.root.x - pc.x) - Math.abs(b.root.x - pc.x));
+    const n = 2 + (melee.length && melee[0].ai.d > 1.1 ? 1 : 0);
+    melee.forEach((e, i) => { e.ai.token = i < n || e.ai.punish > 0; });
+  }
+  // a foe without a token keeps its distance and drifts toward the hero's open side
+  function holdBack(e) {
+    const me = e.root, pr = player.root;
+    const others = enemies.filter(o => o !== e && o.alive && o.ai && o.ai.token);
+    const busy = others.length ? Math.sign(others.reduce((t, o) => t + (o.root.x - pr.x), 0)) : 0;
+    const side = busy ? -busy : Math.sign(me.x - pr.x) || 1;
+    const want = pr.x + side * rand(230, 300);
+    let dir = Math.abs(want - me.x) > 30 ? Math.sign(want - me.x) : 0;
+    if (dir && !groundAt(me.x + dir * 60, me.y, 12)) dir = 0;
+    e.input.x = dir * 0.8;
+    e.facing = pr.x >= me.x ? 1 : -1;
+  }
 
   function updateAI(e, dt) {
     const ai = e.ai, me = e.root;
@@ -3509,7 +3577,6 @@ const Game = (() => {
       return;
     }
     if (!player || !player.alive || state !== 'play') { e.input.x = 0; return; }
-    if (e.raider && run && run.ev && run.ev.snow && run.ev.snow.hp > 0 && me.grounded && raiderAI(e, dt)) return;
     if (e.action) { e.input.x = 0; return; }
     if (e.brokenT > 0) { e.input.x = 0; return; }
     if (ai.boss) {
@@ -3526,6 +3593,7 @@ const Game = (() => {
         ai.swapT = rand(3.5, 6) * lerp(1.3, 0.75, Math.min(ai.d, 1));
       }
     }
+    if (state === 'play' && aiReact(e, dt)) return;
     ai.thinkT -= dt;
     if (ai.thinkT > 0) return;
     ai.thinkT = ai.stats.think * rand(0.45, 0.8);
@@ -3581,6 +3649,8 @@ const Game = (() => {
       return;
     }
 
+    // ---- without an attack token, a melee foe spaces itself out instead of crowding in
+    if (kit.melee && !ai.token && !ai.rival && e.kind !== 'boss' && me.grounded && player.root.grounded && me.plat === player.root.plat && adx < 340) { holdBack(e); return; }
     // ---- navigation: chase the hero across islands
     const prefer = !kit.melee ? 300 : 30;
     const myIsl = me.grounded ? me.plat : null;
@@ -4159,6 +4229,11 @@ const Game = (() => {
     if (state !== 'play' || paused || !player || counting()) return;
     if (action === 'attack') input.attack = true;
     if (action === 'ward') { input.ward = true; return; }
+    if (action === 'step') {
+      const mx = input.joyX ? Math.sign(input.joyX) : (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      spiritStep(player, mx || player.facing);
+      return;
+    }
     input.queued[action] = true;
   }
   function release(action) { if (action === 'attack') input.attack = false; if (action === 'ward') input.ward = false; }
@@ -4191,7 +4266,6 @@ const Game = (() => {
     combo.t = Math.max(0, combo.t - realDt);
     if (combo.t <= 0 && combo.n) { combo.n = 0; hooks.onCombo && hooks.onCombo(0); }
 
-    if (state === 'round') { endTimer -= realDt; if (endTimer <= 0) nextRound(); }
     if (state === 'won' || state === 'lost') {
       endTimer -= realDt;
       if (endTimer <= 0) { const won = state === 'won'; state = 'done'; finish(won); }
@@ -4257,13 +4331,21 @@ const Game = (() => {
   function step(dt) {
     for (const isl of islands) isl.update(dt);
     playerControl(dt);
-    for (const e of enemies) if (e.ai) { updateAI(e, dt); aiAir(e); }
+    // Spirit Time: foes caught by a Perfect Step run at a crawl
+    const tdt = f => (f.timeSlow > 0 ? dt * SPIRIT_SLOW : dt);
+    assignTokens(dt);
+    for (const e of enemies) if (e.ai) { updateAI(e, tdt(e)); aiAir(e); }
+    flowTick(dt); volatileTick(dt); riftTick(dt);
     const fighters = player ? enemies.concat([player]) : enemies;
     for (const f of fighters) {
       if (f.gone) continue;
       if (f.tagCd > 0) f.tagCd -= dt;
       if (!f.isPlayer) f.comboT = Math.max(0, (f.comboT || 0) - dt);
-      if (f.energy != null) { wardTick(f, dt); if (state === 'play' && !f.ward) gainEnergy(f, (f.energyRegen || 3) * dt); }
+      if (f.energy != null) { wardTick(f, dt); if (state === 'play' && !f.ward) gainEnergy(f, (f.energyRegen || 3) * (f.isPlayer ? 1 + Math.max(0, flowRank()) * 0.15 : 1) * dt); }
+      stepTick(f, dt);
+      if (f.guardT > 0) f.guardT -= dt;
+      if (f.timeSlow > 0) { f.timeSlow -= dt; if (Math.random() < dt * 10) { const q = f.center(); fx.add({ kind: 'ring', x: q.x, y: q.y, color: '#c9f3ff', size: 50, life: 0.3, width: 2 }); } }
+      if (f.affix) affixTick(f, dt);
       if (f.armorT > 0) f.armorT -= dt;
       if (f.slowT > 0) f.slowT -= dt;
       if (f.markT > 0) f.markT -= dt;
@@ -4367,7 +4449,7 @@ const Game = (() => {
         f.puppet.t -= dt;
         if (f.puppet.t <= 0 || !f.alive) { f.team = 'enemy'; f.puppet = null; fx.burst(f.center().x, f.center().y, '#f0d2a8', 14, 220); }
       }
-      updateAction(f, dt);
+      updateAction(f, tdt(f));
       if (f.status.burn > 0 && f.alive && !f.decor) {
         f.hp -= f.status.burnDps * dt * (f.isPlayer ? pStats.armor : 1);
         if (Math.random() < dt * 40) {   // translucent square embers drifting up off the body
@@ -4381,7 +4463,7 @@ const Game = (() => {
         if (Math.random() < dt * 14) { const c = f.center(); fx.add({ x: c.x + rand(-14, 14), y: c.y + rand(-30, 20), vy: -rand(30, 80), color: pick(['#a6e35b', '#6fbf2e']), size: rand(4, 7), life: rand(0.4, 0.7) }); }
         if (f.hp <= 0) kill(f, null, 0, -200, P.PELVIS);
       }
-      f.update(dt, islands, zoneForce);
+      f.update(tdt(f), islands, zoneForce);
       if (f.isPlayer && vineSwing) updateVineSwing(f, dt);
       if (f.decor) {
         f.hp = f.maxHp;
@@ -4406,7 +4488,6 @@ const Game = (() => {
     }
 
     updateTwist(dt);
-    updateEvent(dt);
     updateProjectiles(dt);
     Spells.update(dt);
     updateWaves(dt);
@@ -4427,7 +4508,7 @@ const Game = (() => {
     }
     spawns = spawns.filter(s => !s.done);
 
-    if (state === 'play' && mode !== 'duel') {
+    if (state === 'play' && !(run && run.rift && run.rift.picking)) {
       pickupTimer -= dt;
       if (pickupTimer <= 0 && pickups.length < 2) { spawnPickup(); pickupTimer = rand(11, 17); }
     }
@@ -4529,6 +4610,7 @@ const Game = (() => {
     for (const z of zones) drawZone(c, z, true);
     for (const isl of islands) isl.draw(c, realm, time);
     for (const z of zones) drawZone(c, z, false);
+    drawVolatiles(c);
     Spells.draw(c, 'back');
     for (const s of spawns) drawPortal(c, s, worldTop);
     for (const p of pickups) drawPickup(c, p);
@@ -4557,7 +4639,6 @@ const Game = (() => {
     drawStrikeMarkers(c);
     drawSpecials(c);
     drawTwistWorld(c);
-    drawEventWorld(c);
     fx.draw(c);
     if (dev.cinematic) { amb.drawFront(c, view, time); c.setTransform(dpr, 0, 0, dpr, 0, 0); return; }
     for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss') drawEnemyBar(c, e);
@@ -4573,7 +4654,6 @@ const Game = (() => {
       c.fillStyle = rgba(tint.col, a); c.fillRect(0, 0, view.cw, view.ch);
     }
     drawTwistScreen(c);
-    drawEventScreen(c);
     if (cam.z > 1.001 && state === 'play') drawOffscreen(c);
     drawVignettes(c);
   }
@@ -4709,7 +4789,9 @@ const Game = (() => {
   // edge and dissolving toward the tail, with faint after-images for the faster blades
   function drawSwipe(c, f) {
     const act = f.action;
-    if (!act || act.move.kind !== 'melee' || act.move.stretch || !act.trail || act.trail.length < 2) return;
+    // kit moves draw their own slash (Spells.swipe), so the engine ribbon is skipped for them:
+    // drawing both left two overlapping trails on every swing
+    if (!act || act.move.kind !== 'melee' || act.move.stretch || act.move.cast || !act.trail || act.trail.length < 2) return;
     const mv = act.move;
     const u = (act.t - mv.windup) / mv.active;
     const L = swingLook(act.el);
@@ -5584,6 +5666,20 @@ const Game = (() => {
       c.fillStyle = '#ffcf4a'; c.strokeStyle = 'rgba(20,18,28,0.85)'; c.lineWidth = 3; c.lineJoin = 'round';
       c.beginPath(); c.moveTo(x - 11, yy + 5); c.lineTo(x - 11, yy - 5); c.lineTo(x - 5, yy); c.lineTo(x, yy - 8); c.lineTo(x + 5, yy); c.lineTo(x + 11, yy - 5); c.lineTo(x + 11, yy + 5); c.closePath(); c.stroke(); c.fill();
     }
+    if (e.affix) {   // the affix's name over the bar
+      const A = AFFIXES[e.affix], x = e.head().x, yy = y - (e.elite ? 24 : 12);
+      c.font = '900 13px Rubik, Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(14,12,22,0.9)';
+      const t = (e.enraged ? 'ENRAGED' : A.name.toUpperCase());
+      c.strokeText(t, x, yy); c.fillStyle = A.col; c.fillText(t, x, yy);
+    }
+    if (e.guardT > 0 && e.alive) {   // a raised guard: a bright arc on the side facing the hero
+      const cc = e.center(), a0 = e.guardDir > 0 ? 0 : Math.PI;
+      c.save(); c.globalAlpha = Math.min(1, e.guardT * 3) * 0.85;
+      c.strokeStyle = '#e6ecff'; c.lineWidth = 5; c.lineCap = 'round';
+      c.beginPath(); c.arc(cc.x, cc.y, 58 * e.s, a0 - 0.9, a0 + 0.9); c.stroke();
+      c.restore();
+    }
   }
   function drawPlayerMarker(c) {
     const f = player;
@@ -5652,15 +5748,18 @@ const Game = (() => {
       hp: Math.max(0, player.hp), maxHp: player.maxHp, shield: player.shield, el: player.el, elIdx: player.elIdx, loadout: player.loadout,
       swap: player.swapT / SWAP_CD,
       moves: kit.map(mv => ({ mv, left: player.cds[mv.id] || 0, full: mv.cd * (mv.slot !== 'main' && mv.slot !== 'ult' ? pStats.cdMul : 1),
-        cost: mv.slot === 'ult' ? 0 : (mv.cost || 0) * (player.weaveT > 0 ? 0.5 : 1) })),
+        cost: mv.slot === 'ult' ? 0 : (mv.cost || 0) * (player.weaveT > 0 ? 0.5 : 1) * RM().costMul })),
       energy: player.energy || 0, energyMax: ENERGY_MAX, bond: player.bond || 0, bondMax: BOND_MAX, weave: player.weaveT > 0,
-      ward: player.ward ? (player.ward.t <= PERFECT_WINDOW ? 2 : 1) : player.wardLock > 0 ? -1 : 0,
+      ward: player.ward ? (player.ward.t <= PERFECT_WINDOW * RM().parryWin ? 2 : 1) : player.wardLock > 0 ? -1 : 0,
+      steps: player.steps || 0, stepMax: stepMax(player), stepCharge: player.steps < stepMax(player) ? 1 - player.stepCd / (STEP_RECHARGE * RM().stepCd) : 1, counter: player.counterT > 0,
+      flow: { rank: flowRank(), frac: flow.pts > 0 ? (flow.pts % 100) / 100 : 0, pts: flow.pts, idle: flow.idle },
       kills: run ? run.kills : 0, essence: run ? run.essence : 0, combo: combo.n,
       wave: waveIdx, waves: stageDef ? stageDef.waves.length : 0,
       left: aliveEnemies().length + spawns.length + (stageDef && waveIdx >= 0 ? stageDef.waves.slice(waveIdx + 1).reduce((n, w) => n + w.length, 0) : 0),
       boss: boss ? { name: boss.ai.boss.name, title: boss.ai.boss.title, ratio: boss.hp / boss.maxHp, el: boss.el, brk: boss.brokenT > 0 ? 1 : boss.brkMax ? boss.brk / boss.brkMax : 0, broken: boss.brokenT > 0 } : null,
-      status: player.status, rounds: run && run.rounds ? Object.assign({}, run.rounds) : null,
-      obj: eventObjective(), twist: run ? run.twist : null, items: run ? run.items : [],
+      status: player.status,
+      rift: run && run.rift ? { floor: run.rift.floor, relics: run.rift.relics.slice(), picking: !!run.rift.picking, rogue: !!stageDef.rogue, boss: !!stageDef.boss } : null,
+      twist: run ? run.twist : null, items: run ? run.items : [],
     };
   }
 
@@ -5679,13 +5778,12 @@ const Game = (() => {
     setEl: id => { setPlayerElement(player, id, true); for (const k in player.cds) player.cds[k] = 0; },
     spawn: (spec, x, y) => spawnEnemyAt(Object.assign({ type: 'grunt', element: realm.element, d: 0.3 }, spec), x, y, true),
     hold: () => { waveTimer = 1e9; spawns = []; },   // stop the stage's own waves (staged scenes)
-    ev: () => run && run.ev,
     tp: (x, y) => teleport(player, x, y),
     clearWave: () => { for (const e of aliveEnemies()) kill(e, player, 0, -200, P.PELVIS); },   // test helper
   };
 
   return {
-    dev, init, resize, update, render, start, quit, revive, idleScene, hud, hooks, setShift, rivalTakeover,
+    dev, init, resize, update, render, start, quit, idleScene, hud, hooks, setShift, riftChoose, FLOW_NAMES, FLOW_COLS,
     press, release, setKey, setJoy, setDirAim, setMouse, selectSlot, cycleSlot,
     startPreview, stopPreview, get previewing() { return !!preview; }, endRhythm, get rhythm() { return rhythmFreeze; },
     setPreviewElement(id) { if (player && state === 'idle') { player.loadout = [id]; setPlayerElement(player, id, true); idleDemo.t = 0.3; } },

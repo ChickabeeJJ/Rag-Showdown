@@ -2,7 +2,7 @@
 /* =========================================================================
    Spells: the combat runtime for spirit kits.
 
-   Every ability in Rag Showdown is a small program: data (timings, cost,
+   Every ability in Spiritbreak is a small program: data (timings, cost,
    damage) plus a cast() that builds whatever it needs out of a few
    primitives: sweeping swipes, bolts, zones, delayed strikes and
    fighter motion. Each ability brings its own draw code, so nothing looks
@@ -46,7 +46,7 @@ const Spells = (() => {
   function ctxFor(f, act) {
     const el = act.el || f.el;
     const E = ELEMENT_BY_ID[el] || NEUTRAL;
-    const mul = (act.woven ? 1.25 : 1) * (act.mul || 1);
+    const mul = (act.woven ? act.wovenMul || 1.25 : 1) * (act.mul || 1);
     return {
       el, col: E.color, deep: E.deep, aura: AURA[el] || E.color, mul,
       // hit options: damage scaled by weave, statuses from extra

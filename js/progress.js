@@ -27,20 +27,13 @@ const Save = (() => {
     owned: ['wind'],
     tutorialDone: false,
     seenHelp: false,
-    stats: { kills: 0, ringouts: 0, bosses: 0 },
-    // live features (js/meta.js): Arena trophies, daily quests, event progress
-    arena: { trophies: 0, peak: 0, wins: 0, losses: 0, streak: 0, bestStreak: 0, tiersClaimed: 0, season: 0, seasonPeak: 0, history: [], pending: null },
-    daily: { day: -1, list: [], bonus: false },
-    ads: { day: -1, n: 0 },
-    streak: { last: -1, n: 0 },
-    intros: {},   // event intro cinematics already shown (by event kind), so each plays once   // daily login streak (days in a row, 1-7, then it loops)   // opt-in "+gems" rewarded ads watched today (capped)
-    event: { cycle: -1, id: '', tokens: 0, prog: {}, claimed: [], day: -1, list: [] },
+    stats: { kills: 0, ringouts: 0, bosses: 0, parries: 0, steps: 0, breaks: 0, flowS: 0 },
+    daily: { day: -1, list: [], bonus: false },   // daily quests (js/meta.js)
+    // the Rift (roguelite runs): deepest floor, runs, and how many times each relic was taken
+    rift: { best: 0, runs: 0, relics: {} },
     // the Shop: owned / worn cosmetics, and one-run items (counts + the ones armed for the next run)
     cos: { colours: ['snow'], hats: [], colour: 'snow', hat: null },
     items: { n: {}, armed: [] },
-    // Winterfest (the yearly December event): its 20-stage chapter keeps its stars across years;
-    // the how-to plays once ever
-    winter: { stars: {}, tutDone: false },
   });
   let data = fresh();
 
@@ -53,14 +46,12 @@ const Save = (() => {
         data.upgrades = Object.assign(fresh().upgrades, d.upgrades || {});
         data.settings = Object.assign(fresh().settings, d.settings || {});
         data.stats = Object.assign(fresh().stats, d.stats || {});
-        data.arena = Object.assign(fresh().arena, d.arena || {});
         data.daily = Object.assign(fresh().daily, d.daily || {});
-        data.ads = Object.assign(fresh().ads, d.ads || {});
-        data.streak = Object.assign(fresh().streak, d.streak || {});
-        data.event = Object.assign(fresh().event, d.event || {});
+        data.rift = Object.assign(fresh().rift, d.rift || {});
+        // older saves carried Arena, event, Winterfest and ad data: none of it is used any more
+        for (const k of ['arena', 'ads', 'streak', 'intros', 'event', 'winter', 'trial']) delete data[k];
         data.cos = Object.assign(fresh().cos, d.cos || {});
         data.items = Object.assign(fresh().items, d.items || {});
-        data.winter = Object.assign(fresh().winter, d.winter || {});
         if (!Array.isArray(data.owned)) data.owned = ['wind'];
       }
     } catch (e) { data = fresh(); }
@@ -106,15 +97,6 @@ const Save = (() => {
     return l.length ? l : ['wind'];
   }
   function setLoadout(ids) { data.loadout = ids.slice(0, 3); save(); }
-  // ad trial: one locked element for the next stage, Arena match or Endless run
-  const TRIAL_CAP = 5;   // trials a day
-  function trialsLeft() { const a = data.ads; return a.tryDay === dayNo() ? Math.max(0, TRIAL_CAP - (a.tryN || 0)) : TRIAL_CAP; }
-  function setTrial(id) {
-    const a = data.ads; if (a.tryDay !== dayNo()) { a.tryDay = dayNo(); a.tryN = 0; }
-    a.tryN = (a.tryN || 0) + 1; data.trial = id; save();
-  }
-  function takeTrial() { const id = data.trial; if (!id) return null; data.trial = null; save(); return ELEMENT_BY_ID[id] && !elementOpen(id) ? id : null; }
-  const dayNo = () => Math.floor(Date.now() / 86400000);
   function totalStars() { return Object.values(data.stars).reduce((a, b) => a + b, 0); }
   function nextStage() {
     for (let r = 0; r < REALMS.length; r++) for (let s = 0; s < STAGES_PER_REALM; s++) if (!cleared(r, s)) return [r, s];
@@ -164,7 +146,6 @@ const Save = (() => {
 
   return {
     load, save, reset, stageOpen, realmOpen, elementOpen, buyElement, grantElement, unlockedElements, loadout, setLoadout, totalStars, nextStage,
-    trialsLeft, setTrial, takeTrial, get trial() { return data.trial && ELEMENT_BY_ID[data.trial] && !elementOpen(data.trial) ? data.trial : null; },
     upgradeCost, buy, playerStats, recordClear, cleared,
     get data() { return data; },
   };

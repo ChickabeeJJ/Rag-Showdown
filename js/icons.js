@@ -15,11 +15,7 @@ const Icons = (() => {
     gem: `<path d="M6.5 3.5h11l4 5.2L12 21 2.5 8.7z" ${F}/><path d="M2.5 8.7h19M9 3.5 7.8 8.7 12 21l4.2-12.3L15 3.5" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1.3"/>`,
     star: `<path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" ${F}/>`,
     pause: `<path d="M8.5 5v14M15.5 5v14" ${S} stroke-width="3.4"/>`,
-    // video-ad mark: a screen with a play button cut out of it
-    adv: `<path fill-rule="evenodd" d="M5.5 4.5h13a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3zM10 8.4v7.2l6-3.6z" ${F}/>`,
     play: `<path d="M7 4.5v15l12.5-7.5z" ${F}/>`,
-    // rewarded-ad buttons: a video camera
-    video: `<path fill-rule="evenodd" d="M5.2 5.5h8.6a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H5.2a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3zM9.5 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z" ${F}/><path d="M17.8 10.4l3-2.1c.6-.4 1.2 0 1.2.7v6c0 .7-.6 1.1-1.2.7l-3-2.1z" ${F}/><circle cx="9.5" cy="12" r="1.1" ${F} opacity=".55"/>`,
     back: `<path d="M15 5l-7 7 7 7" ${S} stroke-width="3"/>`,
     gear: `<path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z" ${S}/><path d="M10.3 2.8h3.4l.6 2.6 2 1.1 2.5-.9 1.7 2.9-1.9 1.8v2.3l1.9 1.8-1.7 2.9-2.5-.9-2 1.1-.6 2.6h-3.4l-.6-2.6-2-1.1-2.5.9-1.7-2.9 1.9-1.8v-2.3L3.5 8.5l1.7-2.9 2.5.9 2-1.1z" ${S} stroke-width="1.9"/>`,
     infinity: `<path d="M12 12c-2-2.6-3.5-4-5.5-4a4 4 0 0 0 0 8c2 0 3.5-1.4 5.5-4zm0 0c2 2.6 3.5 4 5.5 4a4 4 0 0 0 0-8c-2 0-3.5 1.4-5.5 4z" ${S} stroke-width="2.6"/>`,
@@ -91,6 +87,7 @@ const Icons = (() => {
     burst: `<path d="m12 2 2.2 6 6.3-1.8-4.1 5 4.6 4.6-6.4-.6L12 22l-2.6-6.8-6.4.6 4.6-4.6-4.1-5L9.8 8z" ${F}/>`,
     whip: `<path d="M3 20.5c3-1 5-3.2 6-6.2s3-7 8.2-8.2" ${S} stroke-width="3.2"/><path d="M19.5 1.8c-1.6 2.2-2.6 3.6-2.6 5a2.6 2.6 0 0 0 5.2 0c0-1.4-1-2.8-2.6-5z" ${F}/>`,
     wave: `<path d="M2 21.5V17c3 0 4.5-2 5.6-5C9.2 7.6 11.8 4 16.5 4 19.8 4 22 6.2 22 9c0 2.6-2 4.4-4.3 4.4-2 0-3.4-1.4-3.4-3.2 0-1.2.7-2.2 1.8-2.6-3 .1-4.5 3-5.4 6C9.6 17.4 8.4 19.8 6.6 21.5z" ${F}/>`,
+    ward: `<path d="M12 2.4 4.2 5.4v6.1c0 4.9 3.3 8.7 7.8 10 4.5-1.3 7.8-5.1 7.8-10V5.4z" ${F}/><path d="M8.3 12.2 12 9l3.7 3.2M8.3 16 12 12.8l3.7 3.2" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`,
     shield: `<path d="M12 2.5 4 5.5v6.2c0 4.8 3.4 8.6 8 9.8 4.6-1.2 8-5 8-9.8V5.5z" ${F}/><path d="M12 5.4v13.4" stroke="rgba(0,0,0,.28)" stroke-width="2.2"/>`,
     fist: `<rect x="3.5" y="4.5" width="17" height="12.5" rx="3.5" ${F}/><path d="M8 4.5v5.5M12 4.5v5.5M16 4.5v5.5M3.5 12.5h6.5" stroke="rgba(0,0,0,.35)" stroke-width="1.8" fill="none"/><path d="M7 16.5v5h10v-5" ${F}/>`,
     boulder: `<path d="M6 7.5 11 4l6 1.5 3.5 5-1 6.5L14 21l-6.5-1L3.5 15l.5-5z" ${F}/><path d="M9 10l3 2 4-1M12 12l-1 5" stroke="rgba(0,0,0,.3)" stroke-width="1.5" fill="none"/>`,

@@ -155,7 +155,7 @@ class Island {
 const CITADEL_IMG = new Image();
 CITADEL_IMG.decoding = 'async';
 CITADEL_IMG.onload = () => { if (typeof Backdrop !== 'undefined') Backdrop.invalidate(); };
-// (Rag Showdown paints its own sky sanctums in code: no castle image is loaded)
+// (Spiritbreak paints its own sky sanctums in code: no castle image is loaded)
 
 // the castle, prepared once: lifted slightly to hold up under the backdrop's dimming, and its bottom
 // 10% faded to nothing, so no hard image edge can ever show
@@ -188,7 +188,7 @@ function citadelFoot(realm, rawRidge) {
   return foot + 7;
 }
 
-// the Winterfest focal tree (painted) and where the mid treeline's pines stand (the trailer's eyes peek
+// the snowfield backdrop's focal tree (painted) and where the mid treeline's pines stand (the trailer's eyes peek
 // out from some of them)
 const XMAS_TREE = new Image();
 XMAS_TREE.decoding = 'async';
@@ -328,7 +328,7 @@ const DECOR = {
       }
     },
   },
-  // Winterfest: a calm, composed night. One focal point (the lit tree, dead centre), mirrored cabins,
+  // Snowfield backdrop (unused by the realms): a calm, composed night. One focal point (the lit tree, dead centre), mirrored cabins,
   // pines in an even rhythm whose heights rise toward the tree, three depth values (far / mid / near)
   // and one warm accent. Nothing is scattered at random.
   winter: {

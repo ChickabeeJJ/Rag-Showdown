@@ -6,7 +6,7 @@
 
 const Sfx = (() => {
   let ac = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
-  let sfxOn = true, musicOn = true, musicPaused = false, adMuted = false, platMuted = false;
+  let sfxOn = true, musicOn = true, musicPaused = false;
   let musicTimer = null, musicRealm = 0, step = 0, soundtrack = null, soundtrackFailed = false;
 
   // called on every user gesture: browsers (Edge, Chrome, Safari) only allow audio to start from one,
@@ -14,7 +14,7 @@ const Sfx = (() => {
   function ensure() {
     if (ac) {
       if (ac.state === 'suspended') ac.resume();
-      if (soundtrack && !soundtrackFailed && soundtrack.paused && musicOn && !musicPaused && !adMuted && !platMuted) {
+      if (soundtrack && !soundtrackFailed && soundtrack.paused && musicOn && !musicPaused) {
         const playback = soundtrack.play();
         if (playback && typeof playback.catch === 'function') playback.catch(() => {});
       }
@@ -25,7 +25,7 @@ const Sfx = (() => {
     ac = new AC();
     master = ac.createGain(); master.gain.value = 0.8; master.connect(ac.destination);
     sfxBus = ac.createGain(); sfxBus.gain.value = sfxOn ? 0.55 : 0; sfxBus.connect(master);
-    musicBus = ac.createGain(); musicBus.gain.value = musicOn && !musicPaused && !adMuted && !platMuted ? 0.3 : 0; musicBus.connect(master);
+    musicBus = ac.createGain(); musicBus.gain.value = musicOn && !musicPaused ? 0.3 : 0; musicBus.connect(master);
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -201,7 +201,7 @@ const Sfx = (() => {
       startProceduralMusic();
       return;
     }
-    if (musicOn && !musicPaused && !adMuted && !platMuted) {
+    if (musicOn && !musicPaused) {
       soundtrack.volume = 0.3;
       const playback = soundtrack.play();
       if (playback && typeof playback.catch === 'function') playback.catch(() => {});
@@ -212,8 +212,8 @@ const Sfx = (() => {
   function applyGains() {
     if (!ac) return;
     const t = ac.currentTime;
-    const musicAudible = musicOn && !musicPaused && !adMuted && !platMuted;
-    sfxBus.gain.setTargetAtTime(sfxOn && !adMuted && !platMuted ? 0.55 : 0, t, 0.05);
+    const musicAudible = musicOn && !musicPaused;
+    sfxBus.gain.setTargetAtTime(sfxOn ? 0.55 : 0, t, 0.05);
     musicBus.gain.setTargetAtTime(musicAudible && soundtrackFailed ? 0.3 : 0, t, 0.2);
     if (soundtrack && !soundtrackFailed) {
       soundtrack.volume = musicAudible ? 0.3 : 0;
@@ -228,19 +228,11 @@ const Sfx = (() => {
   function setSfx(on) { sfxOn = on; applyGains(); }
   function setMusic(on) { musicOn = on; applyGains(); }
   function setMusicPaused(paused) { musicPaused = !!paused; applyGains(); }
-  // muted while an ad plays; never left muted for good, even if an ad network forgets to report back
-  let adMuteTimer = 0;
-  function setAdMuted(m) {
-    adMuted = m; applyGains();
-    clearTimeout(adMuteTimer);
-    if (m) adMuteTimer = setTimeout(() => { adMuted = false; applyGains(); }, 90000);
-  }
-  function setPlatformMute(m) { platMuted = m; applyGains(); }
   function suspend(s) {
     if (ac) s ? ac.suspend() : ac.resume();
     if (!soundtrack || soundtrackFailed) return;
     if (s) soundtrack.pause();
-    else if (musicOn && !musicPaused && !adMuted && !platMuted) {
+    else if (musicOn && !musicPaused) {
       const playback = soundtrack.play();
       if (playback && typeof playback.catch === 'function') playback.catch(() => {});
     }
@@ -254,7 +246,7 @@ const Sfx = (() => {
   return {
     beat, note, chord, ensure, swing, cast, impact, dash, count, whoosh, splash, rumble, shield, heal, blink, charge, rift, thorns, freeze,
     telegraph, portal, ringout, swap, thud, zap, boom, hurt, kill, jump, pickup, beam, thunder, click,
-    win, lose, unlock, denied, setRealm, setSfx, setMusic, setMusicPaused, setAdMuted, setPlatformMute, suspend,
-    get state() { return { ctx: ac ? ac.state : 'none', music: !!(soundtrack && !soundtrack.paused), failed: soundtrackFailed, musicOn, sfxOn, musicPaused, adMuted, platMuted }; },
+    win, lose, unlock, denied, setRealm, setSfx, setMusic, setMusicPaused, suspend,
+    get state() { return { ctx: ac ? ac.state : 'none', music: !!(soundtrack && !soundtrack.paused), failed: soundtrackFailed, musicOn, sfxOn, musicPaused }; },
   };
 })();
