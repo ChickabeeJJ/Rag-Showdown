@@ -44,7 +44,7 @@ const Pixelscape = (() => {
   function surface(w, h, x0, y0) {
     const R = new Float32Array(w * h), G = new Float32Array(w * h), B = new Float32Array(w * h);
     const S = {
-      w, h, x0, y0, R, G, B,
+      w, h, x0, y0, R, G, B, tag: new Uint8Array(w * h),   // tag: animated pixels (1 star, 2 lava, 3 water glint, 4 crystal)
       X: i => x0 + (i + 0.5) * PX, Y: j => y0 + (j + 0.5) * PX,
       I: x => Math.floor((x - x0) / PX), J: y => Math.floor((y - y0) / PX),
       put(i, j, c, a = 1) {
@@ -105,6 +105,7 @@ const Pixelscape = (() => {
       if (h < density * fade) {
         const b = 0.35 + hash2(i, j, seed + 1) * 0.65;
         S.put(i, j, mix(S.get(i, j), tint, b));
+        S.tag[j * S.w + i] = 1;
         if (h < density * fade * 0.05) {   // a bright one with a cross
           for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) S.put(i + di, j + dj, mix(S.get(i + di, j + dj), tint, 0.45));
         }
@@ -161,7 +162,7 @@ const Pixelscape = (() => {
      Faces are found by sampling the slope a little up-slope of the pixel (toward the crest that made
      it), so a peak splits into a lit face and a shadow face instead of vertical stripes. */
   function land(S, surf, o) {
-    const { top, mid: midC, low, sunX, facet = 0.55, tex = 0.08, rim, rimW = 1.5, fog, fogT = 0, depth = 260, snow, litK = 2.4, shadow = 0.62, seed = 11, yMax } = o;
+    const { top, mid: midC, low, sunX, facet = 0.55, tex = 0.08, rim, rimW = 1.5, fog, fogT = 0, depth = 260, snow, litK = 2.4, shadow = 0.62, seed = 11, yMax, fade = [50, 150] } = o;
     const yEnd = yMax != null ? yMax : S.y0 + S.h * PX;
     for (let i = 0; i < S.w; i++) {
       const x = S.X(i), sy = surf(x);
@@ -174,7 +175,7 @@ const Pixelscape = (() => {
         const sl = (surf(xs + PX * 5) - surf(xs - PX * 5)) / (10 * PX);
         let lit = Math.max(-1, Math.min(1, sl * L * litK));
         lit = lit > 0.35 ? 1 : lit > -0.15 ? 0.2 : lit > -0.5 ? -0.5 : -1;          // banded, like hand-shaded pixel art
-        lit = lit + (0.2 - lit) * smooth(50, 150, d);                                   // faces soften with depth into the ground
+        lit = lit + (0.2 - lit) * smooth(fade[0], fade[1], d);                                   // faces soften with depth into the ground
         const t = sat(d / depth);
         let c = t < 0.5 ? mix(top, midC, t * 2) : mix(midC, low, (t - 0.5) * 2);
         c = mul(c, lit >= 0 ? 1 + lit * 0.22 : 1 + lit * (1 - shadow));
@@ -254,6 +255,7 @@ const Pixelscape = (() => {
         // a few bright ripple lines catch the light
         const glint = n2(S.X(i) * 0.02, j * 0.9, 77) > 0.8 ? 0.25 : 0;
         S.put(i, j, glint ? mix(c, [255, 255, 255], glint * (1 - dj / 60)) : c);
+        if (glint && dj < 60) S.tag[j * S.w + i] = 3;
       }
     }
   }
@@ -539,10 +541,10 @@ const Pixelscape = (() => {
     mist(S, H * 0.6, 50, C('#c8d8f4'), 0.5, 8);
     const ridge = x => H * 0.67 - fbm1(x * 0.004, 43) * 80;
     pines(S, ridge, { cell: 18, density: 0.8, hMin: 34, hMax: 70, col: C('#2a3a5a'), lit: C('#3a5078'), snow: C('#dce8ff'), sunX: sx, seed: 44, yOff: 8 });
-    land(S, ridge, { top: C('#c8d8f0'), mid: C('#90a8d0'), low: C('#6a84b4'), sunX: sx, tex: 0.04, rim: C('#ffffff'), seed: 43 });
+    land(S, ridge, { top: C('#c8d8f0'), mid: C('#90a8d0'), low: C('#6a84b4'), sunX: sx, tex: 0.04, rim: C('#ffffff'), seed: 43, facet: 0.1, litK: 1.6, fade: [3, 14] });
     const near = x => H * 0.78 - fbm1(x * 0.005, 45) * 60;
     pines(S, near, { cell: 60, density: 0.55, hMin: 70, hMax: 130, col: C('#1a2440'), lit: C('#2a3a5c'), snow: C('#e8f0ff'), sunX: sx, seed: 46, yOff: 10 });
-    land(S, near, { top: C('#e8f0ff'), mid: C('#b0c4e4'), low: C('#7a90c0'), sunX: sx, tex: 0.04, rim: C('#ffffff'), seed: 45 });
+    land(S, near, { top: C('#e8f0ff'), mid: C('#b0c4e4'), low: C('#7a90c0'), sunX: sx, tex: 0.04, rim: C('#ffffff'), seed: 45, facet: 0.1, litK: 1.6, fade: [3, 14] });
     for (let q = 0; q < 160; q++) { const x = S.x0 + hash(q, 2) * S.w * PX, y = near(x) + 4 + hash(q, 3) * 160; S.putW(x, y, C('#ffffff')); }
   };
 
@@ -769,7 +771,7 @@ const Pixelscape = (() => {
         });
       }
       const [top, mid, low] = sand[li];
-      land(S, x => dune(li, x), { top, mid, low, sunX: sx, facet: 0.25, litK: 6, shadow: 0.55, tex: 0.03, rim: C('#fff0c8'), rimW: 1, fog: haze, fogT: 0.3 - li * 0.12, seed: 100 + li, depth: 200 });
+      land(S, x => dune(li, x), { top, mid, low, sunX: sx, facet: 0.2, litK: 5, shadow: 0.6, fade: [4, 26], tex: 0.03, rim: C('#fff0c8'), rimW: 1, fog: haze, fogT: 0.3 - li * 0.12, seed: 100 + li, depth: 200 });
       // wind ripples on the dune faces
       each(S, S.x0, H * 0.4, S.x0 + S.w * PX, H, (i, j, x, y) => { const d = y - dune(li, x); if (d > 6 && d < 120 && Math.sin((x * 0.9 + y * 2.2) * 0.12 + fbm1(x * 0.01, li) * 4) > 0.93 && (li === 2 || dune(li + 1, x) > y)) S.put(i, j, mul(S.get(i, j), 0.9)); });
     }
@@ -823,6 +825,9 @@ const Pixelscape = (() => {
     const w = Math.max(1, Math.ceil(view.w / PX)), h = Math.max(1, Math.ceil(view.h / PX));
     const S = surface(w, h, view.x0, view.y0);
     scene(S, realm);
+    // the glowing bits come alive: lava pulses, crystals breathe (tagged by colour, per realm)
+    const auto = AUTO[realm.id];
+    if (auto) for (let k = 0; k < w * h; k++) if (!S.tag[k] && auto.f(S.R[k], S.G[k], S.B[k])) S.tag[k] = auto.t;
     // the abyss under the islands: everything sinks to the deepest hill colour
     const deep = mul(C(realm.hills[2]), 0.45);
     each(S, S.x0, H * 0.8, S.x0 + w * PX, S.y0 + h * PX, (i, j, x, y) => S.put(i, j, deep, sat((y - H * 0.8) / (S.y0 + h * PX - H * 0.8)) * 0.9));
@@ -830,9 +835,57 @@ const Pixelscape = (() => {
     const cx = view.x0 + view.w / 2, cy = view.y0 + view.h / 2, rr = Math.hypot(view.w, view.h) / 2;
     all(S, (i, j, x, y) => { const d = Math.hypot(x - cx, y - cy) / rr; if (d > 0.5) { const k = 1 - (d - 0.5) * 0.7; S.R[j * w + i] *= k; S.G[j * w + i] *= k; S.B[j * w + i] *= k; } });
     const t1 = performance.now(), cv = toCanvas(S);
+    cv.anim = buildAnim(S, cv);
     last = { paint: t1 - t0, pal: performance.now() - t1, w: S.w, h: S.h };
     return cv;
   }
+  const AUTO = {
+    ember: { t: 2, f: (r, g, b) => r > 225 && g > 60 && b < 140 && r - b > 120 },
+    caverns: { t: 4, f: (r, g, b) => g > 190 && b > 185 && r < 200 },
+    void: { t: 4, f: (r, g, b) => r > 165 && b > 215 && g < 200 },
+    storm: { t: 4, f: (r, g, b) => b > 235 && g > 200 && r < 215 },
+  };
+  // the animated overlay: only the tagged pixels, inside their bounding box, recoloured on a
+  // stepped 8 fps clock (palette-cycle style) and drawn over the still backdrop
+  function buildAnim(S, cv) {
+    let n = 0, i0 = S.w, j0 = S.h, i1 = -1, j1 = -1;
+    for (let j = 0; j < S.h; j++) for (let i = 0; i < S.w; i++) if (S.tag[j * S.w + i]) { n++; if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; }
+    if (!n) return null;
+    const bw = i1 - i0 + 1, bh = j1 - j0 + 1, D = cv.getContext('2d').getImageData(0, 0, S.w, S.h).data;
+    const idx = new Int32Array(n), typ = new Uint8Array(n), base = new Uint8Array(n * 3), ph = new Float32Array(n);
+    let q = 0;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = j * S.w + i, t = S.tag[k];
+      if (!t) continue;
+      idx[q] = (j - j0) * bw + (i - i0); typ[q] = t;
+      base[q * 3] = D[k * 4]; base[q * 3 + 1] = D[k * 4 + 1]; base[q * 3 + 2] = D[k * 4 + 2];
+      ph[q] = t === 4 ? hash2(i >> 3, j >> 3, 61) : hash2(i, j, 59);
+      q++;
+    }
+    const ov = document.createElement('canvas'); ov.width = bw; ov.height = bh;
+    const g = ov.getContext('2d');
+    return { cv: ov, g, img: g.createImageData(bw, bh), ox: i0, oy: j0, bw, n, idx, typ, base, ph, f: -1 };
+  }
+  function animate(A, t) {
+    const f = Math.floor(t * 8);
+    if (!A || f === A.f) return;
+    A.f = f;
+    const D = A.img.data, tt = f / 8;
+    for (let q = 0; q < A.n; q++) {
+      const k = A.idx[q], o = k * 4, i = k % A.bw + A.ox, j = (k / A.bw | 0) + A.oy;
+      let m = 1, s;
+      switch (A.typ[q]) {
+        case 1: s = Math.sin(tt * 1.7 + A.ph[q] * 40); m = s > 0.82 ? 1.45 : s < -0.85 ? 0.5 : 1; break;
+        case 2: s = Math.sin(i * 0.33 + j * 0.21 - tt * 5); m = s > 0.45 ? 1.25 : s < -0.55 ? 0.78 : 1; break;
+        case 3: m = (i + j * 2 + f) % 9 < 2 ? 1.4 : (i + j * 2 + f) % 9 === 4 ? 0.85 : 1; break;
+        case 4: s = Math.sin(tt * 1.4 - i * 0.045 - j * 0.03); m = s > 0.8 ? 1.3 : s > 0.6 ? 1.12 : 1; break;   // a glint sweeping across
+      }
+      if (m === 1) { D[o + 3] = 0; continue; }
+      for (let c = 0; c < 3; c++) { const b = A.base[q * 3 + c]; D[o + c] = m > 1 ? Math.min(255, b * m + (255 - b) * (m - 1) * 0.5) : b * m; }
+      D[o + 3] = 255;
+    }
+    A.g.putImageData(A.img, 0, 0);
+  }
   let last = null;
-  return { get last() { return last; }, render, get PX() { return PX; } };
+  return { get last() { return last; }, render, animate, get PX() { return PX; } };
 })();

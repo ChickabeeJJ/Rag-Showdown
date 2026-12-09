@@ -5326,7 +5326,10 @@ const Game = (() => {
     const py = clamp((cam.y - (view.y0 + view.h / 2)) * cam.k * dpr * BG_PAR, -my, my);
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.imageSmoothingEnabled = false;
-    c.drawImage(art, Math.round(-mx - px), Math.round(-my - py), art.width * 2, art.height * 2);
+    const bx = Math.round(-mx - px), by = Math.round(-my - py);
+    c.drawImage(art, bx, by, art.width * 2, art.height * 2);
+    const A = art.anim;
+    if (A) { Pixelscape.animate(A, performance.now() / 1000); c.drawImage(A.cv, bx + A.ox * 2, by + A.oy * 2, A.cv.width * 2, A.cv.height * 2); }
     return true;
   }
   function drawWorld(sc, ac) {
@@ -5367,14 +5370,14 @@ const Game = (() => {
     for (const z of zones) drawZone(c, z, true);
     for (const isl of islands) isl.draw(c, realm, time);
     for (const z of zones) drawZone(c, z, false);
+
+    // everything from here on is actors and props (crisp alpha, a pixel outline) and their light
+    if (ac !== sc) { const T = sc.getTransform(); c = ac; c.setTransform(T.a, T.b, T.c, T.d, T.e, T.f); }
     drawVolatiles(c);
     Spells.draw(c, 'back');
     for (const s of spawns) drawPortal(c, s, worldTop);
     drawShrine(c);
     for (const p of pickups) drawPickup(c, p);
-
-    // everything from here on is actors (and their light)
-    if (ac !== sc) { const T = sc.getTransform(); c = ac; c.setTransform(T.a, T.b, T.c, T.d, T.e, T.f); }
 
     c.globalCompositeOperation = 'lighter';
     for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor) Glow.draw(c, e.accent, e.hand().x, e.hand().y, 22 + 26 * Math.min(1, e.action.t / e.action.move.windup), 0.7);
@@ -5402,7 +5405,7 @@ const Game = (() => {
     drawSpecials(c);
     drawTwistWorld(c);
     fx.draw(c);
-    if (dev.cinematic) { amb.drawFront(c, view, time); c.setTransform(dpr, 0, 0, dpr, 0, 0); return false; }
+    if (dev.cinematic) { amb.drawFront(sc, view, time); c.setTransform(dpr, 0, 0, dpr, 0, 0); return false; }
     for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss' && !e.champion) drawEnemyBar(c, e);
     if (player && player.alive && state !== 'idle') drawPlayerMarker(c);
     for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor) drawTelegraph(c, e);
@@ -5410,7 +5413,7 @@ const Game = (() => {
     drawRoleTells(c);
     if (player && player.alive && state === 'play' && input.mouse) drawReticle(c);
 
-    amb.drawFront(c, view, time);
+    amb.drawFront(sc, view, time);
     fx.drawTexts(c);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     return true;

@@ -82,68 +82,215 @@ class Island {
     return false;
   }
 
-  // soft rounded tiles with no outlines: checker tone, depth darkening, a lit left side,
-  // shaded right side and undersides, and a grass/crust cap. Islands never change shape,
-  // so each one is drawn once into a sprite per realm.
+  // Pixel-art island, painted one art pixel at a time at the scene buffer's own density
+  // (1 art pixel = 1 buffer pixel), so tiles, lips and strata stay crisp. Each realm has
+  // its own top lip (grass, snow, sand, ash, crystal, marble …) and its own hanging
+  // growth (roots, icicles, crystals, drips, kelp). The sprite is rebuilt only when the
+  // zoom settles at a new density; brief zoom punches just scale the existing one.
   draw(ctx, realm) {
-    if (!this.sprite || this.spriteRealm !== realm.id) this.renderSprite(realm);
-    const P = Island.PAD;
-    ctx.drawImage(this.sprite, this.x - this.w / 2 - P, this.y - P, this.w + P * 2, this.cells.rows.length * this.cells.t + P * 2);
+    const T = ctx.getTransform();
+    const k = Math.hypot(T.a, T.b) || 1;
+    const ap = Math.max(1, 1 / k), now = performance.now();
+    const off = this.sprite ? Math.abs(this.spriteAp / ap - 1) : 1;   // compare with the (clamped) wanted density
+    if (!this.sprite || this.spriteRealm !== realm.id || off > 0.25 || (off > 0.03 && now - (this.spriteAt || 0) > 400)) {
+      this.renderSprite(realm, ap); this.spriteAt = now;
+    }
+    const g = this.spriteGeo, a = this.spriteAp;
+    let x = this.x - this.w / 2 - g.pl * a, y = this.y - g.pt * a;
+    if (!T.b && !T.c) { x = (Math.round(x * T.a + T.e) - T.e) / T.a; y = (Math.round(y * T.d + T.f) - T.f) / T.d; }
+    const sm = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = Math.abs(a * k - Math.round(a * k)) > 0.03;   // whole-number scales stay crisp
+    ctx.drawImage(this.sprite, x, y, this.sprite.width * a, this.sprite.height * a);
+    ctx.imageSmoothingEnabled = sm;
   }
 
-  renderSprite(realm) {
-    const { n, t, rows } = this.cells, SS = 2, P = Island.PAD;
+  renderSprite(realm, ap = 2) {
+    const { t, rows } = this.cells;
+    const st = Island.style(realm);
+    const tp = t / ap;                                  // tile size in art pixels
+    const pl = 3, pr = 3, pt = 5, pb = Math.ceil(tp * 0.55) + 2;
+    const iw = Math.ceil(this.w / ap), ih = Math.ceil(rows.length * t / ap);
+    const W = iw + pl + pr, H = ih + pt + pb;
     const cv = this.sprite || document.createElement('canvas');
-    cv.width = Math.ceil((this.w + P * 2) * SS); cv.height = Math.ceil((rows.length * t + P * 2) * SS);
+    cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
-    g.setTransform(SS, 0, 0, SS, P * SS, P * SS);
-    const pal = Island.palette(realm), half = n / 2;
-    const R = t * 0.22, rt = t * 0.16, capH = t * 0.36;
-    rows.forEach(([a, b], r) => {
-      const next = rows[r + 1];
-      g.save();
-      g.beginPath(); g.roundRect(a * t, r * t, (b - a) * t, t, [r ? 0 : R, r ? 0 : R, R, R]); g.clip();
-      // a slightly deeper tone shows through only where rounded tile corners meet
-      g.fillStyle = pal.tone(r * 0.11 + 0.2); g.fillRect(a * t, r * t, (b - a) * t, t);
-      if (r === 0) { g.fillStyle = mixHex(realm.top, '#000000', 0.18); g.fillRect(a * t, 0, (b - a) * t, capH); }
-      for (let i = a; i < b; i++) {
-        const side = (i + 0.5 - half) / half;   // -1 left … 1 right
-        const k = r * 0.11 + (side > 0.35 ? 0.2 : 0) + ((i + r) % 2) * 0.05 - (side < -0.35 ? 0.06 : 0);
-        const x = i * t, y = r * t;
-        g.save();
-        g.beginPath(); g.roundRect(x, y, t, t, rt); g.clip();
-        g.fillStyle = pal.tone(k); g.fillRect(x, y, t, t);
-        if (!next || i < next[0] || i >= next[1]) { g.fillStyle = pal.under; g.fillRect(x, y + t * 0.8, t, t * 0.2); }
-        if (r === 0) {
-          g.fillStyle = (i % 2) ? pal.top2 : realm.top; g.fillRect(x, y, t, capH);
-          g.fillStyle = pal.hi; g.fillRect(x, y, t, 2.5);
-          g.fillStyle = realm.topDark; g.fillRect(x, y + capH, t, t * 0.1);
-          g.fillStyle = pal.ao; g.fillRect(x, y + capH + t * 0.1, t, t * 0.14);
-        }
-        g.restore();
+    const img = g.createImageData(W, H), buf = new Uint32Array(img.data.buffer);
+    const seed = this.seed >>> 0;
+    const h1 = (i, s = 0) => { let v = Math.imul(i ^ seed, 0x27d4eb2d) ^ Math.imul(s + 0x165667b1, 0x9e3779b1); v ^= v >>> 15; v = Math.imul(v, 0x85ebca77); v ^= v >>> 13; return (v >>> 0) / 4294967296; };
+    const vn = (x, s) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return h1(i, s) * (1 - u) + h1(i + 1, s) * u; };
+    const BY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const dz = (x, y) => (BY[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+    const pack = c => (255 << 24 | c[2] << 16 | c[1] << 8 | c[0]) >>> 0;
+    const C = {}; for (const k in st.c) C[k] = pack(st.c[k]);
+    const ramp = st.rock.map(pack);                     // light → dark rock tones
+    const solid = new Uint8Array(W * H);
+    const colTop = new Int16Array(W).fill(-1), colBot = new Int16Array(W).fill(-1);
+    const cap = Math.max(3, Math.round(tp * st.cap));
+    const half = iw / 2;
+
+    // --- body: rows of tiles, chamfered outer corners
+    for (let py = 0; py < ih; py++) {
+      const ly = (py + 0.5) * ap, r = Math.floor(ly / t);
+      if (r >= rows.length) continue;
+      const [a, b] = rows[r], next = rows[r + 1], prev = rows[r - 1];
+      const dt = Math.floor(py - r * tp), db = Math.floor((r + 1) * tp - py - 0.5);
+      for (let px = 0; px < iw; px++) {
+        const lx = (px + 0.5) * ap;
+        if (lx < a * t || lx >= b * t) continue;
+        const dl = Math.floor(px - a * tp), dr = Math.floor(b * tp - px - 0.5);
+        const exB = !next || lx < next[0] * t || lx >= next[1] * t;
+        const exT = !prev || lx < prev[0] * t || lx >= prev[1] * t;
+        if (exB && (dl + db < 2 || dr + db < 2)) continue;
+        if (exT && (dl + dt < 2 || dr + dt < 2)) continue;
+        const X = px + pl, Y = py + pt, i = Y * W + X;
+        solid[i] = 1;
+        if (colTop[X] < 0) colTop[X] = Y;
+        colBot[X] = Y;
+        // rock: bevelled stone blocks on a brick bond, darker with depth, lit left, shaded right
+        const side = (px + 0.5 - half) / half;
+        const bx = px - (r % 2 ? tp / 2 : 0), bi = Math.floor(bx / tp), sx = bx - bi * tp;
+        const blk = h1(bi * 31 + r, 5);
+        let v = 1.6 + r * 0.42 + blk * 0.7 + dt / tp * 0.6 + (side > 0.25 ? (side - 0.25) * 1.5 : side < -0.6 ? -0.4 : 0);
+        if (sx < 1 || dt === 0 && r > 0) v = 4.6;       // mortar
+        else if (sx < 2 || dt <= 1) v -= 0.8;           // bevel: lit top-left of each block
+        else if (sx > tp - 2 || db < 1) v += 0.7;       // bevel: shaded bottom-right
+        if (dl < 1) v -= 0.8;                           // lit left edge
+        if (dr < 2) v += 0.7;
+        if (exB && db < 3) v += 1.1;                    // underside
+        const hp = h1(i, 7);
+        if (hp < 0.022) v += 1.4;                       // pits
+        else if (hp > 0.985) v -= 1;                    // flecks
+        const lv = Math.max(0, Math.min(ramp.length - 1.001, v)), li = Math.floor(lv);
+        buf[i] = ramp[lv - li > 0.5 + (dz(X, Y) - 0.5) * 0.5 ? li + 1 : li];
       }
-      g.restore();
-    });
-    this.sprite = cv; this.spriteRealm = realm.id;
+    }
+
+    // --- top lip, with a highlight edge, an irregular lower edge and side drips
+    const lipCol = new Int16Array(W);
+    for (let X = 0; X < W; X++) {
+      if (colTop[X] < 0 || colTop[X] !== pt) continue;
+      const px = X - pl;
+      let d = Math.round(cap * (0.8 + 0.45 * vn(px / st.lump, 1)));
+      if (st.lip === 'snow') d += Math.round(Math.max(0, Math.sin(px * 0.55 + seed) * 1.6));
+      const edge = Math.min(X - pl - 0, iw - 1 - px);
+      const sideDrip = st.drip && edge < 3 ? Math.round(h1(X, 11) * cap * 1.2) : 0;
+      d = Math.max(2, d + sideDrip);
+      lipCol[X] = d;
+      for (let k = 0; k < d; k++) {
+        const Y = pt + k, i = Y * W + X;
+        if (!solid[i]) break;
+        let c;
+        if (k === 0) c = C.hi;
+        else if (k >= d - 1) c = C.lipDark;
+        else if (k >= d - 2 && dz(X, Y) < 0.6) c = C.lipDark;
+        else c = (h1(i, 4) < st.speck) ? C.lip2 : C.lip;
+        if (st.lip === 'ash' && k > 0 && k < d - 1 && h1(i, 21) < 0.07) c = C.glow;
+        if (st.lip === 'marble' && k === d - 2) c = C.trim;
+        buf[i] = c;
+      }
+      // shadow cast by the lip onto the rock
+      const Y = pt + d, i = Y * W + X;
+      if (solid[i] && dz(X, Y) < 0.75) buf[i] = ramp[ramp.length - 1];
+    }
+
+    // --- growth on top: tufts, snow mounds, crystals, coral
+    const put = (X, Y, c) => { if (X >= 0 && X < W && Y >= 0 && Y < H && !solid[Y * W + X]) { buf[Y * W + X] = c; solid[Y * W + X] = 2; } };
+    for (let X = 0; X < W; X++) {
+      if (colTop[X] !== pt) continue;
+      const r = h1(X, 31);
+      if (st.top === 'grass') {
+        if (r < 0.42) { const hgt = 1 + Math.floor(h1(X, 32) * 3); for (let k = 1; k <= hgt; k++) put(X, pt - k, k === hgt ? C.hi : C.lip); }
+        if (r > 0.965) { put(X, pt - 1, C.lip); put(X, pt - 2, C.flower); }
+      } else if (st.top === 'snow') {
+        const m = vn((X - pl) / 5, 9);
+        if (m > 0.62) put(X, pt - 1, C.hi);
+        if (m > 0.86) put(X, pt - 2, C.hi);
+      } else if (st.top === 'shard') {
+        if (r < 0.06 && colTop[X + 2] === pt) {
+          const hh = 2 + Math.floor(h1(X, 33) * 4);
+          for (let k = 1; k <= hh; k++) { put(X, pt - k, C.glow); if (k < hh - 1) put(X + 1, pt - k, C.lip2); }
+        }
+      } else if (st.top === 'coral') {
+        if (r < 0.08) { const hh = 1 + Math.floor(h1(X, 33) * 3); for (let k = 1; k <= hh; k++) put(X, pt - k, k === hh ? C.flower : C.lip2); }
+      } else if (st.top === 'dune') {
+        const m = vn((X - pl) / 11, 9);
+        if (m > 0.7) put(X, pt - 1, C.lip);
+      } else if (st.top === 'ember') {
+        if (r < 0.05) put(X, pt - 1, C.glow);
+      }
+    }
+
+    // --- hanging growth under exposed undersides
+    for (let X = 0; X < W; X++) {
+      const Y0 = colBot[X];
+      if (Y0 < 0 || h1(X, 41) > st.hangP) continue;
+      const len = 2 + Math.floor(h1(X, 42) * h1(X, 43) * st.hangLen);
+      const kind = st.hang;
+      for (let k = 1; k <= len; k++) {
+        const Y = Y0 + k;
+        if (Y >= H) break;
+        if (kind === 'icicle' || kind === 'crystal') {
+          const w = Math.max(0, Math.round((1 - k / len) * 1.6));
+          for (let j = 0; j <= w; j++) put(X + j, Y, j === 0 ? C.hangHi : C.hang);
+        } else if (kind === 'root' || kind === 'kelp' || kind === 'tendril') {
+          const sway = kind === 'root' ? Math.round(Math.sin(k * 0.7 + X) * 0.7) : Math.round(Math.sin(k * 0.5 + X * 1.3));
+          if (kind === 'tendril' && dz(X, Y) < k / len) continue;
+          put(X + sway, Y, k === len && kind !== 'root' ? C.hangHi : C.hang);
+        } else if (kind === 'drip') {
+          if (k < len) put(X, Y, C.hang); else { put(X, Y, C.hangHi); put(X, Y + 1, C.hang); }
+        } else if (kind === 'trickle') {
+          if (k % 2 || k === len) put(X, Y + Math.floor(k / 2), C.hang);
+        }
+      }
+    }
+
+    // --- 1 px dark outline around the silhouette (sides and bottom: the top keeps its bright edge)
+    const out = C.outline;
+    for (let Y = 1; Y < H - 1; Y++) for (let X = 1; X < W - 1; X++) {
+      const i = Y * W + X;
+      if (solid[i]) continue;
+      if (solid[i - 1] === 1 || solid[i + 1] === 1 || solid[i - W] === 1) buf[i] = out;
+    }
+    g.putImageData(img, 0, 0);
+    this.sprite = cv; this.spriteRealm = realm.id; this.spriteAp = ap;
+    this.spriteGeo = { pl, pt };
   }
 
-  static palette(realm) {
-    const tones = [];
-    const tone = k => {
-      const i = clamp(Math.round((k + 0.2) * 40), 0, 60);
-      if (!tones[i]) {
-        const v = i / 40 - 0.2;
-        tones[i] = v < 0 ? mixHex(realm.rock, '#ffffff', -v * 0.6) : mixHex(realm.rock, realm.rockDark, Math.min(1, v * 1.4));
-      }
-      return tones[i];
+  // realm look for islands: lip material, top growth, hanging growth and a 6-step rock ramp
+  static style(realm) {
+    const cache = Island._st || (Island._st = {});
+    if (cache[realm.id]) return cache[realm.id];
+    const rgb = h => hexToRgb(h);
+    const mix = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f));
+    const rock = rgb(realm.rock), dark = rgb(realm.rockDark), top = rgb(realm.top), topD = rgb(realm.topDark);
+    const black = [8, 6, 14], white = [255, 255, 255];
+    const S = {
+      verdant: { lip: 'grass', top: 'grass', hang: 'root', flower: [255, 214, 120], hangC: [58, 44, 40], hangHi: [92, 70, 58], drip: true },
+      ember:   { lip: 'ash', top: 'ember', hang: 'drip', glow: [255, 132, 48], hangC: [255, 96, 32], hangHi: [255, 200, 110] },
+      reef:    { lip: 'grass', top: 'coral', hang: 'kelp', flower: [255, 128, 150], hangC: [46, 150, 120], hangHi: [120, 220, 180], drip: true },
+      frost:   { lip: 'snow', top: 'snow', hang: 'icicle', hangC: [150, 200, 240], hangHi: [235, 248, 255], drip: true, lump: 5 },
+      storm:   { lip: 'grass', top: 'grass', hang: 'root', flower: [210, 230, 255], hangC: [40, 36, 70], hangHi: [70, 64, 110] },
+      mire:    { lip: 'grass', top: 'grass', hang: 'drip', flower: [220, 120, 255], hangC: [120, 170, 50], hangHi: [190, 240, 110], drip: true },
+      void:    { lip: 'grass', top: 'shard', hang: 'tendril', glow: [210, 160, 255], hangC: [120, 72, 200], hangHi: [220, 180, 255] },
+      caverns: { lip: 'grass', top: 'shard', hang: 'crystal', glow: [170, 255, 240], hangC: [80, 200, 190], hangHi: [210, 255, 250] },
+      dunes:   { lip: 'sand', top: 'dune', hang: 'trickle', hangC: [220, 180, 120], hangHi: [240, 210, 150], lump: 14 },
+      citadel: { lip: 'marble', top: 'none', hang: 'none', trim: [240, 196, 90], hangC: [240, 196, 90], hangHi: [255, 230, 160] },
+    }[realm.id] || { lip: 'grass', top: 'grass', hang: 'root', hangC: dark, hangHi: rock };
+    const lit = mix(rock, white, 0.16);
+    const st = {
+      lip: S.lip, top: S.top, hang: S.hang, drip: !!S.drip,
+      cap: S.lip === 'snow' ? 0.4 : S.lip === 'sand' ? 0.36 : 0.32,
+      lump: S.lump || 7, speck: S.lip === 'sand' ? 0.18 : 0.12,
+      hangP: S.hang === 'none' ? -1 : S.hang === 'icicle' || S.hang === 'crystal' ? 0.32 : 0.4,
+      hangLen: S.hang === 'trickle' ? 8 : 12,
+      rock: [lit, mix(rock, lit, 0.4), rock, mix(rock, dark, 0.5), dark, mix(dark, black, 0.45)],
+      c: {
+        hi: S.lip === 'snow' ? white : mix(top, white, 0.35), lip: top, lip2: mix(top, topD, 0.45), lipDark: topD,
+        flower: S.flower || white, glow: S.glow || mix(top, white, 0.5), trim: S.trim || topD,
+        hang: S.hangC, hangHi: S.hangHi, outline: mix(dark, black, 0.6),
+      },
     };
-    return {
-      id: realm.id, tone,
-      top2: mixHex(realm.top, '#000000', 0.07),
-      hi: mixHex(realm.top, '#ffffff', 0.3),
-      under: mixHex(realm.rockDark, '#000000', 0.25),
-      ao: 'rgba(0, 0, 0, 0.16)',
-    };
+    return (cache[realm.id] = st);
   }
 }
 
@@ -883,75 +1030,83 @@ class Ambience {
     }
   }
 
+  // weather as crisp pixel sprites: every particle is snapped to the buffer's pixel grid and
+  // drawn from whole pixels (u = one buffer pixel in world units), so nothing turns to mush
   drawFront(ctx, view, time) {
     const r = this.realm;
     if (!r) return;
     const kind = r.ambient;
+    const T = ctx.getTransform(), u = 1 / (Math.hypot(T.a, T.b) || 1);
+    const q = v => Math.round(v / u) * u;
+    const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(q(x), q(y), w * u, h * u); };
     if (kind === 'rain') {
-      ctx.strokeStyle = 'rgba(200,210,255,0.28)'; ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      for (const p of this.parts) { ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.022, p.y - p.vy * 0.022); }
-      ctx.stroke();
-    } else if (kind === 'snow') {
-      ctx.fillStyle = '#ffffff';
-      for (const p of this.parts) { ctx.globalAlpha = 0.35 + (p.s - 0.6) * 0.6; ctx.beginPath(); ctx.arc(p.x, p.y, 2 * p.s, 0, TAU); ctx.fill(); }
-      ctx.globalAlpha = 1;
-    } else if (kind === 'leaf') {
+      // short slanted streaks: a 1-px column that steps sideways once, far drops dimmer
       for (const p of this.parts) {
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot + p.t * p.f);
-        ctx.fillStyle = p.s > 1 ? '#7cc95a' : '#a8de7a';
-        ctx.beginPath(); ctx.ellipse(0, 0, 6 * p.s, 2.6 * p.s, 0, 0, TAU); ctx.fill();
-        ctx.restore();
+        const L = Math.round(4 + p.s * 5), x = q(p.x), y = q(p.y), c = p.s > 1 ? 'rgba(214,224,255,0.75)' : 'rgba(170,186,236,0.55)';
+        const h = Math.ceil(L / 2);
+        px(x, y, 1, h, c); px(x + u, y - h * u, 1, L - h, c);
+      }
+    } else if (kind === 'snow') {
+      for (const p of this.parts) {
+        const x = p.x + Math.sin(p.t * p.f + p.ph) * 3;
+        if (p.s > 1.15) { px(x, p.y - u, 1, 3, '#ffffff'); px(x - u, p.y, 3, 1, '#ffffff'); }
+        else px(x, p.y, p.s > 0.85 ? 2 : 1, p.s > 0.85 ? 2 : 1, p.s > 0.85 ? '#f2f6ff' : '#b8c8ec');
+      }
+    } else if (kind === 'leaf') {
+      // four tumbling frames on twos: flat, tilted, edge-on, tilted back
+      for (const p of this.parts) {
+        const f = Math.floor((p.rot + p.t * p.f) * 2.5) & 3, c = p.s > 1 ? '#7cc95a' : '#a8de7a', d = p.s > 1 ? '#4f9a3c' : '#6fb04f';
+        const x = q(p.x), y = q(p.y);
+        if (f === 0) { px(x - u, y, 3, 1, c); px(x, y + u, 2, 1, d); }
+        else if (f === 1) { px(x - u, y - u, 2, 1, c); px(x, y, 2, 1, d); }
+        else if (f === 2) { px(x, y - u, 1, 3, d); }
+        else { px(x, y - u, 2, 1, c); px(x - u, y, 2, 1, d); }
       }
     } else if (kind === 'grit') {
-      // grains of sand streaking sideways on the desert wind, plus a few slow dust puffs
-      ctx.lineCap = 'round';
+      // grains streaking sideways on the desert wind, plus a few slow dust puffs
       for (const p of this.parts) {
-        const big = p.s > 1.2;
-        if (big) { Glow.draw(ctx, '#f7deaa', p.x, p.y, 16 * p.s, 0.12); continue; }
-        ctx.strokeStyle = p.s > 0.9 ? 'rgba(255,236,190,0.55)' : 'rgba(214,160,90,0.5)';
-        ctx.lineWidth = 1.3 * p.s;
-        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03); ctx.stroke();
+        if (p.s > 1.2) { Glow.draw(ctx, '#f7deaa', p.x, p.y, 16 * p.s, 0.12); continue; }
+        px(p.x, p.y, Math.round(2 + p.s * 3), 1, p.s > 0.9 ? 'rgba(255,236,190,0.8)' : 'rgba(214,160,90,0.75)');
       }
     } else if (kind === 'glimmer') {
-      // golden motes of light rising past the citadel, twinkling into four-point stars
-      ctx.globalCompositeOperation = 'lighter';
+      // golden motes rising past the sanctum, twinkling into four-point pixel stars
       for (const p of this.parts) {
-        const tw = 0.35 + Math.abs(Math.sin(p.t * 2 + p.ph)) * 0.65, r = 5 * p.s * tw;
-        Glow.draw(ctx, '#ffe39a', p.x, p.y, 10 * p.s, 0.35 * tw);
-        ctx.fillStyle = `rgba(255,250,225,${tw})`;
-        ctx.beginPath(); ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x + r * 0.18, p.y - r * 0.18); ctx.lineTo(p.x + r, p.y); ctx.lineTo(p.x + r * 0.18, p.y + r * 0.18);
-        ctx.lineTo(p.x, p.y + r); ctx.lineTo(p.x - r * 0.18, p.y + r * 0.18); ctx.lineTo(p.x - r, p.y); ctx.lineTo(p.x - r * 0.18, p.y - r * 0.18); ctx.closePath(); ctx.fill();
+        const tw = Math.abs(Math.sin(p.t * 2 + p.ph)), x = q(p.x), y = q(p.y);
+        ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, '#ffe39a', p.x, p.y, 10 * p.s, 0.3 * (0.4 + tw)); ctx.globalCompositeOperation = 'source-over';
+        px(x, y, 1, 1, '#fffae0');
+        if (tw > 0.45) { px(x - u, y, 3, 1, '#ffe39a'); px(x, y - u, 1, 3, '#ffe39a'); px(x, y, 1, 1, '#ffffff'); }
+        if (tw > 0.85 && p.s > 1) { px(x - 2 * u, y, 1, 1, '#ffd070'); px(x + 2 * u, y, 1, 1, '#ffd070'); px(x, y - 2 * u, 1, 1, '#ffd070'); px(x, y + 2 * u, 1, 1, '#ffd070'); }
       }
-      ctx.globalCompositeOperation = 'source-over';
     } else if (kind === 'lantern') {
-      // paper spirit lanterns drifting upward, each swaying on its own breeze
+      // paper spirit lanterns drifting upward: a 3x4 body, dark caps, a lit core
       for (const p of this.parts) {
-        const x = p.x + Math.sin(p.t * p.f + p.ph) * 10, y = p.y, s = 5 * p.s;
+        const x = q(p.x + Math.sin(p.t * p.f + p.ph) * 10), y = q(p.y), big = p.s > 1;
         ctx.globalCompositeOperation = 'lighter';
         Glow.draw(ctx, '#ffb45a', x, y, 22 * p.s, 0.35 + Math.sin(p.t * 3 + p.ph) * 0.08);
         ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = p.s > 1 ? '#ffcf86' : '#f6a65a';
-        ctx.beginPath(); ctx.roundRect(x - s, y - s * 1.3, s * 2, s * 2.6, s * 0.9); ctx.fill();
-        ctx.fillStyle = 'rgba(120,40,30,0.75)';
-        ctx.fillRect(x - s * 0.8, y - s * 1.4, s * 1.6, s * 0.35); ctx.fillRect(x - s * 0.8, y + s * 1.05, s * 1.6, s * 0.35);
+        const w = big ? 3 : 2, h = big ? 4 : 3;
+        px(x - u, y - 2 * u, w, h, big ? '#ffcf86' : '#f6a65a');
+        px(x - u, y - 3 * u, w, 1, '#7a2c22'); px(x - u, y + (h - 2) * u, w, 1, '#7a2c22');
+        if (big) px(x, y - u, 1, 2, '#fff4d0');
       }
     } else if (kind === 'shard') {
-      // slow glinting crystal flecks drifting up through the cavern
+      // glinting crystal flecks: a tiny pixel diamond that flashes white on the twinkle
       for (const p of this.parts) {
-        const tw = 0.4 + Math.abs(Math.sin(p.t * 2.5 + p.ph)) * 0.6;
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot + p.t * 0.6);
-        ctx.globalAlpha = tw; ctx.fillStyle = p.s > 1 ? '#c9fff7' : '#7fe0d6';
-        const r = 4 * p.s;
-        ctx.beginPath(); ctx.moveTo(0, -r * 1.6); ctx.lineTo(r * 0.6, 0); ctx.lineTo(0, r * 1.6); ctx.lineTo(-r * 0.6, 0); ctx.closePath(); ctx.fill();
-        ctx.restore();
+        const tw = Math.abs(Math.sin(p.t * 2.5 + p.ph)), x = q(p.x), y = q(p.y);
+        const c = tw > 0.8 ? '#ffffff' : p.s > 1 ? '#c9fff7' : '#7fe0d6';
+        px(x, y - u, 1, 3, c); if (p.s > 0.9) px(x - u, y, 3, 1, c);
       }
-      ctx.globalAlpha = 1;
     } else {
-      ctx.globalCompositeOperation = 'lighter';
       const col = { ember: '#ff9a4a', bubble: '#cfefff', spore: '#c8ef6a' }[kind] || '#b58cff';
-      for (const p of this.parts) Glow.draw(ctx, col, p.x, p.y, 7 * p.s, 0.5 + Math.sin(p.t * 3 + p.ph) * 0.3);
+      const core = { ember: '#ffe0a0', bubble: '#ffffff', spore: '#f0ffc0' }[kind] || '#e8d8ff';
+      ctx.globalCompositeOperation = 'lighter';
+      for (const p of this.parts) Glow.draw(ctx, col, p.x, p.y, 6 * p.s, 0.35 + Math.sin(p.t * 3 + p.ph) * 0.2);
       ctx.globalCompositeOperation = 'source-over';
+      for (const p of this.parts) {
+        const on = Math.sin(p.t * 3 + p.ph) > -0.4, x = q(p.x), y = q(p.y);
+        if (kind === 'bubble') { if (p.s > 1) { px(x - u, y, 1, 1, col); px(x + u, y, 1, 1, col); px(x, y - u, 1, 1, col); px(x, y + u, 1, 1, col); px(x, y - u, 1, 1, core); } else px(x, y, 1, 1, col); }
+        else px(x, y, p.s > 1 ? 2 : 1, p.s > 1 ? 2 : 1, on ? core : col);
+      }
     }
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(220,220,255,${this.flash * 0.18})`;
