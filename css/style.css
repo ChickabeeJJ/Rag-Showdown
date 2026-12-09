@@ -453,6 +453,18 @@ body:not(.ui-ready) .title .t1 i, body:not(.ui-ready) .title .t2 { opacity: 0; }
 .stage-card small { font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: 0.08em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .stage-card.current { --b: 2px; --olc: var(--hot); --fill: linear-gradient(180deg, rgba(255, 46, 99, 0.22), var(--ink-1) 80%); }
 .stage-card.current::after { content: 'NEXT'; position: absolute; top: 6px; left: 8px; font-family: var(--display); font-weight: 800; font-size: 9px; letter-spacing: 0.16em; color: var(--hot-hi); }
+.stage-card .goal-ic { position: absolute; top: 7px; right: 9px; width: 14px; height: 14px; color: var(--muted); opacity: 0.85; }
+.stage-card.current .goal-ic { color: var(--hot-hi); }
+/* streaming stage goals: a slim progress bar where the wave dots sit */
+.goal-bar { display: inline-block; width: 74px; height: 6px; background: rgba(255, 255, 255, 0.12); vertical-align: middle; clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); }
+.goal-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #fff3c4); transition: width .2s; }
+.goal-bar.contested i { background: linear-gradient(90deg, #ff4d5e, #ff9a9a); }
+/* the result's star checklist */
+.star-goals { list-style: none; margin: 4px auto 10px; padding: 0; display: grid; gap: 5px; width: max-content; max-width: 100%; text-align: left; }
+.star-goals li { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 700; font-size: 12px; letter-spacing: 0.06em; color: var(--muted); }
+.star-goals li .ic { width: 14px; height: 14px; flex: none; color: #ff6b81; }
+.star-goals li.on { color: #fff; }
+.star-goals li.on .ic { color: var(--gold); }
 .stage-card.boss { --olc: #7a2347; --fill: linear-gradient(180deg, #3e1124, #1e0a14); }
 .stage-card.boss .n { color: #ff8da6; }
 .stage-card.locked { opacity: 0.42; cursor: not-allowed; }

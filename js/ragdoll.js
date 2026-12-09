@@ -1107,7 +1107,7 @@ class Fighter {
       }
       ctx.globalCompositeOperation = 'source-over';
     }
-    if (this.kind === 'brute' || this.kind === 'boss') {
+    if (this.kind === 'brute' || this.kind === 'boss' || this.kind === 'warden') {
       // rune-carved stone plate over the chest
       ctx.strokeStyle = grey ? '#8c8c92' : mixHex(this.shade, '#3a3448', 0.5); ctx.lineWidth = 22 * s;
       ctx.beginPath(); ctx.moveTo(n.x, n.y + 4 * s); ctx.lineTo(lerp(n.x, pv.x, 0.42), lerp(n.y, pv.y, 0.42)); ctx.stroke();
@@ -1115,7 +1115,24 @@ class Fighter {
       ctx.strokeStyle = eye; ctx.lineWidth = 2.2 * s;
       ctx.beginPath(); ctx.moveTo(rx, ry - 6 * s); ctx.lineTo(rx, ry + 6 * s); ctx.moveTo(rx - 5 * s, ry - 2 * s); ctx.lineTo(rx, ry + 2 * s); ctx.lineTo(rx + 5 * s, ry - 2 * s); ctx.stroke();
     }
-    if (this.kind === 'caster') {
+    if (this.kind === 'shaman' && !grey) {
+      // three motes circling over the Shaman's head: its bound spirits
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 3; i++) {
+        const a = time * 2.2 + i * TAU / 3, mx = hd.x + Math.cos(a) * hr * 1.6, my = hd.y - hr * 2.1 + Math.sin(a) * hr * 0.45;
+        Glow.draw(ctx, this.accent, mx, my, 10 * s, 0.75);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (this.kind === 'stalker' && !grey && this.alive) {
+      // smoke streaming off the Stalker's head
+      ctx.fillStyle = rgba(this.shade, 0.55);
+      for (let i = 0; i < 4; i++) {
+        const u = ((time * 1.6 + i * 0.25) % 1), px = hd.x - f * (10 + u * 34) * s, py = hd.y - hr * 0.6 - u * 14 * s;
+        ctx.beginPath(); ctx.arc(px, py, (6 - u * 4) * s, 0, TAU); ctx.fill();
+      }
+    }
+    if (this.kind === 'caster' || this.kind === 'shaman') {
       // ragged hood
       ctx.fillStyle = this.shade;
       ctx.beginPath();
@@ -1125,16 +1142,27 @@ class Fighter {
       ctx.lineTo(hd.x + hr * 0.5, hd.y + hr * 0.3); ctx.lineTo(hd.x, hd.y + hr * 0.8); ctx.lineTo(hd.x - hr * 0.5, hd.y + hr * 0.3);
       ctx.closePath(); ctx.fill();
       // its bound wisp bobbing above the off shoulder
+      if (this.kind === 'caster') {
       const wx = hd.x - f * 26 * s, wy = hd.y - 30 * s + Math.sin(time * 3 + this.t) * 5 * s;
       if (!grey) { ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, this.accent, wx, wy, 16 * s, 0.7); ctx.globalCompositeOperation = 'source-over'; }
       ctx.fillStyle = grey ? '#d0d0d8' : mixHex(this.accent, '#ffffff', 0.55);
       ctx.beginPath(); ctx.arc(wx, wy, 4.5 * s, 0, TAU); ctx.fill();
+      }
     }
     // horns / antlers (drawn behind the mask)
     ctx.strokeStyle = this.kind === 'boss' ? eye : bone; ctx.lineCap = 'round';
     if (this.kind === 'grunt') {
       ctx.lineWidth = 4 * s;
       for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(hd.x + sd * hr * 0.5, hd.y - hr * 0.8); ctx.lineTo(hd.x + sd * hr * 0.75, hd.y - hr * 1.45); ctx.stroke(); }
+    } else if (this.kind === 'stalker') {
+      // long horns swept straight back
+      ctx.lineWidth = 3.6 * s;
+      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(hd.x + sd * hr * 0.35, hd.y - hr * 0.8); ctx.quadraticCurveTo(hd.x - f * hr * 0.6, hd.y - hr * 1.6, hd.x - f * hr * 2.3 + sd * hr * 0.2, hd.y - hr * 1.5); ctx.stroke(); }
+    } else if (this.kind === 'warden') {
+      // a flat-topped helm crest
+      ctx.fillStyle = boneDark;
+      ctx.beginPath(); ctx.moveTo(hd.x - hr * 1.05, hd.y - hr * 0.55); ctx.lineTo(hd.x - hr * 0.7, hd.y - hr * 1.35); ctx.lineTo(hd.x + hr * 0.7, hd.y - hr * 1.35); ctx.lineTo(hd.x + hr * 1.05, hd.y - hr * 0.55); ctx.closePath(); ctx.fill();
+      ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(hd.x, hd.y - hr * 1.35); ctx.lineTo(hd.x, hd.y - hr * 1.9); ctx.stroke();
     } else if (this.kind === 'brute') {
       ctx.lineWidth = 6 * s;
       for (const sd of [-1, 1]) {
@@ -1168,8 +1196,11 @@ class Fighter {
       if (glow) { ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, eye, mx, my - mh * 0.15, 13 * s, 0.5); ctx.globalCompositeOperation = 'source-over'; }
       ctx.fillStyle = this.alive ? eye : '#3a3448';
       const ey = my - mh * 0.18;
-      if (this.kind === 'caster') {
+      if (this.kind === 'caster' || this.kind === 'shaman') {
         ctx.beginPath(); ctx.arc(mx + f * mw * 0.15, ey, 3.4 * s, 0, TAU); ctx.fill();
+      } else if (this.kind === 'stalker') {
+        // one long slit
+        ctx.beginPath(); ctx.moveTo(mx - mw * 0.55, ey - f * 1.5 * s); ctx.lineTo(mx + mw * 0.65, ey + f * 1.5 * s - 2 * s); ctx.lineTo(mx + mw * 0.55, ey + 2 * s); ctx.lineTo(mx - mw * 0.5, ey + 1.5 * s); ctx.closePath(); ctx.fill();
       } else {
         for (const sd of [-1, 1]) {
           const ex = mx + sd * mw * 0.42;

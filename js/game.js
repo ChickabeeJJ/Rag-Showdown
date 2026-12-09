@@ -215,6 +215,7 @@ const Game = (() => {
       setRealm(opts.r);
       buildArena(stageDef.arena, 1 + opts.r * 16 + opts.s);
       waveIdx = -1;
+      initGoal();
     } else if (mode === 'rift') {
       // the Rift: endless floors of rising danger, a relic between each, a tamer or a Great Spirit every few
       run.rift = { floor: 1, relics: [], mods: riftMods([]) };
@@ -245,6 +246,7 @@ const Game = (() => {
     }
     if (mode === 'test') spawnTestDummy();
     waveTimer = 1.0;
+    run.clock = 0;
     pickupTimer = rand(9, 13);
     state = 'play';
     readyT = 0; readyN = -1;
@@ -332,14 +334,19 @@ const Game = (() => {
   // a foe's kit is its spirit's: the basic attack for everyone, spells for brutes and bosses,
   // and bosses (and Arena rivals) also carry the Unleash. Hollows without a matching basic use
   // the Hollow's own claw and bolt.
+  // the Shade Stalker's signature: a long, low lunge through the hero (telegraphed by a line on the ground)
+  const SHADE_LUNGE = { id: 'shade_lunge', name: 'Shade Lunge', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shadowstep', cd: 3.4, windup: 0.4, active: 0.2, recover: 0.42, speed: 1350, dmg: 11, knock: 560, lift: 0.4 };
   function enemyKit(el, type) {
     const E = ELEMENT_BY_ID[el];
     const ok = m => m && !m.noAI;
-    if (!E) return { melee: type === 'caster' ? null : HOLLOW_CLAW, ranged: type === 'grunt' ? null : HOLLOW_BOLT, powers: [], ult: null };
+    const shooter = type === 'caster' || type === 'shaman';            // keeps its distance
+    const brawler = type === 'stalker' || type === 'warden';           // close-in roles never shoot
+    const extra = type === 'stalker' ? [SHADE_LUNGE] : [];
+    if (!E) return { melee: shooter ? null : HOLLOW_CLAW, ranged: type === 'grunt' || brawler ? null : HOLLOW_BOLT, powers: extra, ult: null };
     const [main, p1, p2, ult] = E.moves;
-    const melee = main.type === 'melee' ? main : type === 'caster' ? null : HOLLOW_CLAW;
-    const ranged = main.type === 'ranged' ? main : type === 'grunt' ? null : HOLLOW_BOLT;
-    let powers = [];
+    const melee = type === 'shaman' ? null : main.type === 'melee' ? main : type === 'caster' ? null : HOLLOW_CLAW;
+    const ranged = brawler ? null : main.type === 'ranged' ? main : type === 'grunt' ? null : HOLLOW_BOLT;
+    let powers = extra;
     if (type === 'brute' || type === 'caster') powers = [p1, p2].filter(ok).slice(type === 'caster' ? 1 : 0, type === 'caster' ? 2 : 1);
     if (type === 'boss' || type === 'rival') powers = [p1, p2].filter(ok);
     return { melee, ranged, powers, ult: (type === 'boss' || type === 'rival') && ok(ult) ? ult : null };
@@ -365,6 +372,12 @@ const Game = (() => {
     f.ai = { stats, thinkT: 0.6, kit: enemyKit(spec.element, spec.type, realm.id), boss: spec.boss || null, rival: !!spec.rival, summoned: 0, d: spec.d, jumpCd: 0 };
     initBreak(f);
     if (spec.affix) applyAffix(f, spec.affix);
+    if (spec.champion) { f.champion = true; f.ai.boss = spec.boss; }
+    if (spec.phases) f.ai.phases = 1;
+    if (FOE_TIPS[spec.type] && mode !== 'tutorial' && state !== 'idle') {
+      const seen = Save.data.seenFoes || (Save.data.seenFoes = {});
+      if (!seen[spec.type]) { seen[spec.type] = 1; Save.save(); setTimeout(() => state === 'play' && hooks.onToast && hooks.onToast(`New foe: ${ENEMY_TYPES[spec.type].label}. ${FOE_TIPS[spec.type]}`), 1100); }
+    }
     if (instant) { f.root.grounded = true; f.root.plat = islands.find(i => x >= i.left && x <= i.right && Math.abs(i.top - y) < 4) || null; }
     else { f.root.grounded = false; f.root.vy = 600; f.root.ghostTo = isl || null; }
     enemies.push(f);
@@ -468,7 +481,7 @@ const Game = (() => {
      breaks they are stunned and take more, and finishing a Broken foe Purifies it. Bond: fills
      as you fight; at full, Unleash your spirit. */
   const ENERGY_MAX = 100, BOND_MAX = 100, PERFECT_WINDOW = 0.2, WARD_DRAIN = 9, WEAVE_T = 1.5;
-  const BRK_BASE = { grunt: 46, caster: 38, brute: 105, boss: 240, rival: 130 };
+  const BRK_BASE = { grunt: 46, caster: 38, brute: 105, stalker: 34, warden: 78, shaman: 36, boss: 240, rival: 130 };
   let tint = null;   // full-screen wash for Unleashes: { col, a, t, max }
   const kernel = {
     applyHit: (a, t, o) => applyHit(a, t, o), opponents: f => opponents(f), blocked: t => blocked(t),
@@ -1706,8 +1719,9 @@ const Game = (() => {
     let counter = false;
     // a guarding foe shrugs off most of a hit from the front (but its seal cracks faster)
     if (t.guardT > 0 && att && att !== t && enemyTarget && o.slot !== 'ult' && t.brokenT <= 0 && Math.sign(att.root.x - t.root.x) === t.guardDir) {
-      dmg *= 0.35; o = Object.assign({}, o, { knock: o.knock * 0.3, lift: 0, brk: (o.brk != null ? o.brk : o.slot === 'main' ? 0.85 : 1.35) * 1.8 });
-      if (!(t.tagCd > 0)) { fx.text(o.px, o.py - 80, 'GUARD', '#e6ecff', 18, { dur: 0.6 }); t.tagCd = 0.4; }
+      const wall = t.kind === 'warden';   // the Bulwark's shield stops far more, but its seal cracks just as fast
+      dmg *= wall ? 0.15 : 0.35; o = Object.assign({}, o, { knock: o.knock * (wall ? 0.15 : 0.3), lift: 0, brk: (o.brk != null ? o.brk : o.slot === 'main' ? 0.85 : 1.35) * (wall ? 2.2 : 1.8) });
+      if (!(t.tagCd > 0)) { fx.text(o.px, o.py - 80, wall ? 'BLOCKED' : 'GUARD', '#e6ecff', 18, { dur: 0.6 }); t.tagCd = 0.4; }
       fx.burst(o.px, o.py, '#e6ecff', 8, 200); Sfx.shield();
     }
     if (att && att.isPlayer && enemyTarget) {
@@ -1935,6 +1949,7 @@ const Game = (() => {
     if (t.isPlayer && run && run.feather && state === 'play') { useFeather(t); return; }
     t.die(kx, ky, idx);
     if (t.isPlayer) { lose(); return; }
+    if (t.champion && mode === 'stage' && stageDef && stageDef.goal === 'hunt' && state === 'play') run.pendingWin = 'Champion slain';
     const c = t.center();
     if (t.dummy) {
       fx.burst(c.x, c.y, '#ece6da', 20, 300); fx.ring(c.x, c.y, '#ece6da', 100, 0.45, 8); Sfx.kill();
@@ -1962,7 +1977,7 @@ const Game = (() => {
     if (run) {
       run.kills++;
       Save.data.stats.kills++;
-      const reward = t.ai && t.ai.rival ? 0 : (t.kind === 'boss' ? 25 : t.elite ? 12 : t.affix ? 6 : t.kind === 'brute' ? 4 : 2) + (t.status.gilded > 0 ? 5 : 0);   // golden foes pay out; Arena pays on the result screen
+      const reward = t.ai && t.ai.rival ? 0 : (t.kind === 'boss' ? 25 : t.champion ? 16 : t.elite ? 12 : t.affix ? 6 : t.kind === 'brute' ? 4 : t.kind === 'warden' || t.kind === 'stalker' || t.kind === 'shaman' ? 3 : 2) + (t.status.gilded > 0 ? 5 : 0);   // golden foes pay out; Arena pays on the result screen
       const at = ringout && player ? player.center() : c;
       grantEssence(reward + (ringout ? 1 : 0), clamp(at.x, 60, W - 60), clamp(at.y - 80, 60, H - 60));
     }
@@ -3398,8 +3413,109 @@ const Game = (() => {
   /* ----------------------------------------------------------- waves */
   function waveCleared() {
     if (state !== 'play') return;
+    if (streaming()) return;
     if ((mode === 'stage' || mode === 'rift') && waveIdx >= stageDef.waves.length - 1) { if (mode === 'rift') riftFloorCleared(); else win(); }
     else waveTimer = 0.8;
+  }
+
+  /* ---------------------------------------------------------- stage goals
+     Shrine and Onslaught stages don't run on waves: the rift keeps a few foes on the field
+     (drawn from the stage's pool, never more than `cap` at once) until the goal is met.
+     When any goal is met the rest of the pack is purified. */
+  const streaming = () => mode === 'stage' && stageDef && (stageDef.goal === 'shrine' || stageDef.goal === 'survive');
+  function initGoal() {
+    const G = run.goal = { kind: stageDef.goal, k: 0, t: stageDef.time || 0, spawnT: 1.4, drawn: 0, contested: false, inside: false };
+    if (G.kind === 'shrine') {
+      // the shrine stands on the broadest island the hero doesn't start on
+      const isl = islands.slice(1).sort((a, b) => b.w - a.w)[0] || islands[0];
+      G.isl = isl; G.ox = 0; G.r = Math.min(150, isl.w * 0.42);
+    }
+  }
+  function goalTick(dt) {
+    const G = run.goal, D = stageDef;
+    // keep the field stocked; Onslaught tightens as its timer runs down
+    const cap = D.cap + (G.kind === 'survive' && G.t < D.time * 0.5 ? 1 : 0);
+    G.spawnT -= dt;
+    if (G.spawnT <= 0 && aliveEnemies().length + spawns.length < cap) {
+      const spec = Object.assign({}, D.pool[G.drawn++ % D.pool.length]);
+      queueSpawnWave([spec]);
+      G.spawnT = G.kind === 'survive' ? lerp(1.2, 2.6, G.t / D.time) : 2.4;
+    }
+    if (G.kind === 'survive') {
+      G.t -= dt;
+      if (G.t <= 0) goalWon('Onslaught held');
+      return;
+    }
+    // shrine: fill while the hero stands in the circle, stall while a foe stands in it too
+    const sx = G.isl.x + G.ox, sy = G.isl.top;
+    const inCircle = f => Math.abs(f.root.x - sx) < G.r && f.root.y > sy - 160 && f.root.y < sy + 20;
+    G.inside = player && player.alive && inCircle(player);
+    G.contested = G.inside && aliveEnemies().some(inCircle);
+    if (G.inside && !G.contested) G.k = Math.min(1, G.k + dt / D.need);
+    else if (!G.inside) G.k = Math.max(0, G.k - dt / (D.need * 6));   // a slow drain while it's left alone
+    if (G.k >= 1) goalWon('Shrine purified');
+  }
+  function goalWon(text) {
+    if (state !== 'play') return;
+    hooks.onToast && hooks.onToast(text, true);
+    // the rest of the pack is purified with the goal
+    for (const e of aliveEnemies()) { const c = e.center(); fx.burst(c.x, c.y, '#fff3c4', 18, 320); kill(e, player, 0, -260, P.PELVIS); }
+    spawns = [];
+    if (run.goal && run.goal.kind === 'shrine') { const sx = run.goal.isl.x + run.goal.ox, sy = run.goal.isl.top; fx.ring(sx, sy - 40, '#fff3c4', 260, 0.6, 10); shake = Math.max(shake, 10); }
+    win();
+  }
+  function drawShrine(c) {
+    const G = run && run.goal;
+    if (!G || G.kind !== 'shrine') return;
+    const sx = G.isl.x + G.ox, sy = G.isl.top, col = G.contested ? '#ff6b6b' : '#fff0b8';
+    c.save();
+    // the circle on the ground, its fill sweeping round as it purifies
+    c.globalCompositeOperation = 'lighter';
+    const pulse = 0.6 + Math.sin(time * 4) * 0.15;
+    c.strokeStyle = rgba(col, 0.35 * pulse); c.lineWidth = 3;
+    c.beginPath(); c.ellipse(sx, sy - 2, G.r, G.r * 0.16, 0, 0, TAU); c.stroke();
+    c.strokeStyle = rgba(col, 0.95); c.lineWidth = 5;
+    c.beginPath(); c.ellipse(sx, sy - 2, G.r, G.r * 0.16, 0, -Math.PI / 2, -Math.PI / 2 + TAU * G.k); c.stroke();
+    // a pillar of light that grows as it fills
+    const h = 60 + G.k * 340, gr = c.createLinearGradient(0, sy - h, 0, sy);
+    gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(1, rgba(col, 0.18 + G.k * 0.22 + (G.inside ? 0.08 : 0)));
+    c.fillStyle = gr; c.fillRect(sx - G.r * 0.7, sy - h, G.r * 1.4, h);
+    for (let i = 0; i < 3; i++) {
+      const a = time * 1.6 + i * TAU / 3, px = sx + Math.cos(a) * G.r * 0.85, py = sy - 6 + Math.sin(a) * G.r * 0.14;
+      Glow.draw(c, col, px, py - 18 - G.k * 30, 16, 0.6);
+    }
+    c.restore();
+    // the shrine stone itself
+    c.fillStyle = '#2a2638'; c.strokeStyle = rgba(col, 0.9); c.lineWidth = 2;
+    c.beginPath(); c.moveTo(sx - 16, sy); c.lineTo(sx - 11, sy - 46); c.lineTo(sx, sy - 54); c.lineTo(sx + 11, sy - 46); c.lineTo(sx + 16, sy); c.closePath(); c.fill(); c.stroke();
+    Glow.draw(c, col, sx, sy - 30, 22 + G.k * 14, 0.8);
+  }
+  // the Shaman's tether while it channels, and the Stalker's lunge line during its wind-up
+  function drawRoleTells(c) {
+    for (const e of enemies) {
+      if (!e.alive || e.decor || !e.ai) continue;
+      const R = e.ai.rite;
+      if (e.kind === 'shaman' && R && R.ch && R.ch.t.alive) {
+        const h = e.hand(), t = R.ch.t.center(), col = AURA[e.el] || '#bfe6ff';
+        c.save(); c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = rgba(col, 0.25 + R.ch.k * 0.5); c.lineWidth = 3 + R.ch.k * 4; c.setLineDash([10, 8]); c.lineDashOffset = -time * 60;
+        c.beginPath(); c.moveTo(h.x, h.y); c.quadraticCurveTo((h.x + t.x) / 2, Math.min(h.y, t.y) - 80, t.x, t.y); c.stroke();
+        c.setLineDash([]);
+        const hd = e.head();
+        c.strokeStyle = rgba(col, 0.9); c.lineWidth = 4;
+        c.beginPath(); c.arc(hd.x, hd.y - 44 * e.s, 13, -Math.PI / 2, -Math.PI / 2 + TAU * R.ch.k); c.stroke();
+        c.restore();
+      }
+      const A = e.action;
+      if (A && !A.fired && A.move.id === 'shade_lunge') {
+        const k = Math.min(1, A.t / A.move.windup), cc = e.center(), L = A.move.speed * A.move.active * 1.05;
+        const ex = cc.x + Math.cos(e.aim) * L, ey = cc.y + clamp(Math.sin(e.aim), -0.45, 0.45) * L;
+        c.save();
+        c.strokeStyle = rgba('#ff4d5e', 0.2 + k * 0.6); c.lineWidth = 2 + k * 6; c.lineCap = 'round'; c.setLineDash([16, 10]);
+        c.beginPath(); c.moveTo(cc.x, cc.y); c.lineTo(ex, ey); c.stroke();
+        c.restore();
+      }
+    }
   }
 
   function nextWave() {
@@ -3447,6 +3563,7 @@ const Game = (() => {
     Sfx.lose();
   }
 
+  const fmtClock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   function finish(won) {
     Platform.gameplayStop();
     const hpRatio = Math.max(0, player.hp) / player.maxHp;
@@ -3458,7 +3575,13 @@ const Game = (() => {
     const S = Save.data.stats;
     S.parries = (S.parries || 0) + res.parries; S.steps = (S.steps || 0) + res.steps; S.breaks = (S.breaks || 0) + res.breaks; S.flowS = (S.flowS || 0) + res.flowS;
     if (mode === 'stage' && res.won) {
-      res.stars = hpRatio >= 0.65 && run.falls === 0 ? 3 : hpRatio >= 0.3 ? 2 : 1;
+      // stars: the clear, a clean fight (40% health left and no falls), and the stage's bonus (par time or purify target)
+      const B = stageDef.bonus || { kind: 'time', par: 1e9 };
+      const bonusMet = B.kind === 'kills' ? run.kills >= B.n : run.clock <= B.par;
+      res.stars = 1 + (hpRatio >= 0.4 && run.falls === 0 ? 1 : 0) + (bonusMet ? 1 : 0);
+      res.goal = stageDef.goal; res.clock = run.clock; res.bonusMet = bonusMet;
+      res.bonusText = B.kind === 'kills' ? `Purify ${B.n} foes (${run.kills})` : `Clear in ${fmtClock(B.par)} (${fmtClock(run.clock)})`;
+      res.cleanMet = hpRatio >= 0.4 && run.falls === 0;
       const rec = Save.recordClear(run.r, run.s, res.stars);
       res.firstClear = rec.firstClear;
       const levelNumber = run.r * STAGES_PER_REALM + run.s + 1;
@@ -3588,8 +3711,9 @@ const Game = (() => {
   function assignTokens(dt) {
     if (!player) return;
     for (const e of enemies) if (e.ai && e.ai.punish > 0) e.ai.punish -= dt;
+    if (volleyT > 0) volleyT -= dt;
     const pc = player.root;
-    const melee = enemies.filter(e => e.alive && e.ai && !e.decor && !e.ai.rival && e.kind !== 'boss' && e.ai.kit && e.ai.kit.melee);
+    const melee = enemies.filter(e => e.alive && e.ai && !e.decor && !e.ai.rival && e.kind !== 'boss' && e.kind !== 'stalker' && e.ai.kit && e.ai.kit.melee);
     melee.sort((a, b) => Math.abs(a.root.x - pc.x) - Math.abs(b.root.x - pc.x));
     const n = 2 + (melee.length && melee[0].ai.d > 1.1 ? 1 : 0);
     melee.forEach((e, i) => { e.ai.token = i < n || e.ai.punish > 0; });
@@ -3605,6 +3729,123 @@ const Game = (() => {
     if (dir && !groundAt(me.x + dir * 60, me.y, 12)) dir = 0;
     e.input.x = dir * 0.8;
     e.facing = pr.x >= me.x ? 1 : -1;
+  }
+
+  /* ------------------------------------------------ AI: pack roles */
+  let volleyT = 0;
+  // Bulwark: the shield stays up toward where the hero was, and turns slowly; jumping over it opens its back
+  function wardenGuard(e, dt) {
+    const ai = e.ai;
+    if (e.action || e.brokenT > 0 || !player) return;
+    const want = Math.sign(player.root.x - e.root.x) || 1;
+    if (ai.wf == null) ai.wf = want;
+    if (want !== ai.wf) { ai.turnT = (ai.turnT || 0) + dt; if (ai.turnT > lerp(0.75, 0.42, Math.min(ai.d, 1.2))) { ai.wf = want; ai.turnT = 0; } }
+    else ai.turnT = 0;
+    e.guardT = Math.max(e.guardT, 0.25); e.guardDir = ai.wf;
+  }
+  // Shade Stalker: work round to the hero's back on their island, then lunge when they commit or look away
+  function stalkerAI(e, dt) {
+    const ai = e.ai, me = e.root, pr = player.root;
+    if (ai.lunged) { ai.lunged = false; ai.retreatT = 0.6; }
+    if (!me.grounded || !pr.grounded || me.plat !== pr.plat || !me.plat) return false;
+    const isl = me.plat, adx = Math.abs(pr.x - me.x);
+    e.facing = pr.x >= me.x ? 1 : -1;
+    if (ai.retreatT > 0) {
+      ai.retreatT -= dt;
+      let dir = -Math.sign(pr.x - me.x) || 1;
+      if (!groundAt(me.x + dir * 50, me.y, 12)) dir = 0;
+      e.input.x = dir;
+      return true;
+    }
+    ai.stalkT = (ai.stalkT || 0) + dt;
+    const behind = Math.sign(me.x - pr.x) === -player.facing;
+    const busy = !!player.action || !!player.ward || player.brokenT > 0;
+    if ((e.cds[SHADE_LUNGE.id] || 0) <= 0 && adx > 80 && adx < 440 && (behind || busy || ai.stalkT > 3.2)) {
+      const pc = player.chest();
+      if (tryMove(e, SHADE_LUNGE, pc.x, pc.y + 10)) { ai.stalkT = 0; ai.lunged = true; return true; }
+    }
+    // up close and facing it: fight with claws like anyone else
+    if (adx < 90) return false;
+    let side = -player.facing, spot = pr.x + side * 220;
+    if (spot < isl.left + 40 || spot > isl.right - 40) { side = -side; spot = pr.x + side * 220; }
+    spot = clamp(spot, isl.left + 40, isl.right - 40);
+    let dir = Math.abs(spot - me.x) > 26 ? Math.sign(spot - me.x) : 0;
+    // to get round the hero it vaults over them
+    if (dir && Math.sign(pr.x - me.x) === dir && adx < 170 && ai.jumpCd <= 0) { e.jump(); me.vx += dir * 260; ai.jumpCd = 1.1; }
+    if (dir && !groundAt(me.x + dir * 50, me.y, 12)) dir = 0;
+    e.input.x = dir * 0.95;
+    return true;
+  }
+  // Spirit Shaman: channel a ward (or mending) onto the pack's most hurt member; keep away from the hero
+  function shamanAI(e, dt) {
+    const ai = e.ai, me = e.root;
+    const R = ai.rite || (ai.rite = { cd: rand(2.2, 3.5), ch: null });
+    ai.blinkCd = Math.max(0, (ai.blinkCd || 0) - dt);
+    if (R.ch) {
+      e.input.x = 0;
+      const t = R.ch.t;
+      if (!t.alive || t.gone || e.hp < R.ch.hp0 - 0.5 || e.brokenT > 0) {
+        const hd = e.head();
+        fx.text(hd.x, hd.y - 60, 'INTERRUPTED', '#ffd77a', 20, { dur: 0.8 }); Sfx.denied();
+        R.ch = null; R.cd = 3.5;
+        return true;
+      }
+      R.ch.k += dt / 1.25;
+      if (R.ch.k >= 1) {
+        const c = t.center();
+        if (t.hp < t.maxHp * 0.6) { heal(t, t.maxHp * 0.25); fx.text(c.x, c.y - 90, 'MENDED', '#8dffb0', 20, { dur: 0.8 }); }
+        else { t.shield = Math.max(t.shield || 0, Math.round(t.maxHp * 0.35)); t.shieldT = 9; fx.text(c.x, c.y - 90, 'WARDED', '#bfe6ff', 20, { dur: 0.8 }); }
+        fx.ring(c.x, c.y, AURA[e.el] || '#bfe6ff', 90, 0.35, 6); Sfx.shield();
+        R.ch = null; R.cd = rand(6.5, 8.5) * lerp(1.15, 0.8, Math.min(ai.d, 1));
+      }
+      return true;
+    }
+    R.cd -= dt;
+    if (R.cd <= 0 && me.grounded) {
+      const allies = enemies.filter(o => o !== e && o.alive && !o.decor && o.ai && o.kind !== 'shaman' && !(o.shield > 0) && Math.abs(o.root.x - me.x) < 900);
+      if (allies.length) {
+        allies.sort((a, b) => (a.hp / a.maxHp - b.hp / b.maxHp) || (b.maxHp - a.maxHp));
+        R.ch = { t: allies[0], k: 0, hp0: e.hp };
+        Sfx.cast(e.el);
+        return true;
+      }
+      R.cd = 1.5;
+    }
+    // too close: back away, and blink to another island when cornered
+    const pr = player.root;
+    if (me.grounded && pr.grounded && me.plat === pr.plat && Math.abs(pr.x - me.x) < 250) {
+      let dir = -Math.sign(pr.x - me.x) || 1;
+      if (!groundAt(me.x + dir * 60, me.y, 12)) {
+        const far = ai.blinkCd <= 0 && islands.filter(i => i !== me.plat && i.w >= 160).sort((a, b) => Math.abs(b.x - pr.x) - Math.abs(a.x - pr.x))[0];
+        if (far) {
+          const c = e.center(); fx.burst(c.x, c.y, AURA[e.el] || '#ffffff', 14, 260);
+          teleport(e, far.x, far.top); ai.blinkCd = 7;
+          fx.burst(far.x, far.top - 50, AURA[e.el] || '#ffffff', 14, 260); Sfx.portal();
+          return true;
+        }
+        return false;
+      }
+      e.input.x = dir;
+      return true;
+    }
+    return false;
+  }
+  // the Great Spirit changes as it weakens: a phase banner, new escorts, and at the last a frenzy
+  function bossPhase(e, n) {
+    const ai = e.ai;
+    ai.phases = n;
+    const hd = e.head();
+    hooks.onToast && hooks.onToast(n === 2 ? 'Phase two' : 'Final phase', true);
+    fx.ring(hd.x, hd.y + 40, e.accent, 220, 0.5, 10); shake = Math.max(shake, 14); Sfx.boom(1.2);
+    e.invuln = Math.max(e.invuln, 0.6);
+    const r = realmIdx;
+    const esc = n === 2 ? [r >= 2 ? 'shaman' : 'grunt', r >= 1 ? 'warden' : 'grunt'] : [r >= 1 ? 'stalker' : 'grunt', r >= 1 ? 'stalker' : 'caster'];
+    queueSpawnWave(esc.map(type => ({ type, element: e.el, d: ai.d })));
+    if (n === 3) {
+      e.enraged = true; e.frenzy = true;
+      ai.stats.cdMul *= 0.8; ai.stats.think *= 0.8; e.speed *= 1.15;
+      fx.text(hd.x, hd.y - 80, 'ENRAGED', '#ff6b6b', 30, { dur: 1.2 });
+    }
   }
 
   function updateAI(e, dt) {
@@ -3651,9 +3892,12 @@ const Game = (() => {
     if (!player || !player.alive || state !== 'play') { e.input.x = 0; return; }
     if (e.action) { e.input.x = 0; return; }
     if (e.brokenT > 0) { e.input.x = 0; return; }
-    if (ai.boss) {
+    if (ai.boss && e.kind === 'boss' && !ai.rival) {
       const ratio = e.hp / e.maxHp;
-      if (ratio < 0.5 && ai.summoned === 0 && !ai.rival) { ai.summoned = 1; summon(e, 1); }
+      if (ai.phases) {
+        if (ai.phases === 1 && ratio < 0.66) bossPhase(e, 2);
+        else if (ai.phases === 2 && ratio < 0.33) bossPhase(e, 3);
+      } else if (ratio < 0.5 && ai.summoned === 0) { ai.summoned = 1; summon(e, 1); }
     }
     if (ai.rival && ai.loadout.length > 1) {
       // swap elements like a player: on a timer, sooner when this kit's powers are spent
@@ -3665,7 +3909,10 @@ const Game = (() => {
         ai.swapT = rand(3.5, 6) * lerp(1.3, 0.75, Math.min(ai.d, 1));
       }
     }
+    if (e.kind === 'warden') wardenGuard(e, dt);
     if (state === 'play' && aiReact(e, dt)) return;
+    if (e.kind === 'stalker' && stalkerAI(e, dt)) return;
+    if (e.kind === 'shaman' && shamanAI(e, dt)) return;
     ai.thinkT -= dt;
     if (ai.thinkT > 0) return;
     ai.thinkT = ai.stats.think * rand(0.45, 0.8);
@@ -3686,6 +3933,7 @@ const Game = (() => {
       if (tryMove(e, kit.ult, pc.x, pc.y)) { ai.awakened = true; return; }
     }
     for (const pw of kit.powers) {
+      if (pw === SHADE_LUNGE) continue;   // the Stalker picks its own moment (stalkerAI)
       if (!ready(pw) || Math.random() > (ai.rival ? 0.5 + 0.4 * Math.min(ai.d, 1) : e.kind === 'boss' ? 0.45 : 0.8)) continue;
       if (pw.kind === 'spell') {
         const A = pw.ai || {};
@@ -3711,7 +3959,9 @@ const Game = (() => {
         : true;
       if (ok) { tryMove(e, pw, pc.x + err(), pc.y + err()); return; }
     }
-    if (kit.ranged && ready(kit.ranged) && adx > 110 && dd < 950 && (e.kind === 'caster' || !kit.melee || adx > 260 || Math.abs(dy) > 120)) {
+    const turn = ai.rival || e.kind === 'boss' || volleyT <= 0;   // shooters take turns, so shots come as a rhythm, not a hail
+    if (turn && kit.ranged && ready(kit.ranged) && adx > 110 && dd < 950 && (e.kind === 'caster' || e.kind === 'shaman' || !kit.melee || adx > 260 || Math.abs(dy) > 120)) {
+      if (!ai.rival && e.kind !== 'boss') volleyT = lerp(0.75, 0.4, Math.min(ai.d, 1.2));
       const sp = kit.ranged.speed || 900;
       const tt = dd / sp;
       const tx = pc.x + player.root.vx * Math.min(0.5, tt) * 0.6 + err();
@@ -3724,7 +3974,7 @@ const Game = (() => {
     // ---- without an attack token, a melee foe spaces itself out instead of crowding in
     if (kit.melee && !ai.token && !ai.rival && e.kind !== 'boss' && me.grounded && player.root.grounded && me.plat === player.root.plat && adx < 340) { holdBack(e); return; }
     // ---- navigation: chase the hero across islands
-    const prefer = !kit.melee ? 300 : 30;
+    const prefer = !kit.melee ? (e.kind === 'shaman' ? 420 : 300) : 30;
     const myIsl = me.grounded ? me.plat : null;
     let goal = (player.root.grounded && player.root.plat) || platformBelow(pr.x, pr.y - 5, 900) || nearestIsland(pr.x);
     let dir = 0;
@@ -4593,7 +4843,10 @@ const Game = (() => {
     }
     pickups = pickups.filter(p => !p.dead);
 
-    if (state === 'play' && waveTimer > 0 && aliveEnemies().length === 0 && spawns.length === 0) {
+    if (run && state === 'play') run.clock += dt;
+    if (run && run.pendingWin && state === 'play') { const t = run.pendingWin; run.pendingWin = null; goalWon(t); }
+    if (streaming()) { if (state === 'play') goalTick(dt); }
+    else if (state === 'play' && waveTimer > 0 && aliveEnemies().length === 0 && spawns.length === 0) {
       waveTimer -= dt;
       if (waveTimer <= 0) nextWave();
     }
@@ -4692,6 +4945,7 @@ const Game = (() => {
     drawVolatiles(c);
     Spells.draw(c, 'back');
     for (const s of spawns) drawPortal(c, s, worldTop);
+    drawShrine(c);
     for (const p of pickups) drawPickup(c, p);
 
     c.globalCompositeOperation = 'lighter';
@@ -4721,9 +4975,10 @@ const Game = (() => {
     drawTwistWorld(c);
     fx.draw(c);
     if (dev.cinematic) { amb.drawFront(c, view, time); c.setTransform(dpr, 0, 0, dpr, 0, 0); return; }
-    for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss') drawEnemyBar(c, e);
+    for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss' && !e.champion) drawEnemyBar(c, e);
     if (player && player.alive && state !== 'idle') drawPlayerMarker(c);
     for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor) drawTelegraph(c, e);
+    drawRoleTells(c);
     if (player && player.alive && state === 'play' && input.mouse) drawReticle(c);
 
     amb.drawFront(c, view, time);
@@ -5828,7 +6083,13 @@ const Game = (() => {
       const t = (e.enraged ? 'ENRAGED' : A.name.toUpperCase());
       c.strokeText(t, x, yy); c.fillStyle = A.col; c.fillText(t, x, yy);
     }
-    if (e.guardT > 0 && e.alive) {   // a raised guard: a bright arc on the side facing the hero
+    if (e.kind === 'warden' && e.guardT > 0 && e.alive) {   // the Bulwark's spirit shield: a solid slab of light
+      const cc = e.center(), a0 = e.guardDir > 0 ? 0 : Math.PI, col = AURA[e.el] || '#e6ecff', R = 60 * e.s;
+      c.save();
+      c.fillStyle = rgba(col, 0.22); c.strokeStyle = rgba(mixHex(col, '#ffffff', 0.5), 0.9); c.lineWidth = 4;
+      c.beginPath(); c.arc(cc.x, cc.y, R, a0 - 0.75, a0 + 0.75); c.arc(cc.x, cc.y, R - 14 * e.s, a0 + 0.75, a0 - 0.75, true); c.closePath(); c.fill(); c.stroke();
+      c.restore();
+    } else if (e.guardT > 0 && e.alive) {   // a raised guard: a bright arc on the side facing the hero
       const cc = e.center(), a0 = e.guardDir > 0 ? 0 : Math.PI;
       c.save(); c.globalAlpha = Math.min(1, e.guardT * 3) * 0.85;
       c.strokeStyle = '#e6ecff'; c.lineWidth = 5; c.lineCap = 'round';
@@ -5897,7 +6158,7 @@ const Game = (() => {
   /* ------------------------------------------------------------- api */
   function hud() {
     if (!player) return null;
-    const boss = enemies.find(e => (e.kind === 'boss' || (e.ai && e.ai.rival)) && e.alive && !e.decor);
+    const boss = enemies.find(e => (e.kind === 'boss' || e.champion || (e.ai && e.ai.rival)) && e.alive && !e.decor);
     const kit = ELEMENT_BY_ID[player.el].moves;
     return {
       hp: Math.max(0, player.hp), maxHp: player.maxHp, shield: player.shield, el: player.el, elIdx: player.elIdx, loadout: player.loadout,
@@ -5915,6 +6176,8 @@ const Game = (() => {
       status: player.status,
       rift: run && run.rift ? { floor: run.rift.floor, relics: run.rift.relics.slice(), picking: !!run.rift.picking, rogue: !!stageDef.rogue, boss: !!stageDef.boss } : null,
       twist: run ? run.twist : null, items: run ? run.items : [],
+      goal: run && run.goal ? { kind: run.goal.kind, k: run.goal.k, t: Math.max(0, run.goal.t), contested: run.goal.contested, inside: run.goal.inside, total: stageDef.time || 0 } : stageDef && stageDef.goal ? { kind: stageDef.goal } : null,
+      clock: run ? run.clock : 0, par: stageDef && stageDef.bonus ? stageDef.bonus : null,
     };
   }
 
@@ -5935,6 +6198,7 @@ const Game = (() => {
     hold: () => { waveTimer = 1e9; spawns = []; },   // stop the stage's own waves (staged scenes)
     tp: (x, y) => teleport(player, x, y),
     clearWave: () => { for (const e of aliveEnemies()) kill(e, player, 0, -200, P.PELVIS); },   // test helper
+    kill: e => kill(e, player, 0, -200, P.PELVIS),   // test helper
   };
 
   return {

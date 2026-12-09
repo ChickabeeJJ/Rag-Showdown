@@ -209,12 +209,13 @@ const UI = (() => {
       const unlock = elementUnlockedBy(mapRealm, s);
       const cur = mapRealm === nr && s === ns && !st;
       const el = document.createElement('button');
-      if (boss) el.title = realm.boss.name;
+      el.title = boss ? realm.boss.name : GOALS[stageGoal(mapRealm, s)].name + ': ' + GOALS[stageGoal(mapRealm, s)].desc;
       el.className = 'stage-card' + (boss ? ' boss' : '') + (!open ? ' locked' : cur ? ' current' : '');
       el.style.setProperty('--c', realm.tint);
       el.innerHTML = `<span class="n">${open ? (boss ? '<span class="ic" data-icon="crown"></span>' : s + 1) : '<span class="ic" data-icon="lock"></span>'}</span>
         <span class="stars">${[1, 2, 3].map(k => `<span class="ic${k <= st ? ' on' : ''}" data-icon="star"></span>`).join('')}</span>
-        <small>${boss ? 'BOSS' : '<span class="st-word">STAGE </span>' + stageLabel(mapRealm, s)}</small>
+        <small>${boss ? 'BOSS' : stageLabel(mapRealm, s) + ' · ' + GOAL_SHORT[stageGoal(mapRealm, s)]}</small>
+        ${open && !boss ? `<span class="goal-ic" data-icon="${GOALS[stageGoal(mapRealm, s)].icon}"></span>` : ''}
         ${unlock && !st ? `<span class="reward" title="Unlocks ${unlock.name}">${hex(unlock.id)}</span>` : ''}`;
       el.onclick = () => {
         if (!open) { Sfx.denied(); toast('CLEAR THE PREVIOUS STAGE FIRST'); return; }
@@ -941,6 +942,10 @@ const UI = (() => {
         <div class="result-content">
           <div class="big-stars">${[1, 2, 3].map(k => `<span class="ic${k <= res.stars ? ' on' : ''}" data-icon="star"></span>`).join('')}</div>
           <p class="sub">${REALMS[r].name.toUpperCase()} · STAGE ${stageLabel(r, s)}</p>
+          ${res.bonusText ? `<ul class="star-goals">
+            <li class="on">${ic('check')}${GOALS[res.goal].name.toUpperCase()}</li>
+            <li class="${res.cleanMet ? 'on' : ''}">${ic(res.cleanMet ? 'check' : 'close')}CLEAN FIGHT · 40% HEALTH, NO FALLS</li>
+            <li class="${res.bonusMet ? 'on' : ''}">${ic(res.bonusMet ? 'check' : 'close')}${esc(res.bonusText.toUpperCase())}</li></ul>` : ''}
           ${tiles}${reward}
           ${u ? `<div class="unlock" style="--c:${u.color}">${hex(u.id)}<div><small>NEW SPIRIT BONDED</small><b>${u.name.toUpperCase()}</b><p>${u.blurb}</p></div></div>` : ''}
           ${boss && res.firstClear && hasNext ? `<p class="sub">${REALMS[nextR].name.toUpperCase()} IS NOW OPEN</p>` : ''}
@@ -978,8 +983,11 @@ const UI = (() => {
     buildHud();
     const realm = REALMS[r];
     setChip(realm.element, `${realm.name.toUpperCase()} ${stageLabel(r, s)}`);
-    banner(s === STAGES_PER_REALM - 1 ? 'BOSS STAGE' : `STAGE ${stageLabel(r, s)}`, s === STAGES_PER_REALM - 1 ? 'boss' : '');
+    const G = GOALS[stageGoal(r, s)];
+    banner(s === STAGES_PER_REALM - 1 ? 'BOSS STAGE' : `${stageLabel(r, s)} · ${G.name.toUpperCase()}`, s === STAGES_PER_REALM - 1 ? 'boss' : '');
+    if (s !== STAGES_PER_REALM - 1) setTimeout(() => { if (Game.state === 'play') toast(G.desc.toUpperCase()); }, 1200);
   }
+  const GOAL_SHORT = { purge: 'PURGE', shrine: 'SHRINE', survive: 'SURVIVE', hunt: 'HUNT', boss: 'BOSS' };
   function startRift() {
     lastStart = { mode: 'rift' };
     closeModal(); show(null);
@@ -1239,10 +1247,21 @@ const UI = (() => {
       const t = m.left > 0.05 ? (m.left >= 1 ? Math.ceil(m.left) : m.left.toFixed(1)) : '';
       set('skt' + i, t, v => { document.querySelector(`.skill[data-i="${i}"] .sk-cd`).textContent = v; });
     });
-    if (Game.mode === 'stage') {
+    const G = h.goal;
+    if (Game.mode === 'stage' && G && (G.kind === 'shrine' || G.kind === 'survive')) {
+      // streaming goals: a progress bar in the wave-dot row, and the goal's own readout
+      const pct = G.kind === 'shrine' ? Math.round(G.k * 100) : Math.ceil(G.t);
+      set('goal', G.kind + pct + ':' + G.contested + ':' + G.inside, () => {
+        const frac = G.kind === 'shrine' ? G.k : 1 - G.t / Math.max(1, G.total);
+        $('waveDots').innerHTML = `<span class="goal-bar${G.contested ? ' contested' : ''}"><i style="width:${Math.round(clamp(frac, 0, 1) * 100)}%"></i></span>`;
+        $('chipSub').textContent = G.kind === 'shrine'
+          ? (G.contested ? 'SHRINE CONTESTED' : G.inside ? `PURIFYING ${pct}%` : `STAND IN THE SHRINE · ${pct}%`)
+          : `HOLD OUT · ${Math.floor(pct / 60)}:${String(pct % 60).padStart(2, '0')}`;
+      });
+    } else if (Game.mode === 'stage') {
       set('wave', h.wave + ':' + h.waves + ':' + h.left, () => {
         $('waveDots').innerHTML = Array.from({ length: h.waves }, (_, i) => `<i class="${i < h.wave || (i === h.wave && h.left === 0) ? 'done' : i === h.wave ? 'now' : ''}"></i>`).join('');
-        $('chipSub').textContent = `${h.left} FOE${h.left === 1 ? '' : 'S'} REMAIN`;
+        $('chipSub').textContent = G && G.kind === 'hunt' ? (h.wave >= h.waves - 1 ? 'SLAY THE CHAMPION' : `HUNT · ${h.left} FOE${h.left === 1 ? '' : 'S'} AHEAD`) : `${h.left} FOE${h.left === 1 ? '' : 'S'} REMAIN`;
       });
     } else if (Game.mode === 'endless') {
       set('endless', h.kills, k => { $('waveDots').innerHTML = ''; $('chipSub').textContent = `${k} DEFEATED · BEST ${Save.data.endlessBest}`; });

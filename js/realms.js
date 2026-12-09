@@ -134,12 +134,48 @@ function twistArena(a, twist) {
 }
 const BOSS_ARENA = { name: 'Spirit Altar', isl: [[800, 705, 960], [230, 520, 240], [1370, 520, 240]] };
 
+/* The Hollow Host. Every foe has a role in the pack, and each role fights differently:
+   grunt (Hollow)          presses in and trades blows; only a few press at once
+   caster (Wisp Caller)    keeps its distance and fires in turn with the other shooters
+   brute (Golem)           slow and heavy; big readable swings and a spell
+   stalker (Shade Stalker) circles to the hero's back and lunges when they commit or turn away
+   warden (Bulwark)        a guard always raised to the front, turning slowly: get behind it or Break it
+   shaman (Spirit Shaman)  hangs back and channels wards and mending onto its pack; a hit interrupts it */
 const ENEMY_TYPES = {
-  grunt:  { hp: 1, dmg: 1, cd: 1, scale: 1, weight: 1, speed: 250, label: 'Hollow' },
-  caster: { hp: 0.8, dmg: 1.1, cd: 0.9, scale: 0.95, weight: 0.85, speed: 230, label: 'Wisp Caller' },
-  brute:  { hp: 2.3, dmg: 1.5, cd: 1.3, scale: 1.25, weight: 2, speed: 190, label: 'Golem' },
-  boss:   { hp: 1, dmg: 1, cd: 1.25, scale: 1.75, weight: 3.2, speed: 200, label: 'Great Spirit' },
-  rival:  { hp: 1, dmg: 1, cd: 1, scale: 1.05, weight: 1, speed: 380, label: 'Rival Tamer' },   // Arena opponent: built like a player
+  grunt:   { hp: 1, dmg: 1, cd: 1, scale: 1, weight: 1, speed: 250, label: 'Hollow' },
+  caster:  { hp: 0.8, dmg: 1.1, cd: 0.9, scale: 0.95, weight: 0.85, speed: 230, label: 'Wisp Caller' },
+  brute:   { hp: 2.3, dmg: 1.5, cd: 1.3, scale: 1.25, weight: 2, speed: 190, label: 'Golem' },
+  stalker: { hp: 0.72, dmg: 1.05, cd: 0.95, scale: 0.92, weight: 0.8, speed: 330, label: 'Shade Stalker' },
+  warden:  { hp: 1.5, dmg: 1, cd: 1.2, scale: 1.12, weight: 1.6, speed: 190, label: 'Bulwark' },
+  shaman:  { hp: 0.85, dmg: 0.8, cd: 1.1, scale: 0.98, weight: 0.85, speed: 220, label: 'Spirit Shaman' },
+  boss:    { hp: 1, dmg: 1, cd: 1.25, scale: 1.75, weight: 3.2, speed: 200, label: 'Great Spirit' },
+  rival:   { hp: 1, dmg: 1, cd: 1, scale: 1.05, weight: 1, speed: 380, label: 'Rival Tamer' },   // Arena opponent: built like a player
+};
+// shown once, the first time each new role takes the field
+const FOE_TIPS = {
+  stalker: 'Strikes from behind. When it flashes, turn and Ward',
+  warden: 'Guards its front. Hit it from behind or Break its guard',
+  shaman: 'Wards and mends its pack. Hit it to interrupt',
+};
+
+/* Stage goals. Every campaign stage has one; the stage card and the HUD show it. */
+const GOALS = {
+  purge:   { name: 'Purge', desc: 'Defeat every wave of Hollows.', icon: 'swords' },
+  shrine:  { name: 'Hold the Shrine', desc: 'Stand in the shrine circle to purify it. Foes keep coming, and the shrine stops filling while one stands inside it.', icon: 'halo' },
+  survive: { name: 'Onslaught', desc: 'Hold out until the timer runs down. The rift keeps pouring out foes.', icon: 'clock' },
+  hunt:    { name: 'Hunt', desc: 'Track down the Champion. Its pack scatters when it falls.', icon: 'target' },
+  boss:    { name: 'Great Spirit', desc: 'Defeat the realm\'s Great Spirit. It changes as it weakens.', icon: 'crown' },
+};
+// the goal of each stage in a realm (index = stage); the first realm eases in, the rest mix it up
+function stageGoal(r, s) {
+  if (s === STAGES_PER_REALM - 1) return 'boss';
+  const plan = r === 0 ? ['purge', 'purge', 'shrine', 'purge', 'hunt', 'survive', 'purge']
+    : ['purge', 'shrine', 'purge', 'hunt', 'survive', 'purge', r % 2 ? 'hunt' : 'shrine'];
+  return plan[s];
+}
+const CHAMPION_NAMES = {
+  grunt: ['Gnashfang', 'the Hollow Captain'], brute: ['Gravelhide', 'the Unmoving'], caster: ['Hexwhisper', 'the Far Voice'],
+  stalker: ['Nightfang', 'the Unseen'], warden: ['Ironveil', 'the Wall'], shaman: ['Old Smoke', 'the Mender'],
 };
 
 /* stat curve shared by campaign and endless; d runs 0..1 (and past 1 in endless) */
@@ -165,7 +201,10 @@ function rollType(rng, r, s) {
   const opts = ['grunt', 'grunt', 'grunt'];
   if (s >= 1 || r >= 1) opts.push('caster');
   if (s >= 3 || r >= 1) opts.push('brute');
-  if (r >= 2) opts.push('caster', 'brute');
+  if (s >= 4 || r >= 1) opts.push('stalker');
+  if (r >= 2 || (r >= 1 && s >= 2)) opts.push('warden');
+  if (r >= 2) opts.push('caster', 'brute', 'shaman');
+  if (r >= 4) opts.push('stalker', 'warden');
   return opts[Math.floor(rng() * opts.length)];
 }
 
@@ -188,13 +227,16 @@ function capElements(wave) {
 
 // Stormspire (lightning brutes) and the Void Rift (ranged void orbs) stack up badly:
 // one brute and one caster per wave at most there, and one fewer foe overall.
+// Everywhere: one Shaman and one Bulwark per wave (two shield-wall foes behind one healer is a slog).
 const TOUGH_REALMS = { lightning: 1, void: 1 };
 function capRoles(wave, realm) {
-  if (!TOUGH_REALMS[realm.element]) return wave;
-  let brutes = 0, casters = 0;
+  let brutes = 0, casters = 0, shamans = 0, wardens = 0;
+  const tough = TOUGH_REALMS[realm.element];
   for (const spec of wave) {
-    if (spec.type === 'brute' && ++brutes > 1) spec.type = 'grunt';
-    if (spec.type === 'caster' && ++casters > 1) spec.type = 'grunt';
+    if (spec.type === 'shaman' && (++shamans > 1 || wave.length < 2)) spec.type = 'caster';
+    if (spec.type === 'warden' && ++wardens > 1) spec.type = 'grunt';
+    if (tough && spec.type === 'brute' && ++brutes > 1) spec.type = 'grunt';
+    if (tough && spec.type === 'caster' && ++casters > 1) spec.type = 'grunt';
   }
   return wave;
 }
@@ -209,7 +251,13 @@ const CHAPTER_EASE = {
   9: { d: -0.14, hp: 0.78, dmg: 0.78, foes: -1, boss: 0.8 },   // Radiant Citadel (chapter 10)
 };
 
-/* Campaign stage: deterministic arena + list of waves. */
+/* Campaign stage: deterministic arena, a goal, and the foes that serve it.
+   purge   waves fought in order
+   hunt    a pack, then the Champion with its guard; the stage ends when the Champion falls
+   shrine  a circle to stand in while foes keep arriving (pool + cap)
+   survive a timer to outlast while foes keep arriving, faster as it runs down
+   boss    an escort, then the Great Spirit, who fights in three phases
+   Every stage has a par time; beating it earns the third star (Onslaught: a purify target). */
 function buildStage(r, s) {
   const realm = REALMS[r];
   const g = r * STAGES_PER_REALM + s;
@@ -220,33 +268,59 @@ function buildStage(r, s) {
   const d = ease && ease.d != null ? ease.d : (r < 7 ? g / (CLASSIC_STAGES - 1) : lerp(0.72 + late, 0.92 + late * 0.7, s / (STAGES_PER_REALM - 1))) + (ce ? ce.d : 0);
   const rng = mulberry32(9137 + g * 7919);
   const mix = r === 6 ? 0.3 : 0;   // the Void Rift mixes in other elements
+  const goal = stageGoal(r, s);
   const waves = [];
-  if (s === STAGES_PER_REALM - 1) {
+  if (goal === 'boss') {
     waves.push([0, 1].map(() => ({ type: 'grunt', element: rollElement(rng, realm, mix), d })));
-    waves.push([{ type: 'boss', element: realm.element, d, boss: realm.boss, hpMul: (6 + Math.min(r, 5) * 1.1) * 0.95 * 1.05 * (r >= 4 && r <= 7 ? 0.9 : 1) * (ce ? ce.boss : 1) }]);   // all bosses +5%; Stormspire..Crystal Caverns bosses -10%
-    return { realm: r, stage: s, arena: BOSS_ARENA, waves, d, boss: true, twist: 'none' };
+    waves.push([{ type: 'boss', element: realm.element, d, boss: realm.boss, phases: true, hpMul: (6 + Math.min(r, 5) * 1.1) * 0.95 * 1.05 * (r >= 4 && r <= 7 ? 0.9 : 1) * (ce ? ce.boss : 1) }]);   // all bosses +5%; Stormspire..Crystal Caverns bosses -10%
+    return { realm: r, stage: s, arena: BOSS_ARENA, waves, d, boss: true, twist: 'none', goal, bonus: { kind: 'time', par: 110 + r * 6 } };
   }
   const twist = stageTwist(r, s);
   let ai = (g * 3 + r) % ARENAS.length;
   while ((TWIST_ARENA_SKIP[twist] || []).includes(ARENAS[ai].name) || (twist === 'drift' && ARENAS[ai].name === 'Drifting Lanterns')) ai = (ai + 1) % ARENAS.length;
+  // the shrine needs a second island to stand on, away from where the hero lands
+  if (goal === 'shrine') while (ARENAS[ai].isl.length < 2) ai = (ai + 1) % ARENAS.length;
   const arena = twistArena(ARENAS[ai], twist);
-  // at most three waves; early stages are short and gentle
-  // at most three waves of at most three foes; individual foes carry the difficulty
+  const tier = Math.max(0, r - 4);   // from Toxic Mire on, foes get sturdier and hit harder chapter by chapter
+  const foe = () => ({ type: ease && ease.noBrutes ? rollType(rng, r, s).replace('brute', 'grunt') : rollType(rng, r, s), element: rollElement(rng, realm, mix), d, hpMul: (1 + tier * 0.08) * (ce ? ce.hp : 1), dmgBoost: (1 + tier * 0.07) * (ce ? ce.dmg : 1) });
+  const base = { realm: r, stage: s, arena, d, boss: false, twist, goal };
+
+  if (goal === 'shrine' || goal === 'survive') {
+    // a pool the rift draws from; never more than `cap` alive at once
+    const pool = Array.from({ length: 12 }, foe);
+    capRoles(pool, realm);
+    const cap = Math.min(4, 2 + Math.floor((r + s / 4) / 3)) + (ce ? Math.min(0, ce.foes) : 0);
+    if (goal === 'shrine') return Object.assign(base, { waves: [], pool, cap, need: 15 + Math.min(r, 8), bonus: { kind: 'time', par: Math.round(42 + Math.min(r, 8) * 2.6) } });
+    const time = Math.min(56, 36 + r * 2);
+    return Object.assign(base, { waves: [], pool, cap, time, bonus: { kind: 'kills', n: Math.round(time / 3.6) + Math.min(r, 6) } });
+  }
+
+  // purge and hunt: at most three waves of at most three foes; individual foes carry the difficulty
   const total = Math.max(2, Math.min(TOUGH_REALMS[realm.element] ? 8 : 9, 2 + Math.floor(s * 0.7) + Math.floor(Math.min(r, 5) * 0.8)) + (ce ? ce.foes : 0));
+  if (goal === 'hunt') {
+    // a scouting pack, then the Champion: an Elite of a role the realm has unlocked, with an affix from realm 3 on
+    const pack = Array.from({ length: Math.max(2, Math.min(3, total - 3)) }, foe);
+    const roles = ['brute', 'stalker', 'warden', 'caster', 'grunt'].filter(t => r >= 1 || t === 'brute' || t === 'grunt');
+    const ct = roles[(r + s) % roles.length], [cn, ctl] = CHAMPION_NAMES[ct];
+    const champ = Object.assign(foe(), { type: ct, element: realm.element, elite: true, champion: true, hpMul: ((ct === 'brute' ? 1.9 : 2.6) + Math.min(r, 6) * 0.12) * (ce ? ce.hp : 1),
+      boss: { name: cn, title: ctl.toUpperCase() } });
+    if (r >= 2 && typeof AFFIX_IDS !== 'undefined') champ.affix = AFFIX_IDS[(r * 3 + s) % AFFIX_IDS.length];
+    const guard = Array.from({ length: Math.min(2, total - pack.length) }, foe);
+    waves.push(capRoles(capElements(pack), realm), capRoles(capElements([champ, ...guard]), realm));
+    return Object.assign(base, { waves, bonus: { kind: 'time', par: 40 + (pack.length + guard.length) * 9 } });
+  }
   const nW = Math.min(3, Math.ceil(total / 3));
   for (let w = 0; w < nW; w++) {
     const n = Math.floor(total / nW) + (w < total % nW ? 1 : 0);
     const wave = [];
-    // from Toxic Mire on, foes get sturdier and hit harder chapter by chapter
-    const tier = Math.max(0, r - 4);
     const extra = twist === 'swarm' ? 1 + (w < 2 ? 1 : 0) : 0;      // Swarm: one or two more per wave, each frailer
-    for (let i = 0; i < n + extra; i++) wave.push({ type: ease && ease.noBrutes ? rollType(rng, r, s).replace('brute', 'grunt') : rollType(rng, r, s), element: rollElement(rng, realm, mix), d, hpMul: (1 + tier * 0.08) * (twist === 'swarm' ? 0.62 : 1) * (ce ? ce.hp : 1), dmgBoost: (1 + tier * 0.07) * (ce ? ce.dmg : 1) });
+    for (let i = 0; i < n + extra; i++) { const sp = foe(); if (twist === 'swarm') sp.hpMul *= 0.62; wave.push(sp); }
     if (twist === 'frenzy') for (const sp of wave) { sp.speedMul = 1.28; sp.cdMul = 0.78; }
     waves.push(capRoles(capElements(wave), realm));
   }
   // Elite: the last wave's first foe becomes a big glowing brute
   if (twist === 'elite') { const last = waves[waves.length - 1]; last[0] = Object.assign(last[0], { type: 'brute', elite: true, hpMul: (last[0].hpMul || 1) * 2.1, element: realm.element }); }
-  return { realm: r, stage: s, arena, waves, d, boss: false, twist };
+  return Object.assign(base, { waves, bonus: { kind: 'time', par: 22 + total * 8 } });
 }
 
 /* Endless: infinite waves; realm (and arena) rotates every 10 kills, champions every 8th wave. */

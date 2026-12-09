@@ -69,10 +69,27 @@ Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deal
 ## Campaign and progression
 
 - Lantern Grove also has **stage 0**: the tutorial the first time, then a **Testing** ground with a dummy that respawns, to try spirits freely (no rewards).
-- Ten spirit realms with eight stages each: Lantern Grove, Pyre Steppes, Sunken Shrine, Howling Tundra, Thunder Roost, Blight Fen, The Hollow Dark, Glimmer Deeps, Bone Dunes and Sky Sanctum. Each realm sits under its own spirit sigil, with floating isles, shrine gates and rune stones in the distance, and its own drifting particles (paper lanterns, cinders, snow, rain, spores and more). Each realm has its own arena layouts, and some have moving islands. Stage 8 is a Great Spirit boss: Old Mossback, The Ash Matron, Brinejaw, Wintermaw, Skyrender, Rotmother, The Pale Shepherd, The Gem Colossus, Ossuan or The Eclipse Sovereign. Bosses use their spirit's full kit and summon reinforcements.
-- Your foes are **Hollows**, spirits gone dark behind cracked bone masks with glowing eyes. Hollows (horn nubs) fight up close, Wisp Callers (hooded, with a floating wisp) keep their distance and cast, Golems (ram horns, rune-carved chest stone) are heavy, hard to knock away and carry a spell, and Great Spirits (antler crowns, a flickering spectral mane, three eyes) are the bosses. Hurt enemies fly further when hit, and a defeated Hollow's mask cracks and its freed soul floats away.
+- Ten spirit realms with eight stages each: Lantern Grove, Pyre Steppes, Sunken Shrine, Howling Tundra, Thunder Roost, Blight Fen, The Hollow Dark, Glimmer Deeps, Bone Dunes and Sky Sanctum. Every realm has its own hand-built backdrop (`js/scenery.js`), with a landmark, its own light and layered depth. Lantern Grove has giant trees strung with lanterns under a dusk sun. Pyre Steppes has an erupting volcano with lava runs and a lit smoke plume. Sunken Shrine is underwater, with light shafts, a drowned temple with its great bell, and kelp. Howling Tundra has an aurora over snow-capped peaks and snowy pines. Thunder Roost has storm anvils lit from within, a frozen bolt and stone roost spires. Blight Fen has mossy dead trees, swamp mist and glowing toadstools. The Hollow Dark has nebulae, a black eclipse and shattered rock with glowing seams. Glimmer Deeps has a stalactite ceiling, light through its holes and giant crystals. Bone Dunes has sharp lit dunes and a buried king's skeleton. Sky Sanctum has a cloud sea, floating spires and a haloed sun. Ridges catch rim light toward the sun and fade into haze, a vignette keeps the eye on the fight, and each realm has its own drifting particles (paper lanterns, cinders, snow, rain, spores and more). Each realm has its own arena layouts, and some have moving islands. Stage 8 is a Great Spirit boss: Old Mossback, The Ash Matron, Brinejaw, Wintermaw, Skyrender, Rotmother, The Pale Shepherd, The Gem Colossus, Ossuan or The Eclipse Sovereign. Bosses use their spirit's full kit and fight in **three phases**. At two thirds health a banner calls Phase two and new escorts arrive (a Shaman and a Bulwark in later realms). At one third the Final phase brings Stalkers, and the boss becomes enraged: it hits harder, moves faster and casts more often.
+- Your foes are the **Hollow Host**, spirits gone dark behind cracked bone masks with glowing eyes. Each has a role in the pack and fights differently:
+  - **Hollow** (horn nubs): presses in and trades blows. Only a few press at once; the rest space out and work round to your open side.
+  - **Wisp Caller** (hood, floating wisp): keeps its distance and casts. Shooters take turns, so shots come as a rhythm, not a hail.
+  - **Golem** (ram horns, chest stone): heavy and hard to knock away, with big readable swings and a spell.
+  - **Shade Stalker** (swept-back horns, one slit eye, trailing smoke): circles to your back. When you commit to an attack or look away, it lunges, and a red line on the ground shows the path first.
+  - **Bulwark** (helm crest, chest stone): carries a spirit shield to the front that stops 85% of a hit, and it turns slowly. Jump over it and hit its back, or Break its guard (guarded hits crack its seal fast).
+  - **Spirit Shaman** (hood, three orbiting motes): hangs back and channels a ward or mending onto its pack's most hurt member, shown as a tether and a ring. A hit interrupts it. It backs away from you and blinks to another island when cornered.
+  - **Great Spirit** (antler crown, spectral mane, three eyes): the bosses.
+
+  The first time a Stalker, Bulwark or Shaman appears, a tip says how to beat it. New roles join as the campaign goes on. Hurt enemies fly further when hit, and a defeated Hollow's mask cracks and its freed soul floats away.
 - You fight as a spirit tamer in a beast-ear hood, with your bonded spirit floating beside you as a glowing orb bearing its emblem. It lunges to your hand whenever you cast. Every spell opens a rune circle (big spells also draw one on the ground), shots trail tapering spirit ribbons with a turning rune halo, and hits throw four-point spirit sparks.
-- Stages have at most three waves; when a boss falls, its reinforcements fall with it. Stars come from the health you have left (3 stars also needs no falls). Gems come from kills, ring-outs, pickups and clears. They unlock new spirits and buy permanent upgrades: Vitality, Might, Ward, Focus, Swiftness and Anchor.
+- **Stage goals.** Every stage has a goal, shown on its card (an icon and a name) and in the HUD:
+  - **Purge**: defeat every wave (at most three).
+  - **Hold the Shrine**: stand in the shrine circle to purify it. Foes keep arriving, and the shrine stops filling while one stands in the circle with you. Left alone, it drains slowly.
+  - **Onslaught**: hold out until the timer runs down. Foes pour out faster as it nears zero.
+  - **Hunt**: get past a scouting pack, then defeat the realm's Champion. It is an Elite with a name, a boss bar and, from realm 3 on, an affix. Its pack scatters when it falls.
+  - **Great Spirit**: the boss, in three phases.
+
+  When a goal is met, the rest of the pack is purified. Each realm mixes these goals, and the first realm eases in with two Purges.
+- **Stars**: one for the clear, one for a clean fight (40% health left and no falls), and one for the stage's bonus. The bonus is beating its par time, or purifying a target number of foes in an Onslaught. The result screen ticks off each one. Gems come from kills, ring-outs, pickups and clears. They unlock new spirits and buy permanent upgrades: Vitality, Might, Ward, Focus, Swiftness and Anchor.
 - Campaign stages are classic fights; their variety comes from 12 arena layouts and foe mixes. Rift floors add **twists**: Hollow Swarm (more, frailer foes), Spirit Gale (telegraphed gusts), Weightless Veil (low gravity), Drifting Shrines (moving side islands), Blood Frenzy (faster foes), Lanterns Out (only the area around you is lit) and Narrow Path (narrower islands).
 - The Shop has four tabs: Spirits, Items (one-run boosts bought with gems: Health Tonic, Power Charm, Lucky Clover, Swift Boots, Guardian Feather; arm up to two, used up when the next stage, Rift run or Endless run starts), Accessories (hats worn on your hero) and Colours (your hero's body colour). Everything is bought with gems.
 - Falling into the void ends a stage or run. There is no revive and no ad of any kind.
@@ -97,6 +114,7 @@ Your best Rift floor, Rift runs and favourite relics, and lifetime stats. A smal
 ## Look and feel
 
 - **Title card**: a blade streak cuts each letter of SPIRIT in, BREAK slams down with a camera kick and a shockwave, then splits along a diagonal seam. While idle, the seam glows, embers drift up, letters glitch now and then, and every few seconds a glint runs along the seam and the word is cut again (`js/titlefx.js`).
+- **HUD**: the stage plate sits top left with the goal's progress (wave dots, or a bar for Shrine and Onslaught), and the Spirit Energy plate sits right under it, tinted with your lead spirit's colour.
 - **UI**: violet-black ink, one hot red for anything that acts, gold for rewards and the lead spirit's colour as a live accent. Display type is Oxanium and body text is Rubik. Buttons, pills and chips are slanted blades with a real border, so the outline follows the slanted sides. Cards, sheets and HUD panels have two cut corners, and the diagonal edges carry the same outline as the straight ones.
 
 ## Terms and privacy
@@ -134,7 +152,7 @@ js/platform.js    browser wrapper: localStorage saves, gameplay flags, device ty
 js/cosmetics.js   Shop catalogue: colours, hats (and how they're drawn), one-run items
 js/titlefx.js     the blade-slice title card on the home screen
 js/legal.js       Terms of Use and Privacy Policy text (shared by the game and the standalone pages)
-js/audio.js       synthesized SFX + generative per-realm music
+js/audio.js       synthesized SFX; the soundtrack (assets/audio/Omen_of_the_Brass_Throne.mp3)
 js/elements.js    spirit roster, weaknesses, combos, beast emblems
 js/spells.js      the spell toolkit: casts, bolts, zones, dashes, statuses, the combat kernel
 js/kits_a.js      kits: Gryphon, Phoenix, Kraken, Behemoth, Frost Wolf (+ shared art helpers)
@@ -142,12 +160,13 @@ js/kits_b.js      kits: Thunderbird, Stag, Mantis, Viper, Kitsune
 js/kits_c.js      kits: Raven, Sun Lion, Tortoise, Sky Whale, Bat, Dragon, Scorpion
 js/kits_d.js      kits: Chameleon, Moth, Bloodhound, Moon Hare, Frog, Panther, Scarab, Owl
 js/kits_link.js   attaches each kit to its spirit
-js/realms.js      realm themes, arenas, twists, enemy archetypes, stages, endless waves
+js/realms.js      realm themes, arenas, twists, enemy roles, stage goals, stages, endless waves
 js/rift.js        the Rift: relics, elite affixes, floor generator
 js/progress.js    save data, unlocks, loadout, upgrades
 js/meta.js        the Rift's rogue tamers
 js/ragdoll.js     Fighter: active ragdoll, poses, tumble/recover, hurtboxes
-js/world.js       one-way floating islands (blocky tile pyramids), backdrop, weather
+js/scenery.js     one hand-built backdrop scene per realm (landmarks, light shafts, auroras, nebulae, mist)
+js/world.js       one-way floating islands (blocky tile pyramids), backdrop renderer and cache, weather
 js/fx.js          particles, rings, arcs, beams, combat text
 js/game.js        combat core (step, flow, energy, weave, ward, break, bond), relics, affixes, hits/ring-outs, enemy AI, waves, rendering, cinematic camera layer
 js/icons.js       UI and move icons
@@ -162,3 +181,5 @@ Saves keep the storage key prefix `ragshowdown_spirits_`, so progress from earli
 
 Font: [Rubik](https://fonts.google.com/specimen/Rubik) by Hubert and Fischer, under the SIL Open Font License 1.1.
 Font: [Oxanium](https://fonts.google.com/specimen/Oxanium) by Severin Meyer, under the SIL Open Font License 1.1 (`assets/fonts/OXANIUM-OFL.txt`).
+
+Soundtrack: "Omen of the Brass Throne" (`assets/audio/Omen_of_the_Brass_Throne.mp3`), supplied with the project.
