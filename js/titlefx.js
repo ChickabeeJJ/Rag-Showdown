@@ -1,20 +1,20 @@
 'use strict';
 /* =========================================================================
-   Title card: SPIRITBREAK, cut in two.
+   Title card: RAGDOLL SPIRITS, cut in two.
 
    Intro (once, when the menu is ready):
    1. A blade of light streaks left to right across the first line. Each letter
-      of SPIRIT is "cut" into view as the blade passes it: a white flash, a
+      of RAGDOLL is "cut" into view as the blade passes it: a white flash, a
       spray of sparks, and the letter snaps into place.
-   2. BREAK slams down from above. The impact kicks the whole logo.
-   3. The slash: a diagonal cut flashes across BREAK and the word splits along
+   2. SPIRITS slams down from above. The impact kicks the whole logo.
+   3. The slash: a diagonal cut flashes across SPIRITS and the word splits along
       it. The top half slides one way and the bottom half the other, and shards
       fly out of the seam. The halves stay a few pixels apart.
 
-   Idle: the seam glows and leaks spirit motes. Now and then a letter of SPIRIT
+   Idle: the seam glows and leaks spirit motes. Now and then a letter of RAGDOLL
    glitches (a quick colour split and jitter). Every few seconds the blade
    glints along the seam again: the halves jolt apart and snap back, more
-   shards fly, and a ripple runs back along SPIRIT.
+   shards fly, and a ripple runs back along RAGDOLL.
 
    The letters and halves are DOM text (index.html .title). This file moves
    them with CSS variables, and draws the blade, seam, shards and sparks on one
@@ -84,7 +84,7 @@ const TitleFx = (() => {
   /* ---------------------------------------------------------- geometry */
   const rectOf = el => el.getBoundingClientRect();
   function letterBox(i) { const r = rectOf(letters[i]); return { x: r.left + r.width / 2, y: r.top + r.height * 0.55, w: r.width, h: r.height, l: r.left, r: r.right }; }
-  // the cut across BREAK runs from 62% down the left edge to 38% down the right edge
+  // the cut across SPIRITS runs from 62% down the left edge to 38% down the right edge
   function seam(ext = 0) {
     const r = rectOf(tag);
     const x0 = r.left - ext, x1 = r.right + ext;
@@ -242,7 +242,7 @@ const TitleFx = (() => {
       glow(streak.x, streak.y, 60 * k, HOT, 0.35 * a);
     }
 
-    // the slash across BREAK: a long white cut that opens and fades
+    // the slash across SPIRITS: a long white cut that opens and fades
     if (slash) {
       const u = slash.age / slash.life, s = seam((slash.big ? 160 : 90) * k);
       const reach = easeOut(u * 2.2), a = 1 - clamp01((u - 0.35) / 0.65);

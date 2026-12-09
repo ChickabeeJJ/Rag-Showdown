@@ -1,5 +1,5 @@
 /* =========================================================================
-   SPIRITBREAK UI
+   RAGDOLL SPIRITS UI
    Fonts: Oxanium (display) and Rubik (text), both shipped in assets/fonts
    under the SIL Open Font License (assets/fonts/OXANIUM-OFL.txt, OFL.txt).
 
@@ -1216,10 +1216,15 @@ body.touch .sheet.loadout .lo-slots { grid-template-columns: repeat(3, 66px); ga
 @keyframes rotTurn { 0%, 18% { transform: rotate(0); } 42%, 72% { transform: rotate(-90deg); } 96%, 100% { transform: rotate(0); } }
 
 /* scene-change wipe: slanted blades sweep across, then away */
-#bars { position: fixed; inset: 0; z-index: 70; pointer-events: none; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); overflow: hidden; }
+/* the bars are skewed, so the strip runs past both screen edges by the skew's reach (tan 14deg x 100vh) */
+#bars { position: fixed; top: 0; bottom: 0; left: calc(-26vh - 3vw); right: calc(-26vh - 3vw); z-index: 70; pointer-events: none; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); overflow: hidden; }
 #bars i { position: relative; margin: 0 -14% 0 -14%; background: linear-gradient(180deg, #1a1530, #0b0914 80%); transform: skewX(-14deg) translateY(-110%); box-shadow: inset -3px 0 0 rgba(255, 46, 99, 0.6); }
 #bars i:nth-child(odd) { background: linear-gradient(180deg, #140f24, #08060f 80%); }
 #bars.in { pointer-events: auto; }
+/* a solid cover under the bars once they have landed, so the held frame is fully black whatever the screen shape */
+#bars::before { content: ''; position: absolute; inset: 0; background: #0b0914; opacity: 0; pointer-events: none; }
+#bars.in::before { animation: barHold 0.2s linear 0.95s both; }
+@keyframes barHold { to { opacity: 1; } }
 #bars.in i { animation: barDown 0.6s cubic-bezier(0.65, 0, 0.35, 1) both; animation-delay: calc(var(--i) * 55ms); }
 #bars.out i { transform: skewX(-14deg); animation: barUp 0.65s cubic-bezier(0.65, 0, 0.35, 1) both; animation-delay: calc(var(--i) * 55ms); }
 @keyframes barDown { from { transform: skewX(-14deg) translateY(-110%); } to { transform: skewX(-14deg); } }
@@ -1507,3 +1512,11 @@ body.portrait .flow { top: calc(206px + var(--safe-t)); }
   .btn .sheen, .rail-card, .relic, .g-row, .banner span { animation: none !important; }
   button, .btn { transition: none; }
 }
+
+/* pause: the foes on the field and how to beat them */
+.foe-tips { display: grid; gap: 6px; margin: 4px 0 12px; max-width: 460px; text-align: left; }
+.foe-tips > small { font-family: var(--display); font-weight: 800; font-size: 11px; letter-spacing: 0.14em; color: var(--muted); }
+.foe-tips .ft { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 7px 10px; background: rgba(255, 255, 255, 0.04); border-left: 3px solid var(--hot); }
+.foe-tips .ft b { font-family: var(--display); font-size: 13px; letter-spacing: 0.06em; }
+.foe-tips .ft i { font-style: normal; font-size: 11px; color: var(--gold); align-self: center; letter-spacing: 0.05em; text-transform: uppercase; }
+.foe-tips .ft span { grid-column: 1 / -1; font-size: 12px; color: var(--text); opacity: 0.85; font-weight: 600; }

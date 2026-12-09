@@ -2,7 +2,7 @@
 /* =========================================================================
    Spells: the combat runtime for spirit kits.
 
-   Every ability in Spiritbreak is a small program: data (timings, cost,
+   Every ability in Ragdoll Spirits is a small program: data (timings, cost,
    damage) plus a cast() that builds whatever it needs out of a few
    primitives: sweeping swipes, bolts, zones, delayed strikes and
    fighter motion. Each ability brings its own draw code, so nothing looks

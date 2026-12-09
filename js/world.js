@@ -155,7 +155,7 @@ class Island {
 const CITADEL_IMG = new Image();
 CITADEL_IMG.decoding = 'async';
 CITADEL_IMG.onload = () => { if (typeof Backdrop !== 'undefined') Backdrop.invalidate(); };
-// (Spiritbreak paints its own sky sanctums in code: no castle image is loaded)
+// (Ragdoll Spirits paints its own sky sanctums in code: no castle image is loaded)
 
 // the castle, prepared once: lifted slightly to hold up under the backdrop's dimming, and its bottom
 // 10% faded to nothing, so no hard image edge can ever show

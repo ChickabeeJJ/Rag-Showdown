@@ -684,7 +684,9 @@ const UI = (() => {
       Icons.hydrate(sh);
       sh.querySelectorAll('[data-relic]').forEach(b => b.onclick = () => {
         Sfx.unlock(); closeModal();
-        Game.riftChoose(b.dataset.relic);
+        // the next floor is a new realm: cover the swap with the bar wipe
+        const id = b.dataset.relic;
+        barWipe(() => Game.riftChoose(id));
       });
     }, 'relics', true);
   }
@@ -787,7 +789,7 @@ const UI = (() => {
       ['ward', 'WARD', `${k('Hold F or right-click', 'Hold the shield orb')} to Ward: you take a quarter of the damage, but it drains energy. Ward the instant a hit lands for a Perfect Ward: no damage, projectiles fly back, attackers stagger, and you gain energy and Bond.`],
       ['crush', 'BREAK', 'Foes carry a Break gauge under their health. Spells and Unleashes fill it fastest. A Broken foe is helpless and takes 50% more damage; defeat it while Broken to Purify it for bonus energy, Bond and gems.'],
       ['star', 'BOND & UNLEASH', `Dealing and taking damage fills your Bond. When it is full, ${k('press R', 'tap the glowing orb')} to Unleash: your spirit manifests and you are untouchable while it acts.`],
-      ['swords', 'FLOW', 'Mix basics, spells, perfect wards and steps to climb the Flow rank: DRIFT, CLASH, BLAZE, AWAKEN, SPIRITBREAK. Higher ranks hit harder, refill energy faster and pay more gems. Getting hit or standing idle drops it.'],
+      ['swords', 'FLOW', 'Mix basics, spells, perfect wards and steps to climb the Flow rank: DRIFT, CLASH, BLAZE, AWAKEN, UNBOUND. Higher ranks hit harder, refill energy faster and pay more gems. Getting hit or standing idle drops it.'],
     ];
     modal(`<h2>HOW TO FIGHT</h2>
       <div class="guide">${rows.map(([icn, t, d], i) => `<div class="g-row" style="--i:${i}"><span class="g-ic">${ic(icn)}</span><div><b>${t}</b><p>${d}</p></div></div>`).join('')}</div>
@@ -860,6 +862,7 @@ const UI = (() => {
       <h2>PAUSED</h2>
       <p class="sub">${label}</p>
       ${relics}
+      ${foeTips()}
       <div class="pause-stack">
         <button class="btn primary" id="pResume"><b>RESUME</b></button>
         <button class="btn" id="pRestart"><b>RESTART</b></button>
@@ -878,6 +881,12 @@ const UI = (() => {
         show('home');
       };
     }, 'pause');
+  }
+  // the roles on the field, each with its one rule and how to beat it
+  function foeTips() {
+    const types = Game.fieldFoes ? Game.fieldFoes() : [];
+    if (!types.length) return '';
+    return `<div class="foe-tips"><small>ON THE FIELD</small>${types.map(t => `<div class="ft"><b>${ENEMY_TYPES[t].label.toUpperCase()}</b><i>${FOE_RULES[t]}</i><span>${FOE_TIPS[t]}.</span></div>`).join('')}</div>`;
   }
   function resume() {
     Sfx.click(); closeModal();

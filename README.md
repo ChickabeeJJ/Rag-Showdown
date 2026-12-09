@@ -1,4 +1,4 @@
-# SPIRITBREAK
+# Ragdoll Spirits
 
 A fast physics brawler on floating islands, where you fight with **spirit beasts**. Every fighter is an **active ragdoll**: a verlet skeleton held upright by muscle springs, so bodies wobble, flinch and get flung around. Big hits make them go limp and tumble. Knock a foe off the islands for an instant **ring-out**, but if you fall into the void yourself, the run is over.
 
@@ -18,7 +18,7 @@ It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art 
 ## Combat
 
 - **Spirit Step** (`Shift`, or the dash orb on touch): a burst dash with **2 charges** that refill (about 1 s each); one air step per jump. It has a short window of no-hit frames and cancels a basic attack's follow-through. Step through an attack as it lands for a **Perfect Step**: nearby foes drop into **Spirit Time** (they move and act at 30% speed for about 1.3 s), the charge is refunded, you gain energy and Bond, and your next hit is a **Counter** (+50% damage and Break).
-- **Flow**: a style rank from **D (DRIFT)** through **C (CLASH)**, **B (BLAZE)** and **A (AWAKEN)** to **S (SPIRITBREAK)**. Hits build it (spells and Unleashes more than basics, and switching between moves more than repeating one), and so do Perfect Wards, Perfect Steps, Counters, Breaks, Purifies, kills and ring-outs. It fades after 1.4 s without action and drops sharply when you're hit. Each rank adds 3% damage, 15% energy regeneration and 12% gems.
+- **Flow**: a style rank from **D (DRIFT)** through **C (CLASH)**, **B (BLAZE)** and **A (AWAKEN)** to **S (UNBOUND)**. Hits build it (spells and Unleashes more than basics, and switching between moves more than repeating one), and so do Perfect Wards, Perfect Steps, Counters, Breaks, Purifies, kills and ring-outs. It fades after 1.4 s without action and drops sharply when you're hit. Each rank adds 3% damage, 15% energy regeneration and 12% gems.
 - **Spirit Energy** (0-100): every basic hit builds energy, and it also trickles back on its own. Each spell shows its cost; the skill bar dims spells you can't afford yet.
 - **Weave**: the third hit of a basic chain is a finisher. Land it and the next spell within 1.5 s is **Woven**: half the cost and 25% stronger. The energy meter shows a WOVEN tag while the window is open.
 - **Ward**: hold to take a quarter of the damage while draining energy. Ward the instant a hit lands for a **Perfect Ward**: no damage, projectiles fly back, melee attackers stagger, and you gain energy and Bond.
@@ -81,7 +81,7 @@ Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deal
   - **Skyfang** (new; membrane wings, beaked skull): **flies** above and to one side, through islands. It locks a red dive line, stoops through it and climbs away. Three hits, a heavy knock or a Break **grounds** it for a few seconds; grounded over the void, it falls.
   - **Great Spirit** (antler crown, spectral mane, three eyes): the bosses. From phase two they open **Rift Sigils** across the altar; in the final phase they also use the Titan's shockwave.
 
-  The first time each role appears, a tip says how to beat it. New roles join as the campaign goes on. Hurt enemies fly further when hit, and a defeated Hollow's mask cracks and its freed soul floats away.
+  The first time each role appears it wears a small NEW tag (no pop-up), and the pause screen lists every role on the field with its rule and how to beat it. Role states (rage, plates, raise, grounding) show on the foe itself instead of floating words. New roles join as the campaign goes on. Hurt enemies fly further when hit, and a defeated Hollow's mask cracks and its freed soul floats away.
 - You fight as a spirit tamer in a beast-ear hood, with your bonded spirit floating beside you as a glowing orb bearing its emblem. It lunges to your hand whenever you cast. Every spell opens a rune circle (big spells also draw one on the ground), shots trail tapering spirit ribbons with a turning rune halo, and hits throw four-point spirit sparks.
 - **Stage goals.** Every stage has a goal, shown on its card (an icon and a name) and in the HUD:
   - **Purge**: defeat every wave (at most three).

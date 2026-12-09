@@ -19,7 +19,7 @@ const LEGAL = (() => {
 
   const privacy = () => `
     <p class="lg-meta">Last updated ${LEGAL_UPDATED}</p>
-    <p>SPIRITBREAK ("the game", "we", "us") is a single-player browser game. This policy explains what happens to information when you play. The short version: <b>the game does not collect, sell or share any personal information</b>.</p>
+    <p>Ragdoll Spirits ("the game", "we", "us") is a single-player browser game. This policy explains what happens to information when you play. The short version: <b>the game does not collect, sell or share any personal information</b>.</p>
 
     <h3>1. What the game stores</h3>
     <p>Your progress (stars, gems, spirits, upgrades, records, cosmetics and settings) is saved in your own browser's local storage on your device. It is never sent to us or to anyone else. You can erase it at any time with <b>Settings → Reset</b>, or by clearing your browser's site data.</p>
@@ -52,7 +52,7 @@ const LEGAL = (() => {
 
   const terms = () => `
     <p class="lg-meta">Last updated ${LEGAL_UPDATED}</p>
-    <p>These Terms of Use ("Terms") apply to your use of SPIRITBREAK ("the game", "we", "us"). By playing the game you agree to them. If you do not agree, please do not play.</p>
+    <p>These Terms of Use ("Terms") apply to your use of Ragdoll Spirits ("the game", "we", "us"). By playing the game you agree to them. If you do not agree, please do not play.</p>
 
     <h3>1. Playing the game</h3>
     <p>We grant you a personal, non-exclusive, non-transferable, revocable licence to play the game for your own non-commercial entertainment. The game is free to play.</p>

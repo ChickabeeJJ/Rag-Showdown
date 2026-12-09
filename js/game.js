@@ -389,7 +389,8 @@ const Game = (() => {
     hostSetup(f);
     if (FOE_TIPS[spec.type] && mode !== 'tutorial' && state !== 'idle') {
       const seen = Save.data.seenFoes || (Save.data.seenFoes = {});
-      if (!seen[spec.type]) { seen[spec.type] = 1; Save.save(); setTimeout(() => state === 'play' && hooks.onToast && hooks.onToast(`New foe: ${ENEMY_TYPES[spec.type].label}. ${FOE_TIPS[spec.type]}`), 1100); }
+      // first sighting: a small NEW tag over its head (the tip itself lives in the Codex and the pause screen)
+      if (!seen[spec.type]) { seen[spec.type] = 1; Save.save(); f.newTagT = time + 4; }
     }
     if (instant) { f.root.grounded = true; f.root.plat = islands.find(i => x >= i.left && x <= i.right && Math.abs(i.top - y) < 4) || null; }
     else { f.root.grounded = false; f.root.vy = 600; f.root.ghostTo = isl || null; }
@@ -540,7 +541,7 @@ const Game = (() => {
     if (t.plates) {
       // the Cairn Titan's stone plates come away for good
       t.plates = false; t.armorT = 0;
-      fx.chunks(c.x, c.y - 20, '#8d8a96', 16, 520, 10); fx.text(c.x, c.y - 150, 'PLATES SHATTERED', '#e6ecff', 22, { dur: 1.1 });
+      fx.chunks(c.x, c.y - 20, '#8d8a96', 16, 520, 10);
     }
     if (t.kind === 'flyer') groundFlyer(t, 3);
   }
@@ -689,7 +690,7 @@ const Game = (() => {
   /* Flow: a style rank (D, C, B, A, S) built by mixing your moves, perfect wards and steps,
      breaks and purifies, and lost by getting hit or idling. Higher ranks regenerate energy
      faster, hit a little harder and pay more gems. */
-  const FLOW_NAMES = ['DRIFT', 'CLASH', 'BLAZE', 'AWAKEN', 'SPIRITBREAK'];
+  const FLOW_NAMES = ['DRIFT', 'CLASH', 'BLAZE', 'AWAKEN', 'UNBOUND'];
   const FLOW_COLS = ['#9aa6bb', '#7fd4ff', '#8dfc9a', '#ffd166', '#ff6bd6'];
   let flow = { pts: 0, idle: 0, lastSlot: null, best: 0, sCount: 0, rank: -1 };
   const flowRank = () => (flow.pts <= 0 ? -1 : Math.min(4, Math.floor(flow.pts / 100)));
@@ -749,7 +750,7 @@ const Game = (() => {
       e.speed *= 1.2; e.baseSpeed = e.speed;
       e.ai.stats = Object.assign({}, e.ai.stats, { dmgMul: e.ai.stats.dmgMul * 1.35, cdMul: e.ai.stats.cdMul * 0.7, windupMul: e.ai.stats.windupMul * 0.85 });
       const c = e.center();
-      fx.text(c.x, c.y - 120, 'ENRAGED', '#ff4d4d', 24, { dur: 1 }); fx.ring(c.x, c.y, '#ff4d4d', 120, 0.4, 8); Sfx.charge();
+      fx.ring(c.x, c.y, '#ff4d4d', 120, 0.4, 8); Sfx.charge();
     }
     if (e.enraged && Math.random() < dt * 14) { const q = e.center(); fx.add({ kind: 'flame', x: q.x + rand(-16, 16), y: q.y + rand(-40, 20), vx: rand(-20, 20), vy: -rand(80, 160), color: pick(['#ff4d4d', '#ff9a3c']), size: rand(5, 8), life: 0.35, add: true }); }
   }
@@ -3529,10 +3530,22 @@ const Game = (() => {
     Glow.draw(c, col, sx, sy - 30, 22 + G.k * 14, 0.8);
   }
   // the Shaman's tether while it channels, and the Stalker's lunge line during its wind-up
+  // first sighting of a foe type: a small bobbing NEW tag over its head (no toast)
+  function drawNewTag(c, e, left) {
+    const h = e.head(), a = Math.min(1, left * 2), y = h.y - 54 * e.s + Math.sin(time * 6) * 3;
+    c.save();
+    c.globalAlpha = a;
+    c.fillStyle = '#16121f'; c.fillRect(h.x - 22, y - 9, 44, 18);
+    c.fillStyle = '#ffd34a'; c.fillRect(h.x - 22, y - 9, 44, 2); c.fillRect(h.x - 2, y + 9, 4, 5);
+    c.font = '800 13px Oxanium, Rubik, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#ffd34a'; c.fillText('NEW', h.x, y + 1);
+    c.restore();
+  }
   function drawRoleTells(c) {
     for (const e of enemies) {
       if (!e.alive || e.decor || !e.ai) continue;
       const R = e.ai.rite, col = AURA[e.el] || '#d8c8ff';
+      if (e.newTagT && time < e.newTagT && !e.veil) drawNewTag(c, e, e.newTagT - time);
       if (e.kind === 'shaman') {
         // soul chains to the linked packmates
         const h = e.hand();
@@ -3882,7 +3895,7 @@ const Game = (() => {
         R.raise = null; R.raised++;
         const spec = Object.assign({}, X.spec, { raised: true, champion: false, boss: null, elite: false, hpMul: (X.spec.hpMul || 1) * 0.5 });
         const f = spawnEnemyAt(spec, x, X.isl.top, true);
-        f.flash = 1; fx.ring(x, X.isl.top - 50, AURA[e.el] || '#d8c8ff', 120, 0.45, 10); fx.text(x, X.isl.top - 140, 'RAISED', '#d8c8ff', 22, { dur: 0.9 }); Sfx.shield();
+        f.flash = 1; fx.ring(x, X.isl.top - 50, AURA[e.el] || '#d8c8ff', 120, 0.45, 10); Sfx.shield();
       }
       return true;
     }
@@ -3910,7 +3923,6 @@ const Game = (() => {
     if (n === 3) {
       e.enraged = true; e.frenzy = true;
       ai.stats.cdMul *= 0.8; ai.stats.think *= 0.8; e.speed *= 1.15;
-      fx.text(hd.x, hd.y - 80, 'ENRAGED', '#ff6b6b', 30, { dur: 1.2 });
     }
   }
 
@@ -3935,7 +3947,7 @@ const Game = (() => {
   }
   function groundFlyer(t, d) {
     if (t.kind !== 'flyer' || !t.alive) return;
-    if (t.groundT <= 0) { const c = t.center(); fx.text(c.x, c.y - 90, 'GROUNDED', '#ffe9a8', 20, { dur: 0.8 }); }
+    if (t.groundT <= 0) { const c = t.center(); fx.burst(c.x, c.y - 30, '#ffe9a8', 8, 220); }
     t.flying = false; t.groundT = Math.max(t.groundT, d); t.gMul = run && run.twist === 'lowgrav' ? LOWGRAV : 1; t.dash = null; t.wingHits = 0;
     t.ai.fly.mode = 'down';
   }
@@ -3946,7 +3958,7 @@ const Game = (() => {
       const c = t.center();
       for (const e of enemies) {
         if (e === t || !e.alive || e.kind !== 'grunt' || !e.ai || Math.abs(e.root.x - c.x) > 700) continue;
-        if (!(e.rageT > 0)) { e.speed *= 1.3; e.ai.stats.cdMul *= 0.6; e.ai.stats.think *= 0.6; const h = e.head(); fx.text(h.x, h.y - 60, 'FRENZY', '#ff6b6b', 20, { dur: 0.8 }); fx.ring(h.x, h.y, '#ff6b6b', 60, 0.3, 5); }
+        if (!(e.rageT > 0)) { e.speed *= 1.3; e.ai.stats.cdMul *= 0.6; e.ai.stats.think *= 0.6; const h = e.head(); fx.ring(h.x, h.y, '#ff6b6b', 60, 0.3, 5); }
         e.rageT = 5;
       }
     }
@@ -4198,7 +4210,7 @@ const Game = (() => {
       if (isl) spots.push([isl, clamp(pr.x, isl.left + 40, isl.right - 40)]);
       for (const o of islands) if (o !== isl && Math.random() < 0.6) spots.push([o, o.x + rand(-o.w * 0.3, o.w * 0.3)]);
       for (const [i, x] of spots) hexes.push({ isl: i, ox: x - i.x, t: 0, arm: 1.2, r: 80, owner: e, el: e.el, col: AURA[e.el] || '#c8a8ff', done: 0 });
-      const h = e.head(); fx.text(h.x, h.y - 90, 'RIFT SIGILS', AURA[e.el] || '#c8a8ff', 24, { dur: 1 }); Sfx.cast(e.el);
+      Sfx.cast(e.el);
     }
     // the final phase adds the Titan's shockwave
     const me = e.root, pr = player && player.root;
@@ -6570,6 +6582,8 @@ const Game = (() => {
 
   return {
     dev, init, resize, update, render, start, quit, idleScene, hud, hooks, setShift, riftChoose, FLOW_NAMES, FLOW_COLS,
+    // the foe roles alive right now (the pause screen lists their tips)
+    fieldFoes: () => [...new Set(enemies.filter(e => e.alive && !e.decor && e.spec && FOE_TIPS[e.spec.type]).map(e => e.spec.type))],
     press, release, setKey, setJoy, setDirAim, setMouse, selectSlot, cycleSlot,
     startPreview, stopPreview, get previewing() { return !!preview; }, endRhythm, get rhythm() { return rhythmFreeze; },
     setPreviewElement(id) { if (player && state === 'idle') { player.loadout = [id]; setPlayerElement(player, id, true); idleDemo.t = 0.3; } },

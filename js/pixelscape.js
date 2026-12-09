@@ -190,22 +190,49 @@ const Pixelscape = (() => {
   function pines(S, surf, o) {
     const { cell = 26, density = 0.7, hMin = 40, hMax = 90, col, lit, snow, sunX, seed = 21, yOff = 6, fog, fogT = 0 } = o;
     const c0 = Math.floor(S.x0 / cell) - 1, c1 = Math.ceil((S.x0 + S.w * PX) / cell) + 1;
+    // snow on a pine sits on the tops of its branch shelves: a lit cap where open air is just above,
+    // a cooler shade on the far side, clumps that hang past the shelf tips, and a dark underside line
+    const snowShade = snow && mix(snow, [96, 118, 170], 0.45), under = mul(col, 0.7);
     for (let c = c0; c <= c1; c++) {
       if (hash(c, seed) > density) continue;
       const cx = (c + 0.2 + hash(c, seed + 1) * 0.6) * cell, base = surf(cx) + yOff, th = hMin + (hMax - hMin) * hash(c, seed + 2);
       const L = sunX > cx ? 1 : -1;
-      each(S, cx - th * 0.4, base - th, cx + th * 0.4, base, (i, j, x, y) => {
+      const tiers = 4 + Math.floor(hash(c, seed + 3) * 2);
+      const halfW = y => {
         const rel = (base - y) / th;
-        const tier = (rel * 4.5) % 1;
-        let w = th * 0.34 * (1 - rel * 0.92) * (0.62 + 0.38 * (1 - tier));
-        if (rel < 0.08) w = th * 0.04;
-        const dx = x - cx;
-        if (Math.abs(dx) > w) return;
+        if (rel < 0 || rel > 1) return -1;
+        if (rel < 0.08) return th * 0.04;
+        const tier = (rel * tiers) % 1;
+        return th * 0.36 * (1 - rel * 0.9) * (0.58 + 0.42 * (1 - tier));
+      };
+      each(S, cx - th * 0.42, base - th - PX * 2, cx + th * 0.42, base, (i, j, x, y) => {
+        const rel = (base - y) / th, w = halfW(y), dx = x - cx, ax = Math.abs(dx);
+        if (w < 0 || ax > w) return;
         let k = Math.sign(dx) === L ? lit : col;
-        if (snow && rel >= 0.08 && tier > 0.72 && Math.sign(dx) === L) k = snow;
+        if (snow && rel >= 0.1) {
+          // snow lies in lumps on top of each shelf, inside the silhouette: the outermost pixel stays dark,
+          // so the tree keeps a clean outline against the snowfield behind it
+          const tier = (rel * tiers) % 1;
+          const inset = ax <= w - PX * 0.9;
+          if (rel > 0.9 && inset) k = snow;
+          else if (inset && tier > 0.16 && tier < 0.5 && ax > w * (0.15 + tier * 0.5)) k = Math.sign(dx) === L ? snow : snowShade;
+          else if (tier <= 0.16 && ax > w * 0.3) k = under;           // the dark underside of each shelf
+        }
         if (fog) k = mix(k, fog, fogT);
         S.put(i, j, k);
       });
+      // clumps drooping past the shelf tips
+      if (snow) for (let t = 1; t < tiers; t++) {
+        const y = base - th * (t / tiers) + PX, w = halfW(y + PX);
+        if (w <= 0) continue;
+        for (const sd of [-1, 1]) {
+          if (hash(c * 7 + t, seed + sd + 9) > 0.7) continue;
+          const x = cx + sd * (w + PX * 0.5);
+          let k = sd === L ? snow : snowShade;
+          if (fog) k = mix(k, fog, fogT);
+          each(S, x - PX, y - PX, x + PX, y + PX * (1 + hash(c, t + sd) * 1.5), (i, j) => S.put(i, j, k));
+        }
+      }
     }
   }
   // fog: soft banks that thicken and thin along the band

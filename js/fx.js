@@ -62,7 +62,17 @@ class FX {
   }
 
   text(x, y, str, color = '#fff', size = 26, opts = {}) {
-    this.texts.push(Object.assign({ x, y, str, color, size, life: 1, max: 1, vy: -70 }, opts));
+    // word callouts are rationed: two on screen at once, and the same word not again within 1.5 s
+    // (numbers and short tags are never held back)
+    const word = typeof str === 'string' && /[A-Z]{3}/.test(str);
+    if (word && !opts.force) {
+      const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+      const seen = this.wordAt || (this.wordAt = {});
+      if (now - (seen[str] || -9) < 1.5) return;
+      if (this.texts.filter(t => t.word && t.life > 0.25).length >= 2) return;
+      seen[str] = now;
+    }
+    this.texts.push(Object.assign({ word, x, y, str, color, size, life: 1, max: 1, vy: -70 }, opts));
   }
 
   update(dt) {
