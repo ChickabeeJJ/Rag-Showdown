@@ -30,6 +30,7 @@ const Game = (() => {
   let clips = [], errors = [], glitchFx = 0;   // Glitch: cut & paste selections, error windows, screen tearing
   let rhythmFreeze = false;   // Tempo's Encore: the world holds still while the song plays
   let dummyTimer = 0;
+  let stopVictim = null;   // the fighter that shudders in place during the hit-stop
   let time = 0, timeScale = 1, slowmo = 0, hitstop = 0, shake = 0, hurtFlash = 0, healFlash = 0, acc = 0, endTimer = 0, realmFlash = 0;
 
   /* ---- cinematic layer: every attack gets camera language on top of its own VFX.
@@ -382,7 +383,7 @@ const Game = (() => {
     if (spec.hat) f.hat = spec.hat;
     if (spec.frenzy || spec.speedMul > 1) f.frenzy = true;
     if (run && run.twist === 'lowgrav') f.gMul = LOWGRAV;
-    f.ai = { stats, thinkT: 0.6, kit: enemyKit(spec.element, spec.type, realm.id), boss: spec.boss || null, rival: !!spec.rival, summoned: 0, d: spec.d, jumpCd: 0 };
+    f.ai = { stats, thinkT: 0.6, kit: enemyKit(spec.element, spec.type, realm.id), boss: spec.boss || null, rival: !!spec.rival, summoned: 0, d: spec.d, jumpCd: 0, grace: 1, seen: 0 };
     initBreak(f);
     if (spec.affix) applyAffix(f, spec.affix);
     if (spec.champion) { f.champion = true; f.ai.boss = spec.boss; }
@@ -861,6 +862,13 @@ const Game = (() => {
     if (!mv || !f.canAct || f.action) return false;
     if ((f.cds[mv.id] || 0) > 0) return false;
     if (f.brokenT > 0) return false;
+    // fair pressure: a fresh foe gets a beat before it may attack, a foe that just whiffed is
+    // open to punishment, and nothing shoots or casts until it has been on screen for a moment
+    if (f.team === 'enemy' && f.ai && !f.ai.rival && f.kind !== 'boss') {
+      if (f.ai.grace > 0 || f.whiffT > 0) return false;
+      const ranged = mv.kind === 'projectile' || mv.type === 'ranged' || (mv.slot !== 'main' && mv.kind !== 'melee');
+      if (ranged && !(f.ai.seen > 0.5)) return false;
+    }
     if (f.ward) endWard(f, true);
     // spirit energy and bond (the player and Arena rivals; foes run on cooldowns alone)
     let woven = false;
@@ -892,7 +900,7 @@ const Game = (() => {
     f.aim = ang;
     f.facing = Math.cos(ang) >= 0 ? 1 : -1;
     const m = !enemy ? mv : f.ai.rival ? Object.assign({}, mv, { windup: mv.windup * lerp(1.45, 0.95, Math.min(f.ai.d, 1.2)) + 0.02 })
-      : Object.assign({}, mv, { windup: mv.windup * f.ai.stats.windupMul + 0.08 });
+      : Object.assign({}, mv, { windup: Math.max(mv.windup * f.ai.stats.windupMul + 0.08, f.kind === 'boss' ? 0.3 : 0.35) });   // every foe attack has a readable wind-up
     const lockKinds = { dive: 1, dragon: 1, nova: 1, beam: 1, strike: 1, zone: 1, heal: 1, shield: 1, slam: 1, pillars: 1, pull: 1, crush: 1, resonance: 1, wall: 1 };
     let comboStep = 0;
     if (mv.combo) {
@@ -974,7 +982,11 @@ const Game = (() => {
       if (f.root.grounded) { f.slam = false; quake(f, act); act.t = mv.windup + mv.active; }
       return;
     }
-    if (act.t >= mv.windup + mv.active + mv.recover) f.action = null;
+    if (act.t >= mv.windup + mv.active + mv.recover) {
+      // a regular foe's melee swing that hit nothing leaves it open: it stays dimmed and can't act for a moment
+      if (f.team === 'enemy' && f.ai && !f.ai.rival && f.kind !== 'boss' && act.hitSet && act.hitSet.size === 0 && (mv.kind === 'melee' || (mv.kind === 'spell' && mv.type === 'melee'))) f.whiffT = 0.5;
+      f.action = null;
+    }
   }
 
   function fireMove(f, act) {
@@ -1755,6 +1767,7 @@ const Game = (() => {
       if (att.counterT > 0 && !o.quiet) { dmg *= 1.5; att.counterT = 0; counter = true; }
     }
     if (att && att.enraged) dmg *= 1.15;
+    if (t.whiffT > 0 && att && att.isPlayer) dmg *= 1.25;   // punishing a whiff hits harder
     if (t.bouncy > 0) {
       // Rubber's Bounce Back: half damage, and the attacker is flung away
       dmg *= 0.5;
@@ -1909,7 +1922,8 @@ const Game = (() => {
       if (tag && !(t.tagCd > 0)) { fx.text(o.px, o.py - 96, tag, '#ffe066', 26, { dur: 1 }); t.tagCd = 0.6; }   // one label per foe at a time
     }
     if (!o.quiet) {
-      hitstop = Math.max(hitstop, K > 700 ? 0.07 : 0.035);
+      hitstop = Math.max(hitstop, K > 700 ? 0.1 : 0.05);   // light ~3 frames, heavy ~6
+      stopVictim = t;
       shake = Math.max(shake, K > 700 ? 10 : 4);
       cineHit(att, t, o, K);
     }
@@ -1936,7 +1950,7 @@ const Game = (() => {
       const st = a && mv && mv.slot === 'main' ? a.comboStep || 0 : 0, fin = mv && mv.combo && st === mv.combo.n - 1;
       if (fin) {
         cinePunch(o.px, o.py, 0.085, att.facing * 0.028); cineLines(o.px, o.py, 0.24, col);
-        hitstop = Math.max(hitstop, 0.085); fx.ring(o.px, o.py, '#ffffff', 70, 0.2, 4);
+        hitstop = Math.max(hitstop, 0.16); fx.ring(o.px, o.py, '#ffffff', 70, 0.2, 4);   // finisher ~10 frames
       } else cinePunch(o.px, o.py, 0.02 + st * 0.012, (st === 1 ? -1 : 1) * att.facing * 0.008);
     } else if (slot === 'p1' || slot === 'p2') {
       cinePunch(o.px, o.py, K > 600 ? 0.06 : 0.035, att.facing * 0.012);
@@ -3806,6 +3820,14 @@ const Game = (() => {
   function assignTokens(dt) {
     if (!player) return;
     for (const e of enemies) if (e.ai && e.ai.punish > 0) e.ai.punish -= dt;
+    const k = cam.k || 1, vx0 = -cam.ox / k, vy0 = -cam.oy / k, vx1 = vx0 + view.cw / k, vy1 = vy0 + view.ch / k;
+    for (const e of enemies) {
+      if (!e.ai) continue;
+      if (e.ai.grace > 0) e.ai.grace -= dt;
+      if (e.whiffT > 0) e.whiffT -= dt;
+      const c = e.root, inView = c.x > vx0 + 20 && c.x < vx1 - 20 && c.y > vy0 + 20 && c.y < vy1 + 60;
+      e.ai.seen = inView ? (e.ai.seen || 0) + dt : 0;
+    }
     if (volleyT > 0) volleyT -= dt;
     const pc = player.root;
     const melee = enemies.filter(e => e.alive && e.ai && !e.decor && !e.ai.rival && e.kind !== 'boss' && e.kind !== 'stalker' && e.ai.kit && e.ai.kit.melee);
@@ -5393,10 +5415,10 @@ const Game = (() => {
 
     for (const e of enemies) if (!e.alive && !e.gone) e.draw(c, time);
     for (const e of enemies) if (e.alive && e.brokenT > 0) drawBrokenSeal(c, e, true);
-    for (const e of enemies) if (e.alive) e.draw(c, time);
+    for (const e of enemies) if (e.alive) drawShudder(c, e);
     for (const e of enemies) if (e.alive && e.brokenT > 0) drawBrokenSeal(c, e, false);
     for (const e of enemies) if (e.alive && (e.kind === 'boss' || (e.ai && e.ai.rival))) { trackGhosts(e); drawGhosts(c, e); }
-    if (player && !player.gone) { trackGhosts(player); drawGhosts(c, player); player.draw(c, time); drawSwipe(c, player); drawMeleeWeapon(c, player); if (player.ward) drawWard(c, player); }
+    if (player && !player.gone) { trackGhosts(player); drawGhosts(c, player); drawShudder(c, player); drawSwipe(c, player); drawMeleeWeapon(c, player); if (player.ward) drawWard(c, player); }
     for (const e of enemies) if (e.alive) { drawSwipe(c, e); drawMeleeWeapon(c, e); }
 
     for (const w of waves) drawWave(c, w);
@@ -6561,9 +6583,20 @@ const Game = (() => {
     c.stroke(); c.fill();
   }
 
+  // the victim of a hit shudders in place while the hit-stop holds everything still
+  function drawShudder(c, f) {
+    if (hitstop > 0 && f === stopVictim) { c.save(); c.translate(rand(-3, 3), rand(-1.2, 1.2)); f.draw(c, time); c.restore(); }
+    else f.draw(c, time);
+  }
   function drawTelegraph(c, e) {
     const hd = e.head();
     const k = Math.min(1, e.action.t / e.action.move.windup);
+    if (typeof PixelFont !== 'undefined') {
+      // a pixel '!' in the same spot over every foe: amber while it winds up, red just before it lands
+      const y = hd.y - 62 * e.s - (k > 0.7 ? Math.sin(time * 40) * 2 : 0);
+      PixelFont.draw(c, '!', hd.x, y, 15 + k * 5, k > 0.7 ? '#ff5a5a' : '#f5b041');
+      return;
+    }
     c.font = `900 ${Math.round(24 + k * 10)}px Rubik, Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.lineWidth = 5; c.lineJoin = 'round'; c.strokeStyle = 'rgba(24,16,8,0.9)';
     const y = hd.y - 62 * e.s;

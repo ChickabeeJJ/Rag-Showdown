@@ -763,7 +763,9 @@ class Fighter {
     const stopped = this.stopT > 0;   // Chrono's Time Stop: drained of all colour
     const gold = st.gilded > 0 && st.freeze > 0;   // Midas: turned to solid gold
     const baseBody = stopped ? '#a3a3ab' : gold ? '#e2b13c' : this.body, baseShade = stopped ? '#86868e' : gold ? '#a8741c' : this.shade;
-    const body = fl > 0 ? mixHex(baseBody, '#ffffff', fl) : baseBody;
+    // an open foe (it whiffed) flickers dim: the punish window, readable at a glance
+    const open = this.whiffT > 0 && Math.floor(time * 12) % 2 === 0;
+    const body = fl > 0 ? mixHex(baseBody, '#ffffff', fl) : open ? mixHex(baseBody, '#3a3656', 0.4) : baseBody;
     const shade = fl > 0 ? mixHex(baseShade, '#ffffff', fl) : baseShade;
     // key light from the realm's sun, a realm-tinted rim on the far side
     const ch = pts[P.NECK], SUN = Fighter.SUN;
