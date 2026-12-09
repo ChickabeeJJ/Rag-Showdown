@@ -1,0 +1,803 @@
+'use strict';
+/* =========================================================================
+   Pixelscape: every realm's backdrop is painted pixel by pixel.
+
+   Nothing here draws a vector shape. Each art pixel (PX world units square)
+   is evaluated by functions: terrain heightfields lit per pixel from the
+   realm's light, noise clouds lit toward the sun, sphere-shaded moons with
+   craters, god rays, auroras and nebulae, atmospheric fog by depth. The
+   finished image is then reduced to a limited palette (median cut) with
+   ordered Bayer dithering, which gives the hard pixel edges and dithered
+   gradients of hand-made pixel art. The result is a small canvas that the
+   game scales up with smoothing off.
+   ========================================================================= */
+const Pixelscape = (() => {
+  const PX = 4;                 // world units per art pixel
+  const COLORS = 56;            // palette size after quantizing
+
+  /* ------------------------------------------------------------ colour */
+  const C = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const sat = t => (t < 0 ? 0 : t > 1 ? 1 : t);
+  const smooth = (a, b, t) => { const u = sat((t - a) / (b - a)); return u * u * (3 - 2 * u); };
+
+  /* ------------------------------------------------------------ noise */
+  function hash(i, s) {
+    let h = Math.imul(i | 0, 374761393) ^ Math.imul(s | 0, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  const hash2 = (i, j, s) => hash(Math.imul(i | 0, 73856093) ^ Math.imul(j | 0, 19349663), s);
+  const sm = t => t * t * (3 - 2 * t);
+  function n1(x, s) { const i = Math.floor(x), f = x - i; return hash(i, s) + (hash(i + 1, s) - hash(i, s)) * sm(f); }
+  function n2(x, y, s) {
+    const i = Math.floor(x), j = Math.floor(y), fx = sm(x - i), fy = sm(y - j);
+    const a = hash2(i, j, s), b = hash2(i + 1, j, s), c = hash2(i, j + 1, s), d = hash2(i + 1, j + 1, s);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+  function fbm1(x, s, o = 4) { let v = 0, a = 0.5, t = 0; for (let k = 0; k < o; k++) { v += n1(x, s + k * 31) * a; t += a; x *= 2.03; a *= 0.5; } return v / t; }
+  function fbm2(x, y, s, o = 4) { let v = 0, a = 0.5, t = 0; for (let k = 0; k < o; k++) { v += n2(x, y, s + k * 31) * a; t += a; x *= 2.03; y *= 2.03; a *= 0.5; } return v / t; }
+  function ridged1(x, s, o = 5) { let v = 0, a = 0.5, t = 0; for (let k = 0; k < o; k++) { const r = 1 - Math.abs(n1(x, s + k * 17) * 2 - 1); v += r * r * a; t += a; x *= 2.1; a *= 0.5; } return v / t; }
+
+  /* ------------------------------------------------------------ canvas */
+  function surface(w, h, x0, y0) {
+    const R = new Float32Array(w * h), G = new Float32Array(w * h), B = new Float32Array(w * h);
+    const S = {
+      w, h, x0, y0, R, G, B,
+      X: i => x0 + (i + 0.5) * PX, Y: j => y0 + (j + 0.5) * PX,
+      I: x => Math.floor((x - x0) / PX), J: y => Math.floor((y - y0) / PX),
+      put(i, j, c, a = 1) {
+        if (i < 0 || j < 0 || i >= w || j >= h || a <= 0) return;
+        const k = j * w + i;
+        if (a >= 1) { R[k] = c[0]; G[k] = c[1]; B[k] = c[2]; return; }
+        R[k] += (c[0] - R[k]) * a; G[k] += (c[1] - G[k]) * a; B[k] += (c[2] - B[k]) * a;
+      },
+      add(i, j, c, a) {
+        if (i < 0 || j < 0 || i >= w || j >= h || a <= 0) return;
+        const k = j * w + i; R[k] += c[0] * a; G[k] += c[1] * a; B[k] += c[2] * a;
+      },
+      get(i, j) { i = Math.max(0, Math.min(w - 1, i)); j = Math.max(0, Math.min(h - 1, j)); const k = j * w + i; return [R[k], G[k], B[k]]; },
+      // world-space helpers
+      putW(x, y, c, a) { S.put(S.I(x), S.J(y), c, a); },
+      addW(x, y, c, a) { S.add(S.I(x), S.J(y), c, a); },
+    };
+    return S;
+  }
+  // every pixel in a world-space box, as (i, j, x, y)
+  function each(S, bx0, by0, bx1, by1, fn) {
+    const i0 = Math.max(0, S.I(bx0)), i1 = Math.min(S.w - 1, S.I(bx1)), j0 = Math.max(0, S.J(by0)), j1 = Math.min(S.h - 1, S.J(by1));
+    for (let j = j0; j <= j1; j++) { const y = S.Y(j); for (let i = i0; i <= i1; i++) fn(i, j, S.X(i), y); }
+  }
+  const all = (S, fn) => each(S, S.x0, S.y0, S.x0 + S.w * PX, S.y0 + S.h * PX, fn);
+  // a pixel line of a given thickness (in art pixels), for branches, kelp, ribs, rain, bolts
+  function line(S, ax, ay, bx, by, c, th = 1, a = 1, add = false) {
+    const n = Math.ceil(Math.hypot(bx - ax, by - ay) / (PX * 0.5)) + 1;
+    const r = (th - 1) / 2;
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, i = S.I(ax + (bx - ax) * t), j = S.J(ay + (by - ay) * t);
+      for (let dj = -Math.floor(r); dj <= Math.ceil(r); dj++) for (let di = -Math.floor(r); di <= Math.ceil(r); di++) {
+        if (di * di + dj * dj > r * r + 0.5) continue;
+        add ? S.add(i + di, j + dj, c, a) : S.put(i + di, j + dj, c, a);
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------ primitives */
+  function sky(S, stops, yTop, yBot) {
+    all(S, (i, j, x, y) => {
+      const t = sat((y - yTop) / (yBot - yTop));
+      let k = 0; while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
+      const [ta, ca] = stops[k], [tb, cb] = stops[k + 1];
+      S.put(i, j, mix(ca, cb, sat((t - ta) / (tb - ta))));
+    });
+  }
+  function glow(S, x, y, r, c, a, pow = 2) {
+    each(S, x - r, y - r, x + r, y + r, (i, j, px, py) => {
+      const d = Math.hypot(px - x, py - y) / r;
+      if (d < 1) S.add(i, j, c, a * Math.pow(1 - d, pow));
+    });
+  }
+  function stars(S, density, yMax, seed, tint = [255, 255, 255]) {
+    all(S, (i, j, x, y) => {
+      if (y > yMax) return;
+      const h = hash2(i, j, seed), fade = 1 - sat((y - S.y0) / (yMax - S.y0));
+      if (h < density * fade) {
+        const b = 0.35 + hash2(i, j, seed + 1) * 0.65;
+        S.put(i, j, mix(S.get(i, j), tint, b));
+        if (h < density * fade * 0.05) {   // a bright one with a cross
+          for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) S.put(i + di, j + dj, mix(S.get(i + di, j + dj), tint, 0.45));
+        }
+      }
+    });
+  }
+  // a lit sphere: the light comes from (lx, ly); craters are dents in a noise field
+  function moon(S, x, y, r, lit, dark, lx, ly, seed, craters = true) {
+    each(S, x - r, y - r, x + r, y + r, (i, j, px, py) => {
+      const dx = (px - x) / r, dy = (py - y) / r, d2 = dx * dx + dy * dy;
+      if (d2 > 1) return;
+      const nz = Math.sqrt(1 - d2);
+      let l = sat(dx * lx + dy * ly + nz * 0.55);
+      if (craters) { const c = fbm2(dx * 3 + 7, dy * 3 + 3, seed, 3); l *= c > 0.56 ? 0.7 : c > 0.5 ? 0.86 : 1; }
+      S.put(i, j, mix(dark, lit, l));
+    });
+  }
+  function disc(S, x, y, r, c, rim) {
+    each(S, x - r, y - r, x + r, y + r, (i, j, px, py) => {
+      const d = Math.hypot(px - x, py - y);
+      if (d <= r) S.put(i, j, rim && d > r - PX * 1.2 ? rim : c);
+    });
+  }
+  // god rays: a fan of light from (sx, sy) broken up by angular noise, fading with distance
+  function rays(S, sx, sy, c, strength, reach, scale = 14, a0 = -Math.PI, a1 = Math.PI, seed = 5) {
+    all(S, (i, j, x, y) => {
+      const ang = Math.atan2(y - sy, x - sx);
+      if (ang < a0 || ang > a1) return;
+      const n = n1(ang * scale + 10, seed) * 0.7 + n1(ang * scale * 2.7, seed + 9) * 0.3;
+      const band = smooth(0.48, 0.72, n);
+      const d = Math.hypot(x - sx, y - sy);
+      S.add(i, j, c, strength * band * Math.exp(-d / reach));
+    });
+  }
+  // noise clouds in a band, lit on the side facing (lx, ly)
+  function clouds(S, o) {
+    const { y0, y1, scale = 0.004, stretch = 2.4, cover = 0.5, col, shade, lit, lx = 0, ly = -1, seed = 3, alpha = 1, off = 10 } = o;
+    const mid = (y0 + y1) / 2, half = (y1 - y0) / 2;
+    const dens = (x, y) => {
+      const env = 1 - Math.pow(Math.abs(y - mid) / half, 2);
+      return fbm2(x * scale, y * scale * stretch, seed, 5) + env * 0.35 - (1 - cover) * 0.9 - 0.12;
+    };
+    each(S, S.x0, y0, S.x0 + S.w * PX, y1, (i, j, x, y) => {
+      const d = dens(x, y);
+      if (d <= 0) return;
+      const dl = dens(x + lx * off, y + ly * off);
+      const light = sat(0.5 + (d - dl) * 6);
+      let c = mix(shade, col, light);
+      if (lit && light > 0.72) c = mix(c, lit, (light - 0.72) * 2.4);
+      S.put(i, j, c, alpha * smooth(0, 0.08, d));
+    });
+  }
+  /* land: everything under surf(x) is ground, lit per pixel.
+     Faces are found by sampling the slope a little up-slope of the pixel (toward the crest that made
+     it), so a peak splits into a lit face and a shadow face instead of vertical stripes. */
+  function land(S, surf, o) {
+    const { top, mid: midC, low, sunX, facet = 0.55, tex = 0.08, rim, rimW = 1.5, fog, fogT = 0, depth = 260, snow, litK = 2.4, shadow = 0.62, seed = 11, yMax } = o;
+    const yEnd = yMax != null ? yMax : S.y0 + S.h * PX;
+    for (let i = 0; i < S.w; i++) {
+      const x = S.X(i), sy = surf(x);
+      const L = sunX > x ? 1 : -1;
+      for (let j = Math.max(0, S.J(sy)); j < S.h; j++) {
+        const y = S.Y(j);
+        if (y < sy || y > yEnd) continue;
+        const d = y - sy;
+        const xs = x + L * Math.min(d, 90) * facet;
+        const sl = (surf(xs + PX * 5) - surf(xs - PX * 5)) / (10 * PX);
+        let lit = Math.max(-1, Math.min(1, sl * L * litK));
+        lit = lit > 0.35 ? 1 : lit > -0.15 ? 0.2 : lit > -0.5 ? -0.5 : -1;          // banded, like hand-shaded pixel art
+        lit = lit + (0.2 - lit) * smooth(50, 150, d);                                   // faces soften with depth into the ground
+        const t = sat(d / depth);
+        let c = t < 0.5 ? mix(top, midC, t * 2) : mix(midC, low, (t - 0.5) * 2);
+        c = mul(c, lit >= 0 ? 1 + lit * 0.22 : 1 + lit * (1 - shadow));
+        if (tex) c = mul(c, 1 + (fbm2(x * 0.03, y * 0.03, seed, 3) - 0.5) * tex * 2);
+        if (snow && sy < snow.line + (n1(x * 0.02, seed) - 0.5) * 60 && d < snow.depth * (0.5 + n1(x * 0.05, seed + 3))) c = lit >= -0.1 ? snow.col : snow.shade;
+        if (rim && d < rimW * PX && lit > -0.2) c = mix(c, rim, 0.75);
+        if (fog) c = mix(c, fog, fogT * (0.75 + 0.25 * t));
+        S.put(i, j, c);
+      }
+    }
+  }
+  // pine forest rooted on surf(x)
+  function pines(S, surf, o) {
+    const { cell = 26, density = 0.7, hMin = 40, hMax = 90, col, lit, snow, sunX, seed = 21, yOff = 6, fog, fogT = 0 } = o;
+    const c0 = Math.floor(S.x0 / cell) - 1, c1 = Math.ceil((S.x0 + S.w * PX) / cell) + 1;
+    for (let c = c0; c <= c1; c++) {
+      if (hash(c, seed) > density) continue;
+      const cx = (c + 0.2 + hash(c, seed + 1) * 0.6) * cell, base = surf(cx) + yOff, th = hMin + (hMax - hMin) * hash(c, seed + 2);
+      const L = sunX > cx ? 1 : -1;
+      each(S, cx - th * 0.4, base - th, cx + th * 0.4, base, (i, j, x, y) => {
+        const rel = (base - y) / th;
+        const tier = (rel * 4.5) % 1;
+        let w = th * 0.34 * (1 - rel * 0.92) * (0.62 + 0.38 * (1 - tier));
+        if (rel < 0.08) w = th * 0.04;
+        const dx = x - cx;
+        if (Math.abs(dx) > w) return;
+        let k = Math.sign(dx) === L ? lit : col;
+        if (snow && rel >= 0.08 && tier > 0.72 && Math.sign(dx) === L) k = snow;
+        if (fog) k = mix(k, fog, fogT);
+        S.put(i, j, k);
+      });
+    }
+  }
+  // fog: soft banks that thicken and thin along the band
+  function mist(S, y, h, c, a, seed = 4) {
+    each(S, S.x0, y - h, S.x0 + S.w * PX, y + h, (i, j, x, py) => {
+      const v = 1 - Math.abs(py - y) / h;
+      if (v <= 0) return;
+      S.put(i, j, c, a * v * v * (0.45 + 0.55 * fbm2(x * 0.004, py * 0.012, seed, 3)));
+    });
+  }
+  // a mirror below yW: the image above, rippled and tinted
+  function water(S, yW, tint, k, ripple = 1.5) {
+    const jW = S.J(yW);
+    for (let j = Math.max(0, jW); j < S.h; j++) {
+      const dj = j - jW, src = jW - dj - 1;
+      for (let i = 0; i < S.w; i++) {
+        const off = Math.round(Math.sin(j * 1.7 + Math.sin(i * 0.11) * 2) * ripple * (1 + dj * 0.04));
+        const c = mix(S.get(i + off, src), tint, sat(k + dj * 0.012));
+        // a few bright ripple lines catch the light
+        const glint = n2(S.X(i) * 0.02, j * 0.9, 77) > 0.8 ? 0.25 : 0;
+        S.put(i, j, glint ? mix(c, [255, 255, 255], glint * (1 - dj / 60)) : c);
+      }
+    }
+  }
+  // a gnarled tree or root system out of pixel lines
+  function branch(S, rng, x, y, len, ang, th, depth, c, o = {}) {
+    const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+    const mx = x + Math.cos(ang + (rng() - 0.5) * 0.6) * len * 0.5, my = y + Math.sin(ang + (rng() - 0.5) * 0.6) * len * 0.5;
+    line(S, x, y, mx, my, c, Math.max(1, th)); line(S, mx, my, ex, ey, c, Math.max(1, th * 0.85));
+    if (o.moss && depth <= 1 && rng() < 0.7) { const ml = 16 + rng() * 40; line(S, ex, ey, ex + 2, ey + ml, o.moss, 1); }
+    if (depth <= 0) { o.leaf && o.leaf(ex, ey); return; }
+    const n = rng() < 0.35 ? 3 : 2;
+    for (let k = 0; k < n; k++) branch(S, rng, ex, ey, len * (0.62 + rng() * 0.2), ang + (k - (n - 1) / 2) * (o.spread || 0.7) + (rng() - 0.5) * 0.4, th * 0.68, depth - 1, c, o);
+  }
+  function rngOf(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  // a solid region with left / right faces lit or shaded toward the light
+  function solid(S, bx0, by0, bx1, by1, inside, base, sunX, fog, fogT = 0) {
+    each(S, bx0, by0, bx1, by1, (i, j, x, y) => {
+      const r = inside(x, y);
+      if (!r) return;
+      let c = r === 2 ? mul(base, 0.72) : r === 3 ? mul(base, 1.18) : base;
+      if (fog) c = mix(c, fog, fogT);
+      S.put(i, j, c);
+    });
+  }
+
+  /* ------------------------------------------------------------ quantize */
+  // median cut over the finished image, then ordered (Bayer 4x4) dithering into that palette
+  function palette(S, n) {
+    const px = [];
+    for (let k = 0; k < S.w * S.h; k += 3) px.push([S.R[k], S.G[k], S.B[k]].map(v => Math.max(0, Math.min(255, v || 0))));
+    let boxes = [px];
+    while (boxes.length < n) {
+      let bi = -1, best = -1, ch = 0;
+      boxes.forEach((b, i) => {
+        if (b.length < 2) return;
+        for (let c = 0; c < 3; c++) {
+          let lo = 255, hi = 0;
+          for (const p of b) { if (p[c] < lo) lo = p[c]; if (p[c] > hi) hi = p[c]; }
+          const r = (hi - lo) * Math.sqrt(b.length);
+          if (r > best) { best = r; bi = i; ch = c; }
+        }
+      });
+      if (bi < 0) break;
+      const b = boxes[bi].sort((p, q) => p[ch] - q[ch]), m = b.length >> 1;
+      boxes.splice(bi, 1, b.slice(0, m), b.slice(m));
+    }
+    return boxes.filter(b => b.length).map(b => { const s = [0, 0, 0]; for (const p of b) { s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; } return s.map(v => v / b.length); });
+  }
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  function toCanvas(S) {
+    const pal = palette(S, COLORS), cache = new Map();
+    const cv = document.createElement('canvas'); cv.width = S.w; cv.height = S.h;
+    const g = cv.getContext('2d'), img = g.createImageData(S.w, S.h), D = img.data;
+    for (let j = 0; j < S.h; j++) for (let i = 0; i < S.w; i++) {
+      const k = j * S.w + i, d = (BAYER[(j & 3) * 4 + (i & 3)] / 16 - 0.47) * 13;
+      const r = Math.max(0, Math.min(255, (S.R[k] || 0) + d)), gg = Math.max(0, Math.min(255, (S.G[k] || 0) + d)), b = Math.max(0, Math.min(255, (S.B[k] || 0) + d));
+      const key = (r >> 2) << 12 | (gg >> 2) << 6 | (b >> 2);
+      let p = cache.get(key);
+      if (!p) {
+        let bd = 1e9;
+        for (const q of pal) { const e = (q[0] - r) ** 2 * 0.9 + (q[1] - gg) ** 2 * 1.2 + (q[2] - b) ** 2 * 0.8; if (e < bd) { bd = e; p = q; } }
+        cache.set(key, p);
+      }
+      D[k * 4] = p[0]; D[k * 4 + 1] = p[1]; D[k * 4 + 2] = p[2]; D[k * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return cv;
+  }
+
+  /* ------------------------------------------------------------ the realms */
+  const SC = {};
+
+  /* Lantern Grove: dusk. A warm sun low on the right, god rays through cloud, layered hills,
+     colossal round-crowned trees strung with paper lanterns, a pagoda on the far crest. */
+  SC.verdant = (S, R, k) => {
+    const sun = C(R.sun), sx = W * R.sunPos[0], sy = H * R.sunPos[1];
+    sky(S, [[0, C('#141c38')], [0.35, C('#3a4a7a')], [0.62, C('#c48a7a')], [0.8, C('#f0c08a')], [1, C('#f6d6a0')]], S.y0, H * 0.62);
+    stars(S, 0.006, H * 0.3, 3, [255, 240, 220]);
+    glow(S, sx, sy, 700, [255, 180, 120], 0.35, 2.2);
+    glow(S, sx, sy, 160, sun, 0.6);
+    disc(S, sx, sy, 34, C('#fff2d0'));
+    clouds(S, { y0: H * 0.18, y1: H * 0.42, scale: 0.0032, cover: 0.42, col: C('#f6b890'), shade: C('#6a5a8a'), lit: C('#fff0d0'), lx: 1, ly: -0.4, seed: 8 });
+    rays(S, sx, sy, [255, 210, 150], 0.22, 700, 18, Math.PI * 0.35, Math.PI * 1.05, 6);
+    const far = x => H * 0.52 - fbm1(x * 0.003, 4) * 90;
+    land(S, far, { top: C('#8a8aa8'), mid: C('#6e7090'), low: C('#5a5c7c'), sunX: sx, tex: 0.03, fog: C('#c8a8a0'), fogT: 0.45, rim: C('#ffd8b0'), seed: 4 });
+    // the pagoda on the far crest
+    const px = W * 0.24, pb = far(px);
+    solid(S, px - 60, pb - 190, px + 60, pb + 4, (x, y) => {
+      const h = pb - y;
+      if (h < 0) return 0;
+      if (h > 150) return Math.abs(x - px) < 2 ? 1 : 0;                    // spire
+      const tier = Math.floor(h / 36), f = (h % 36) / 36, w = 34 - tier * 6;
+      const eave = f > 0.78 ? w + 12 - (1 - f) * 20 : w * 0.7;
+      return Math.abs(x - px) < eave ? (x > px ? 3 : 1) : 0;
+    }, C('#4a4a68'), sx, C('#c8a8a0'), 0.3);
+    glow(S, px, pb - 70, 46, [255, 200, 120], 0.35);
+    const mid = x => H * 0.62 - fbm1(x * 0.0042, 9) * 80;
+    // colossal trees standing behind the middle hills
+    const rng = rngOf(91), trees = [];
+    for (let x = S.x0 + 80; x < S.x0 + S.w * PX; x += 330 + rng() * 260) if (Math.abs(x - sx) > 160) trees.push([x, mid(x) + 20, 240 + rng() * 80]);
+    const bark = C('#2a3a44'), leaf = C('#2f5a5a'), leafLit = C('#6a9a7a');
+    for (const [tx, tb, th] of trees) {
+      each(S, tx - 26, tb - th, tx + 26, tb, (i, j, x, y) => { const u = (tb - y) / th, w = 22 - u * 12 + (u < 0.12 ? (0.12 - u) * 90 : 0); if (Math.abs(x - tx) < w) S.put(i, j, x > tx === sx > tx ? C('#3d5058') : bark); });
+      const cy = tb - th - 30;
+      each(S, tx - 190, cy - 140, tx + 190, cy + 120, (i, j, x, y) => {
+        const dx = (x - tx) / 170, dy = (y - cy) / 95, a = Math.atan2(dy, dx);
+        const r = Math.hypot(dx, dy), edge = 0.78 + fbm2(Math.cos(a) * 2 + tx, Math.sin(a) * 2, 31, 3) * 0.45;
+        if (r > edge) return;
+        const clump = fbm2(x * 0.03, y * 0.03, 41, 3);
+        const l = sat(0.5 - dy * 0.6 + (sx > tx ? dx : -dx) * 0.5 + (clump - 0.5) * 1.2);
+        S.put(i, j, mix(leaf, leafLit, l * l));
+      });
+    }
+    land(S, mid, { top: C('#4f7f70'), mid: C('#3c6462'), low: C('#2c4a52'), sunX: sx, tex: 0.06, rim: C('#e8d890'), fog: C('#c8a8a0'), fogT: 0.15, seed: 9 });
+    // lantern strings between the trees
+    for (let t = 0; t < trees.length - 1; t++) {
+      const [ax, ab, ah] = trees[t], [bx, bb, bh] = trees[t + 1], ya = ab - ah * 0.5, yb = bb - bh * 0.5;
+      const at = u => [ax + (bx - ax) * u, ya + (yb - ya) * u + Math.sin(u * Math.PI) * 70];
+      for (let u = 0; u < 1; u += 0.004) { const [x, y] = at(u); S.putW(x, y, C('#1e2a30')); }
+      for (let q = 1; q < 8; q++) {
+        const [x, y] = at(q / 8);
+        glow(S, x, y + 12, 34, [255, 170, 80], 0.5);
+        each(S, x - 5, y + 4, x + 5, y + 20, (i, j, px, py) => { if (((px - x) / 5) ** 2 + ((py - y - 12) / 8) ** 2 < 1) S.put(i, j, py < y + 9 ? C('#ffe6a8') : C('#ffb860')); });
+      }
+    }
+    mist(S, H * 0.66, 50, C('#e0b8a0'), 0.35, 5);
+    const near = x => H * 0.74 - fbm1(x * 0.005, 13) * 60;
+    land(S, near, { top: C('#3c6a58'), mid: C('#2a4a46'), low: C('#1c3038'), sunX: sx, tex: 0.08, rim: C('#c8e090'), seed: 13 });
+    // grass blades along the near crest
+    for (let i = 0; i < S.w; i++) { const x = S.X(i), y = near(x), h = Math.floor(hash(i, 5) * 4); for (let q = 1; q <= h; q++) S.put(i, S.J(y) - q, C('#4a8a5a')); }
+    const nearest = x => H * 0.86 - fbm1(x * 0.006, 15) * 40;
+    land(S, nearest, { top: C('#22403a'), mid: C('#18302e'), low: C('#0e1c22'), sunX: sx, tex: 0.08, rim: C('#7aa070'), seed: 15 });
+    // fireflies
+    for (let q = 0; q < 70; q++) { const x = S.x0 + hash(q, 3) * S.w * PX, y = H * 0.5 + hash(q, 4) * H * 0.4; glow(S, x, y, 10, [255, 220, 120], 0.5); S.putW(x, y, C('#fff0a0')); }
+  };
+
+  /* Pyre Steppes: a burning sky, an erupting volcano with lava running down it under a lit plume,
+     jagged black steppes split by glowing seams, a lava river in the valley. */
+  SC.ember = (S, R) => {
+    const sx = W * R.sunPos[0], sy = H * R.sunPos[1];
+    sky(S, [[0, C('#12060c')], [0.4, C('#4a1420')], [0.75, C('#b8402a')], [1, C('#f08a40')]], S.y0, H * 0.66);
+    glow(S, sx, sy, 260, [255, 150, 90], 0.4);
+    disc(S, sx, sy, 30, C('#ffc890'));
+    clouds(S, { y0: S.y0, y1: H * 0.26, scale: 0.003, cover: 0.62, col: C('#5a2228'), shade: C('#1c0a10'), lit: C('#ff8a4a'), lx: 0, ly: 1, seed: 12 });
+    const vx = W * 0.7, vb = H * 0.64, vh = 420, vw = 560;
+    const volcano = x => { const u = Math.abs(x - vx) / vw; if (u > 1) return 9e9; const crater = u < 0.09 ? 16 * (1 - u / 0.09) : 0; return vb - vh * Math.pow(1 - u, 2.3) * (1 - u * 0.15) - (u < 0.12 ? 0 : 0) + crater + (ridged1(x * 0.008, 3, 3) - 0.4) * 30 * u; };
+    const vfar = x => H * 0.6 - ridged1(x * 0.0025, 2, 4) * 200 * (0.4 + 0.6 * smooth(0, 1, 1 - Math.abs(x - W * 0.15) / 700));
+    land(S, vfar, { top: C('#6a2a30'), mid: C('#5a2228'), low: C('#4a1a22'), sunX: sx, fog: C('#c85a3a'), fogT: 0.4, tex: 0.04, seed: 2 });
+    // the plume, leaning downwind, lit from the crater below
+    each(S, vx - 200, S.y0, vx + 700, vb - vh + 20, (i, j, x, y) => {
+      const t = sat((vb - vh - y) / 520), cx = vx + t * 380 + Math.sin(t * 6) * 30, wdt = 50 + t * 200;
+      const d = 1 - Math.abs(x - cx) / wdt;
+      if (d <= 0) return;
+      const n = fbm2(x * 0.012, y * 0.012 + 3, 17, 4);
+      const dens = d * 0.9 + n - 0.85;
+      if (dens <= 0) return;
+      const lit = sat(1 - t * 2.2) * sat((fbm2(x * 0.012, (y + 14) * 0.012 + 3, 17, 4) - n) * -8 + 0.6);
+      S.put(i, j, mix(C('#2a161c'), C('#ff7a3a'), lit * 0.8), smooth(0, 0.1, dens) * (1 - t * 0.5));
+    });
+    glow(S, vx, vb - vh + 10, 200, [255, 120, 50], 0.6);
+    land(S, volcano, { top: C('#4a1e22'), mid: C('#3a161c'), low: C('#2a1016'), sunX: vx + 1, tex: 0.08, rim: C('#ff8a4a'), rimW: 1, seed: 7 });
+    // lava rivulets wind down the flanks from the crater lip
+    { const rng = rngOf(404);
+      for (let q = 0; q < 7; q++) {
+        let x = vx + (q - 3) * 9, y = volcano(vx) + 6, dir = (q - 3) / 3;
+        for (let k = 0; k < 400 && y < vb - 10; k++) {
+          const nx = x + dir * 3 + (rng() - 0.5) * 3; let ny = Math.max(y + 1.5, volcano(nx) + 4 + k * 0.05);
+          const hot = 1 - k / 400;
+          line(S, x, y, nx, ny, mix(C('#ff4a10'), C('#ffe08a'), hot * hot), 1);
+          if (k % 6 === 0) glow(S, nx, ny, 18, [255, 90, 30], 0.18 * hot);
+          dir += (rng() - 0.5) * 0.25 + (q - 3) * 0.004; x = nx; y = ny;
+        }
+      } }
+    const steppe = x => H * 0.68 - ridged1(x * 0.0025, 19, 3) * 110;
+    land(S, steppe, { top: C('#3a1a1e'), mid: C('#2c1418'), low: C('#1e0c10'), sunX: sx, tex: 0.1, rim: C('#ff7a3a'), seed: 19, litK: 3 });
+    // glowing seams through the steppe
+    each(S, S.x0, H * 0.5, S.x0 + S.w * PX, H, (i, j, x, y) => {
+      if (y < steppe(x) + 6) return;
+      const n = fbm2(x * 0.012, y * 0.02, 29, 4);
+      if (Math.abs(n - 0.5) < 0.012) S.put(i, j, C('#ff9a40'));
+      else if (Math.abs(n - 0.5) < 0.03) S.add(i, j, [255, 80, 20], 0.3);
+    });
+    // the lava river and its glow
+    const river = x => H * 0.79 + Math.sin(x * 0.006) * 10;
+    each(S, S.x0, H * 0.7, S.x0 + S.w * PX, H * 0.86, (i, j, x, y) => {
+      const d = Math.abs(y - river(x));
+      if (d < 7) S.put(i, j, mix(C('#ffd070'), C('#ff5a1a'), d / 7 + fbm2(x * 0.05, y * 0.2 - x * 0.01, 3, 2) * 0.4));
+      else if (d < 50) S.add(i, j, [255, 90, 30], 0.4 * (1 - d / 50));
+    });
+    const near = x => H * 0.85 - fbm1(x * 0.006, 31) * 50;
+    land(S, near, { top: C('#24100e'), mid: C('#180a0c'), low: C('#0c0406'), sunX: sx, tex: 0.1, rim: C('#ff6a2a'), seed: 31 });
+    for (let q = 0; q < 140; q++) { const x = S.x0 + hash(q, 7) * S.w * PX, y = S.y0 + hash(q, 8) * H; S.putW(x, y, hash(q, 9) < 0.5 ? C('#ffb060') : C('#ff6a2a')); }
+  };
+
+  /* Sunken Shrine: underwater. A rippling bright surface, caustic shafts, a drowned temple with
+     its great bell lost in the blue, kelp forests and a coral floor. */
+  SC.reef = (S, R) => {
+    const sx = W * R.sunPos[0];
+    sky(S, [[0, C('#6ad8e0')], [0.18, C('#2a9ab0')], [0.55, C('#0e5070')], [1, C('#06243a')]], S.y0, H);
+    // the surface: bright wavering skin with caustic net
+    each(S, S.x0, S.y0, S.x0 + S.w * PX, H * 0.12, (i, j, x, y) => {
+      const v = Math.abs(Math.sin(x * 0.025 + fbm2(x * 0.01, y * 0.05, 5, 3) * 6)) * Math.abs(Math.sin(y * 0.08 + x * 0.004));
+      if (v > 0.7) S.add(i, j, [220, 255, 255], (v - 0.7) * 2.2 * (1 - (y - S.y0) / (H * 0.12 - S.y0)));
+    });
+    rays(S, sx, S.y0 - 300, [200, 250, 255], 0.3, 900, 40, Math.PI * 0.32, Math.PI * 0.68, 9);
+    // the drowned shrine, far off in the blue
+    const deep = C('#1a6a84'), tc = W * 0.62, tb = H * 0.6;
+    solid(S, tc - 380, tb - 330, tc + 520, tb + 30, (x, y) => {
+      const step = tb - y;
+      if (step < 0) return 0;
+      if (step < 60 && Math.abs(x - tc) < 360 - Math.floor(step / 20) * 30) return 1;         // stepped base
+      for (let c = 0; c < 9; c++) {                                                              // the colonnade
+        const cx = tc - 270 + c * 67, broken = c === 2 || c === 6 || c === 7, ch = broken ? 80 + hash(c, 3) * 90 : 240;
+        if (Math.abs(x - cx) < 13 && step < 60 + ch) return x > cx ? 3 : 2;
+        if (Math.abs(x - cx) < 18 && (Math.abs(step - 64) < 5 || (!broken && Math.abs(step - 60 - ch) < 6))) return 1;
+      }
+      const rx = (x - (tc - 120)) / 200, ry = step - 300;                                       // a slipped pediment
+      if (Math.abs(rx) < 1 && ry > -6 && ry < 60 * (1 - Math.abs(rx)) - (x - tc) * 0.06) return 1;
+      const gx = tc + 340;                                                                       // the bell gate
+      if ((Math.abs(x - gx + 85) < 9 || Math.abs(x - gx - 85) < 9) && step < 320) return 2;
+      if (Math.abs(x - gx) < 130 && step > 310 && step < 330 + (1 - Math.abs(x - gx) / 130) * 10) return 3;
+      const by = step - 200, bw = 16 + Math.max(0, 70 - by) * 0.4;
+      if (by > 0 && by < 70 && Math.abs(x - gx) < bw) return x > gx ? 2 : 3;
+      return 0;
+    }, deep, sx, C('#2a8aa0'), 0.35);
+    glow(S, tc + 340, tb - 240, 100, [140, 230, 255], 0.3);
+    mist(S, H * 0.55, 90, C('#2a90a8'), 0.4, 6);
+    const kelp = (base, col, colLit, seed, gap) => {
+      const rng = rngOf(seed);
+      for (let x = S.x0 + rng() * gap; x < S.x0 + S.w * PX; x += gap * (0.5 + rng())) {
+        const b = base(x) + 20, h = 120 + rng() * 200, ph = rng() * 6;
+        let px = x, py = b;
+        for (let t = 0.04; t <= 1; t += 0.04) {
+          const nx = x + Math.sin(t * 4 + ph) * 16 * t, ny = b - h * t;
+          line(S, px, py, nx, ny, col, 2);
+          if (rng() < 0.6) { const s = rng() < 0.5 ? -1 : 1; line(S, nx, ny, nx + s * 14 * (1.2 - t), ny - 6, colLit, 2); }
+          px = nx; py = ny;
+        }
+      }
+    };
+    const bed1 = x => H * 0.66 - fbm1(x * 0.004, 3) * 70;
+    kelp(bed1, C('#155a5a'), C('#2a7a6a'), 241, 120);
+    land(S, bed1, { top: C('#2a7a80'), mid: C('#1e5a6a'), low: C('#123e52'), sunX: sx, tex: 0.08, rim: C('#7ae0d8'), fog: C('#1a6a84'), fogT: 0.25, seed: 3 });
+    const bed2 = x => H * 0.77 - fbm1(x * 0.005, 5) * 60;
+    kelp(bed2, C('#0e4a46'), C('#1e6a56'), 242, 150);
+    land(S, bed2, { top: C('#3a8a80'), mid: C('#1e5a60'), low: C('#0c3444'), sunX: sx, tex: 0.1, rim: C('#9ef0e0'), seed: 5 });
+    // coral fans and anemones on the near reef
+    const rng = rngOf(14);
+    for (let x = S.x0 + rng() * 60; x < S.x0 + S.w * PX; x += 70 + rng() * 120) {
+      const y = bed2(x) + 6, col = rng() < 0.5 ? C('#ff7aa0') : C('#ffc46a');
+      branch(S, rng, x, y, 14 + rng() * 10, -Math.PI / 2, 2, 3, mix(col, C('#1e5a60'), 0.25), { spread: 0.55 });
+    }
+    const near = x => H * 0.87 - fbm1(x * 0.006, 7) * 40;
+    land(S, near, { top: C('#1e5a5a'), mid: C('#123e48'), low: C('#08243a'), sunX: sx, tex: 0.1, rim: C('#7ae0d8'), seed: 7 });
+    // a school of fish wheeling far off
+    for (let q = 0; q < 60; q++) { const a = q * 0.47, r = 30 + q * 2.4, x = W * 0.22 + Math.cos(a) * r * 1.7, y = H * 0.3 + Math.sin(a) * r * 0.6; S.putW(x, y, C('#0e3a50')); S.putW(x + PX, y, C('#0e3a50')); }
+    for (let q = 0; q < 220; q++) S.putW(S.x0 + hash(q, 11) * S.w * PX, S.y0 + hash(q, 12) * H, C('#bff0f0'), 0.6);
+  };
+
+  /* Howling Tundra: night under a full aurora; snow-capped peaks lit by the moon, pine forests, snowfields. */
+  SC.frost = (S, R) => {
+    const sx = W * R.sunPos[0], sy = H * R.sunPos[1];
+    sky(S, [[0, C('#060a1e')], [0.45, C('#16245a')], [0.8, C('#3a5a9a')], [1, C('#8ab0e0')]], S.y0, H * 0.62);
+    stars(S, 0.03, H * 0.6, 9);
+    // the aurora: curtains hanging from a slow wave, brighter at the hem
+    all(S, (i, j, x, y) => {
+      for (const [by, col, a, f, ph] of [[H * 0.12, [80, 255, 170], 0.55, 0.0022, 1.1], [H * 0.2, [90, 190, 255], 0.4, 0.003, 3.4], [H * 0.06, [190, 120, 255], 0.3, 0.0018, 5.2]]) {
+        const top = by + Math.sin(x * f + ph) * 60 + (fbm1(x * 0.01, ph * 10) - 0.5) * 50;
+        const d = y - top;
+        if (d < -10 || d > 170) continue;
+        const curtain = 0.4 + 0.6 * fbm1(x * 0.06 + ph, 3);
+        const v = d < 0 ? 1 + d / 10 : Math.exp(-d / 70);
+        S.add(i, j, col, a * v * curtain);
+      }
+    });
+    glow(S, sx, sy, 220, [200, 220, 255], 0.35);
+    moon(S, sx, sy, 34, C('#f4f8ff'), C('#5a6a9a'), -0.6, -0.4, 4);
+    const peaksF = x => H * 0.6 - ridged1(x * 0.0022, 41, 4) * 340;
+    land(S, peaksF, { top: C('#9ab0d8'), mid: C('#6a80b0'), low: C('#4a6090'), sunX: sx, facet: 0.7, litK: 3, shadow: 0.55, tex: 0.04, fog: C('#9ab4e0'), fogT: 0.3, rim: C('#ffffff'), rimW: 1, seed: 41,
+      snow: { line: H * 0.47, depth: 120, col: C('#f0f6ff'), shade: C('#9aaedc') } });
+    mist(S, H * 0.6, 50, C('#c8d8f4'), 0.5, 8);
+    const ridge = x => H * 0.67 - fbm1(x * 0.004, 43) * 80;
+    pines(S, ridge, { cell: 18, density: 0.8, hMin: 34, hMax: 70, col: C('#2a3a5a'), lit: C('#3a5078'), snow: C('#dce8ff'), sunX: sx, seed: 44, yOff: 8 });
+    land(S, ridge, { top: C('#c8d8f0'), mid: C('#90a8d0'), low: C('#6a84b4'), sunX: sx, tex: 0.04, rim: C('#ffffff'), seed: 43 });
+    const near = x => H * 0.78 - fbm1(x * 0.005, 45) * 60;
+    pines(S, near, { cell: 60, density: 0.55, hMin: 70, hMax: 130, col: C('#1a2440'), lit: C('#2a3a5c'), snow: C('#e8f0ff'), sunX: sx, seed: 46, yOff: 10 });
+    land(S, near, { top: C('#e8f0ff'), mid: C('#b0c4e4'), low: C('#7a90c0'), sunX: sx, tex: 0.04, rim: C('#ffffff'), seed: 45 });
+    for (let q = 0; q < 160; q++) { const x = S.x0 + hash(q, 2) * S.w * PX, y = near(x) + 4 + hash(q, 3) * 160; S.putW(x, y, C('#ffffff')); }
+  };
+
+  /* Thunder Roost: towering storm cells lit from within, a fork of lightning, roost spires crowned with storm crystals, rain curtains. */
+  SC.storm = (S, R) => {
+    const sx = W * R.sunPos[0], sy = H * R.sunPos[1];
+    sky(S, [[0, C('#05060f')], [0.5, C('#151838')], [1, C('#3a3470')]], S.y0, H * 0.7);
+    stars(S, 0.008, H * 0.3, 5);
+    moon(S, sx, sy, 26, C('#e8e4ff'), C('#3a3a6a'), -0.7, -0.3, 6);
+    // two storm cells: noise inside an anvil envelope, flickering light deep inside
+    for (const [ax, top, base, w, seed] of [[W * 0.78, H * 0.02, H * 0.5, 420, 13], [W * 0.14, H * 0.1, H * 0.48, 300, 14]]) {
+      each(S, ax - w * 1.1, top - 40, ax + w * 1.1, base + 20, (i, j, x, y) => {
+        const t = sat((base - y) / (base - top));
+        const half = t > 0.78 ? w * (0.55 + (t - 0.78) * 2.6) : w * (0.32 + t * 0.25);
+        const n = fbm2(x * 0.005, y * 0.007, seed, 4);
+        const edge = 1 - Math.abs(x - ax) / half;
+        const dens = edge * 1.1 + n - 0.7 - (t > 0.97 ? (t - 0.97) * 20 : 0);
+        if (dens <= 0) return;
+        const nl = fbm2((x - 14) * 0.005, (y - 20) * 0.007, seed, 4);
+        const lit = sat(0.45 + (n - nl) * 7);
+        let c = mix(C('#1a1a3c'), C('#6a64a8'), lit);
+        const core = Math.exp(-((x - ax + w * 0.1) ** 2 + (y - (base + top) / 2) ** 2) / (w * w * 0.25));
+        c = mix(c, C('#fff6b0'), core * 0.55 * fbm2(x * 0.02, y * 0.02, seed + 5, 2));
+        S.put(i, j, c, smooth(0, 0.08, dens));
+      });
+      // rain hanging under it
+      each(S, ax - w * 0.4, base, ax + w * 0.4, H * 0.95, (i, j, x, y) => { if (hash2(i + Math.floor((y - base) * 0.12), 0, seed) < 0.12 && hash2(i, j, seed + 2) < 0.6) S.add(i, j, [150, 150, 220], 0.12 * (1 - (y - base) / (H * 0.5))); });
+    }
+    // the bolt
+    { const rng = rngOf(99); const bolt = (x, y, len, ang, th, dep) => { for (let k = 0; k < 9; k++) { ang += (rng() - 0.5) * 0.7; const nx = x + Math.cos(ang) * len / 9, ny = y + Math.sin(ang) * len / 9; glowLine(nx, ny); line(S, x, y, nx, ny, C('#ffffff'), th); x = nx; y = ny; if (dep > 0 && rng() < 0.25) bolt(x, y, len * 0.4, ang + (rng() - 0.5) * 1.4, 1, dep - 1); } };
+      const glowLine = (x, y) => glow(S, x, y, 40, [200, 190, 255], 0.12);
+      bolt(W * 0.74, H * 0.48, 300, Math.PI * 0.55, 2, 2); }
+    // the roost: tall cracked spires with glowing storm crystals
+    const rng = rngOf(606), col = C('#3a3a6e');
+    for (let x = S.x0 + 100 + rng() * 120; x < S.x0 + S.w * PX; x += 240 + rng() * 260) {
+      const base = H * 0.64, h = 220 + rng() * 200, w = 30 + rng() * 22, lean = (rng() - 0.5) * 40, seed = rng() * 99;
+      each(S, x - w - 30, base - h - 40, x + w + 30, base, (i, j, px, py) => {
+        const t = (base - py) / h;
+        if (t > 1) return;
+        const cx = x + lean * t, hw = w * (1 - t * 0.45) + (fbm1(py * 0.05, seed) - 0.5) * 10;
+        if (Math.abs(px - cx) > hw) return;
+        let c = px > cx + hw * 0.2 ? mul(col, 0.7) : px < cx - hw * 0.6 ? mul(col, 1.25) : col;
+        if (fbm2(px * 0.05, py * 0.02, seed, 2) > 0.66) c = mul(c, 0.8);
+        S.put(i, j, mix(c, C('#4a4a88'), 0.25));
+      });
+      const tx = x + lean, ty = base - h;
+      glow(S, tx, ty - 16, 60, [255, 240, 120], 0.5);
+      each(S, tx - 10, ty - 36, tx + 10, ty, (i, j, px, py) => { if (Math.abs(px - tx) / 8 + Math.abs(py - ty + 18) / 18 < 1) S.put(i, j, px < tx ? C('#fff6b0') : C('#e0c84a')); });
+    }
+    const r1 = x => H * 0.66 - ridged1(x * 0.003, 51, 3) * 90;
+    land(S, r1, { top: C('#3a3a72'), mid: C('#2a2a58'), low: C('#1a1a3c'), sunX: sx, tex: 0.08, rim: C('#b8b0ff'), seed: 51, litK: 3 });
+    const r2 = x => H * 0.8 - ridged1(x * 0.004, 53, 3) * 70;
+    land(S, r2, { top: C('#262650'), mid: C('#1a1a3a'), low: C('#0c0c20'), sunX: sx, tex: 0.08, rim: C('#9a90e8'), seed: 53, litK: 3 });
+    // rain over everything
+    all(S, (i, j) => { const k = i + Math.floor(j * 0.35); if (hash(k, 71) < 0.05 && hash2(i, j, 72) < 0.5) S.add(i, j, [160, 160, 230], 0.18); });
+  };
+
+  /* Blight Fen: a sickly moon over a dead forest, mossy giants, swamp water that mirrors it all, glowing toadstools. */
+  SC.mire = (S, R) => {
+    const sx = W * R.sunPos[0], sy = H * R.sunPos[1];
+    sky(S, [[0, C('#080c06')], [0.5, C('#24301a')], [1, C('#7a8a40')]], S.y0, H * 0.62);
+    stars(S, 0.006, H * 0.3, 8, [220, 255, 180]);
+    glow(S, sx, sy, 320, [220, 255, 140], 0.35);
+    moon(S, sx, sy, 46, C('#eaffb0'), C('#5a6a30'), 0.6, -0.4, 8);
+    clouds(S, { y0: H * 0.2, y1: H * 0.42, scale: 0.003, cover: 0.42, col: C('#7a8a50'), shade: C('#2a3420'), lit: C('#c8e090'), lx: -1, ly: -0.3, seed: 18, alpha: 0.8 });
+    const far = x => H * 0.55 - fbm1(x * 0.004, 61) * 30;
+    const rng = rngOf(808), fc = C('#4a5a34');
+    for (let x = S.x0; x < S.x0 + S.w * PX; x += 30 + rng() * 50) branch(S, rng, x, far(x) + 6, 36 + rng() * 40, -Math.PI / 2 + (rng() - 0.5) * 0.25, 2, 3, fc, { spread: 0.6 });
+    land(S, far, { top: fc, mid: fc, low: fc, sunX: sx, tex: 0.02, seed: 61 });
+    mist(S, H * 0.55, 60, C('#a8c070'), 0.55, 9);
+    const mid = x => H * 0.64 - fbm1(x * 0.004, 63) * 50;
+    const dc = C('#1e2814'), moss = C('#6a8a3a');
+    for (let x = S.x0 + rng() * 100; x < S.x0 + S.w * PX; x += 220 + rng() * 260) {
+      const b = mid(x) + 20;
+      each(S, x - 30, b - 130, x + 30, b, (i, j, px, py) => { const u = (b - py) / 130, w = 10 + (1 - u) * (u < 0.2 ? 20 : 4); if (Math.abs(px - x) < w) S.put(i, j, dc); });
+      branch(S, rng, x, b - 120, 80 + rng() * 30, -Math.PI / 2 + (rng() - 0.5) * 0.4, 5, 4, dc, { spread: 0.8, moss });
+    }
+    land(S, mid, { top: C('#3a4a24'), mid: C('#2a3418'), low: C('#1a2210'), sunX: sx, tex: 0.08, rim: C('#b8d070'), seed: 63 });
+    mist(S, H * 0.68, 40, C('#a8c070'), 0.45, 10);
+    // the swamp: everything above, mirrored and stained green
+    water(S, H * 0.74, C('#1a2a14'), 0.45, 1.5);
+    const bank = x => H * 0.83 - fbm1(x * 0.006, 65) * 40;
+    land(S, bank, { top: C('#2a3a1a'), mid: C('#1a2410'), low: C('#0c1208'), sunX: sx, tex: 0.08, rim: C('#8aa050'), seed: 65 });
+    for (let x = S.x0 + 40; x < S.x0 + S.w * PX; x += 120 + hash(x | 0, 3) * 200) {
+      const y = bank(x);
+      glow(S, x, y - 10, 50, [170, 240, 90], 0.45);
+      for (let k = 0; k < 4; k++) {
+        const mx = x + (hash(k, x | 0) - 0.5) * 40, h = 6 + hash(k, (x | 0) + 1) * 14, cw = 5 + hash(k, (x | 0) + 2) * 6;
+        line(S, mx, y, mx, y - h, C('#c8d8a0'), 1);
+        each(S, mx - cw, y - h - cw * 0.6, mx + cw, y - h, (i, j, px, py) => { if (((px - mx) / cw) ** 2 + ((py - y + h) / (cw * 0.6)) ** 2 < 1) S.put(i, j, py < y - h - cw * 0.3 ? C('#d8ff8a') : C('#9ad050')); });
+      }
+    }
+    for (let q = 0; q < 60; q++) { const x = S.x0 + hash(q, 13) * S.w * PX, y = H * 0.45 + hash(q, 14) * H * 0.35; glow(S, x, y, 8, [190, 255, 120], 0.5); S.putW(x, y, C('#e8ffb0')); }
+  };
+
+  /* The Hollow Dark: deep space. Nebulae, a black eclipse with a ragged corona, a far spiral, shards of rock adrift with glowing seams. */
+  SC.void = (S, R) => {
+    const sx = W * R.sunPos[0], sy = H * R.sunPos[1];
+    sky(S, [[0, C('#020108')], [0.6, C('#0c0620')], [1, C('#24104a')]], S.y0, H * 0.8);
+    // nebula: two warped noise fields in violet and magenta, a cool blue rim
+    all(S, (i, j, x, y) => {
+      const wx = x * 0.0025 + fbm2(x * 0.002, y * 0.002, 3, 3) * 2, wy = y * 0.0035;
+      const a = fbm2(wx, wy, 81, 5), b = fbm2(wx + 5, wy + 2, 82, 5);
+      S.add(i, j, [120, 40, 255], smooth(0.5, 0.85, a) * 0.6);
+      S.add(i, j, [255, 60, 170], smooth(0.58, 0.9, b) * 0.5);
+      S.add(i, j, [60, 140, 255], smooth(0.62, 0.8, a * b * 1.8) * 0.35);
+    });
+    stars(S, 0.05, H * 0.85, 13);
+    // a far spiral galaxy
+    for (let q = 0; q < 500; q++) { const arm = q % 2, t = (q / 500) * 3.4, r = 6 + t * 30, a = t * 2.2 + arm * Math.PI + (hash(q, 5) - 0.5) * 0.5; const x = W * 0.16 + Math.cos(a) * r * Math.cos(-0.4) - Math.sin(a) * r * 0.42 * Math.sin(-0.4), y = H * 0.2 + Math.cos(a) * r * Math.sin(-0.4) + Math.sin(a) * r * 0.42 * Math.cos(-0.4); S.addW(x, y, arm ? [200, 170, 255] : [255, 200, 240], 0.7 - t * 0.15); }
+    glow(S, W * 0.16, H * 0.2, 40, [255, 230, 255], 0.7);
+    // the eclipse
+    glow(S, sx, sy, 380, [210, 150, 255], 0.35);
+    each(S, sx - 140, sy - 140, sx + 140, sy + 140, (i, j, x, y) => {
+      const d = Math.hypot(x - sx, y - sy), a = Math.atan2(y - sy, x - sx);
+      if (d < 54) { S.put(i, j, d > 51 ? C('#ffffff') : C('#04020a')); return; }
+      const flare = 56 + fbm1(a * 6 + 20, 4) * 70;
+      if (d < flare) S.add(i, j, [235, 200, 255], Math.pow(1 - (d - 54) / (flare - 54), 1.5) * 0.9);
+    });
+    // shards adrift at three depths, the nearest with glowing seams
+    for (const [n, sMin, sMax, fogT, seam, seed] of [[10, 16, 36, 0.6, false, 1], [7, 36, 70, 0.35, false, 2], [4, 70, 120, 0.1, true, 3]]) {
+      for (let q = 0; q < n; q++) {
+        const x = S.x0 + (q + hash(q, seed)) / n * S.w * PX, y = H * (0.15 + hash(q, seed + 9) * 0.38), s = sMin + (sMax - sMin) * hash(q, seed + 4);
+        if (Math.hypot(x - sx, y - sy) < s + 160) continue;
+        each(S, x - s * 1.6, y - s * 0.6, x + s * 1.6, y + s * 1.8, (i, j, px, py) => {
+          const u = (px - x) / (s * 1.5), top = y - s * 0.3 + Math.abs(u) * s * 0.2 + (fbm1(px * 0.05, q + seed) - 0.5) * s * 0.3;
+          const bot = y + s * 1.6 * (1 - Math.abs(u) ** 1.4) * (0.7 + fbm1(px * 0.04, q + seed + 3) * 0.5);
+          if (Math.abs(u) > 1 || py < top || py > bot) return;
+          let c = py - top < PX * 1.5 ? C('#b088ff') : px > x ? C('#2a1a4a') : C('#3a2660');
+          if (seam && Math.abs(fbm2(px * 0.012, py * 0.012, q, 2) - 0.5) < 0.015) c = C('#e0b0ff');
+          S.put(i, j, mix(c, C('#2a1450'), fogT));
+        });
+        if (seam) glow(S, x, y + s * 0.3, s * 1.4, [190, 120, 255], 0.18);
+      }
+    }
+    const cliffs = x => H * 0.68 - ridged1(x * 0.003, 87, 3) * 90;
+    land(S, cliffs, { top: C('#2a1a48'), mid: C('#1c1034'), low: C('#0c061a'), sunX: sx, tex: 0.1, rim: C('#c08aff'), seed: 87, litK: 3 });
+        const near = x => H * 0.82 - fbm1(x * 0.006, 89) * 40;
+    land(S, near, { top: C('#160c2a'), mid: C('#0c0618'), low: C('#04020a'), sunX: sx, tex: 0.1, rim: C('#9a6ae0'), seed: 89 });
+  };
+
+  /* Glimmer Deeps: a vast cave. A stalactite ceiling, light through holes in it, giant glowing crystal formations, stalagmites. */
+  SC.caverns = (S, R) => {
+    const sx = W * R.sunPos[0];
+    sky(S, [[0, C('#03080e')], [0.5, C('#0a2430')], [1, C('#1a5058')]], S.y0, H * 0.8);
+    all(S, (i, j, x, y) => S.put(i, j, mul(S.get(i, j), 0.75 + fbm2(x * 0.006, y * 0.01, 91, 4) * 0.5)));   // the far wall's rock
+    stars(S, 0.012, H * 0.75, 15, [160, 255, 240]);
+    for (const hx of [W * 0.3, W * 0.76]) { rays(S, hx, S.y0 - 60, [210, 255, 250], 0.38, 650, 16, Math.PI * 0.4, Math.PI * 0.6, 3); glow(S, hx, S.y0, 160, [190, 255, 245], 0.35); }
+    // crystal formations: clusters of hexagonal prisms with a lit face, a dark face and an inner glow
+    const crystal = (x, base, h, w, ang, fogT) => {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      each(S, x - h, base - h - w * 2, x + h, base + 4, (i, j, px, py) => {
+        const lx = (px - x) * ca + (py - base) * sa, ly = -(px - x) * sa + (py - base) * ca;
+        const t = -ly;
+        if (t < 0 || t > h + w * 1.6) return;
+        const hw = t > h ? w * (1 - (t - h) / (w * 1.6)) : w;
+        if (Math.abs(lx) > hw) return;
+        let c = lx < -hw * 0.35 ? C('#b8fff4') : lx > hw * 0.4 ? C('#2a8a90') : C('#5ad0c8');
+        c = mix(c, C('#e8fffc'), Math.max(0, 0.6 - t / h) * 0.4 * (lx < 0 ? 1 : 0.3));
+        S.put(i, j, mix(c, C('#1a5058'), fogT));
+      });
+    };
+    const rng = rngOf(2020);
+    for (const [n, hMin, hMax, fogT] of [[6, 100, 200, 0.55], [4, 180, 320, 0.25]]) {
+      for (let q = 0; q < n; q++) {
+        const x = S.x0 + (q + 0.2 + rng() * 0.6) / n * S.w * PX, base = H * 0.66;
+        glow(S, x, base - hMax * 0.5, hMax, [120, 255, 230], 0.2 * (1 - fogT));
+        for (let k = 0; k < 5; k++) { const h = (hMin + (hMax - hMin) * rng()) * (k === 2 ? 1 : 0.55 + rng() * 0.3); crystal(x + (k - 2) * 26, base, h, h * 0.11, (k - 2) * 0.22, fogT); }
+      }
+    }
+    const floor1 = x => H * 0.68 - fbm1(x * 0.004, 93) * 60;
+    // stalagmites rising off the first floor
+    for (let x = S.x0 + rng() * 40; x < S.x0 + S.w * PX; x += 40 + rng() * 110) {
+      const b = floor1(x) + 10, h = 40 + rng() * 120, w = h * (0.14 + rng() * 0.08);
+      each(S, x - w, b - h, x + w, b, (i, j, px, py) => { const u = (b - py) / h; if (Math.abs(px - x) < w * Math.pow(1 - u, 0.8)) S.put(i, j, px < x === sx < x ? C('#2a5a62') : C('#16343c')); });
+    }
+    land(S, floor1, { top: C('#2a5a62'), mid: C('#1a3e48'), low: C('#0e2630'), sunX: sx, tex: 0.1, rim: C('#9ff0e8'), seed: 93 });
+    const floor2 = x => H * 0.82 - fbm1(x * 0.005, 95) * 50;
+    land(S, floor2, { top: C('#1a3e48'), mid: C('#0e2630'), low: C('#041016'), sunX: sx, tex: 0.1, rim: C('#7ad8d0'), seed: 95 });
+    for (let x = S.x0 + rng() * 80; x < S.x0 + S.w * PX; x += 110 + rng() * 200) { const y = floor2(x) + 4; glow(S, x, y - 12, 44, [140, 255, 235], 0.4); for (let k = 0; k < 4; k++) crystal(x + (k - 1.5) * 7, y, 12 + rng() * 20, 3 + rng() * 2, (k - 1.5) * 0.35, 0); }
+    // the ceiling: a ragged lip with hanging stalactites, holes where the light comes in
+    const roof = x => H * 0.05 + Math.sin(x * 0.006 + 1) * 26 + fbm1(x * 0.02, 97) * 30;
+    all(S, (i, j, x, y) => {
+      const r = roof(x), cell = Math.floor(x / 34), cx = (cell + 0.5) * 34, hgt = Math.pow(hash(cell, 98), 2) * 150;
+      const spike = hgt * Math.max(0, 1 - Math.abs(x - cx) / (5 + hgt * 0.12));
+      if (y > r + spike) return;
+      if ((Math.abs(x - W * 0.3) < 46 || Math.abs(x - W * 0.76) < 38) && y < r - 4) return;
+      S.put(i, j, y > r + spike - PX * 1.5 ? C('#1a4a50') : x > cx ? C('#040c12') : C('#0a1a22'));
+    });
+  };
+
+  /* Bone Dunes: a vast sun, heat shimmer, sharp-crested dunes with lit windward and shadowed slip faces,
+     the half-buried skeleton of a colossal king, a stepped pyramid and obelisks in the haze. */
+  SC.dunes = (S, R) => {
+    const sx = W * R.sunPos[0], sy = H * R.sunPos[1];
+    sky(S, [[0, C('#2a1438')], [0.4, C('#8a4a5a')], [0.7, C('#e8905a')], [1, C('#f8d08a')]], S.y0, H * 0.6);
+    glow(S, sx, sy, 600, [255, 200, 130], 0.4, 2.4);
+    disc(S, sx, sy, 52, C('#fff6d8'), C('#ffe0a0'));
+    for (let k = 0; k < 7; k++) { const y = H * (0.34 + k * 0.032); each(S, S.x0, y - 3, S.x0 + S.w * PX, y + 3, (i, j, x) => S.add(i, j, [255, 220, 170], 0.08 * (0.5 + 0.5 * Math.sin(x * 0.01 + k)))); }
+    clouds(S, { y0: H * 0.06, y1: H * 0.24, scale: 0.0025, stretch: 6, cover: 0.38, col: C('#ffd8b8'), shade: C('#a86a7a'), lit: C('#fff4e0'), lx: 1, ly: 0, seed: 22, alpha: 0.85 });
+    const haze = C('#e8a87a'), base = H * 0.54;
+    solid(S, W * 0.06, base - 170, W * 0.34, base, (x, y) => { const k = Math.floor((base - y) / 27); return Math.abs(x - W * 0.2) < 150 - k * 25 ? (x > W * 0.2 ? 2 : 1) : 0; }, C('#b87a5a'), sx, haze, 0.45);
+    for (const [ox, h] of [[W * 0.44, 150], [W * 0.49, 110], [W * 0.92, 170]]) solid(S, ox - 14, base - h - 16, ox + 14, base, (x, y) => { const t = (base - y); const w = t > h ? 8 * (1 - (t - h) / 16) : 12 - t / h * 4; return Math.abs(x - ox) < w ? (x > ox ? 2 : 1) : 0; }, C('#b87a5a'), sx, haze, 0.45);
+    const dune = (li, x) => { const period = 620 - li * 110, amp = 70 - li * 12, u = (((x + li * 211) / period) % 1 + 1) % 1, saw = u < 0.75 ? smooth(0, 1, u / 0.75) : 1 - smooth(0, 1, (u - 0.75) / 0.25) * 0.85; return H * (0.6 + li * 0.12) - saw * amp - Math.sin(x * 0.0021 + li) * 26 - fbm1(x * 0.004, li + 50) * 30; };
+    const sand = [[C('#e8b07a'), C('#d0905e'), C('#b87448')], [C('#d89a62'), C('#b8784a'), C('#8a5434')], [C('#c07c4a'), C('#94583a'), C('#5a3222')]];
+    for (let li = 0; li < 3; li++) {
+      if (li === 1) {
+        // the buried king: spine, ribs and a crowned skull, in pixel bone
+        const bone = C('#f0e0c0'), shade = C('#b8a080'), x0 = W * 0.6, by = dune(0, x0) + 40;
+        const spine = t => [x0 + t * 520, by - Math.sin(t * Math.PI) * 120 - t * 10];
+        for (let t = 0; t < 1; t += 0.01) { const [a, b] = spine(t), [c, d] = spine(t + 0.01); line(S, a, b, c, d, bone, 3); }
+        for (let k = 1; k < 11; k++) {
+          const t = k / 11, [x, y] = spine(t), L = 150 * Math.sin(t * Math.PI) + 40;
+          for (const s of [-1, 1]) { let px = x, py = y; for (let u = 0.05; u <= 1; u += 0.05) { const nx = x + s * L * (Math.sin(u * 2.4) * 0.6), ny = y + L * (u * u * 0.95 - Math.sin(u * 3) * 0.05); line(S, px, py, nx, ny, s < 0 ? shade : bone, 2); px = nx; py = ny; } }
+        }
+        const kx = x0 - 70, ky = by - 70;
+        each(S, kx - 120, ky - 120, kx + 70, ky + 60, (i, j, x, y) => {
+          const d = ((x - kx) / 60) ** 2 + ((y - ky) / 48) ** 2, jaw = x < kx - 40 && x > kx - 112 && y > ky && y < ky + 34 - (kx - 40 - x) * 0.25;
+          const horn = [-0.9, -0.5, -0.1].some(a => { const ax = kx + Math.cos(a - Math.PI / 2) * 50, ay = ky + Math.sin(a - Math.PI / 2) * 44, ux = Math.cos(a - Math.PI / 2), uy = Math.sin(a - Math.PI / 2); const t = (x - ax) * ux + (y - ay) * uy, n = Math.abs(-(x - ax) * uy + (y - ay) * ux); return t > 0 && t < 44 && n < 6 * (1 - t / 44); });
+          if (d > 1 && !jaw && !horn) return;
+          let c = x > kx + 10 ? shade : bone;
+          if (((x - kx + 22) / 13) ** 2 + ((y - ky + 6) / 15) ** 2 < 1) c = C('#4a2a22');
+          S.put(i, j, c);
+        });
+      }
+      const [top, mid, low] = sand[li];
+      land(S, x => dune(li, x), { top, mid, low, sunX: sx, facet: 0.25, litK: 6, shadow: 0.55, tex: 0.03, rim: C('#fff0c8'), rimW: 1, fog: haze, fogT: 0.3 - li * 0.12, seed: 100 + li, depth: 200 });
+      // wind ripples on the dune faces
+      each(S, S.x0, H * 0.4, S.x0 + S.w * PX, H, (i, j, x, y) => { const d = y - dune(li, x); if (d > 6 && d < 120 && Math.sin((x * 0.9 + y * 2.2) * 0.12 + fbm1(x * 0.01, li) * 4) > 0.93 && (li === 2 || dune(li + 1, x) > y)) S.put(i, j, mul(S.get(i, j), 0.9)); });
+    }
+    each(S, S.x0, H * 0.5, S.x0 + S.w * PX, H, (i, j, x, y) => S.put(i, j, C('#f0c090'), 0.12 * fbm2(x * 0.004, y * 0.02, 7, 3)));
+  };
+
+  /* Sky Sanctum: above a sea of cloud at sunset. A haloed sun, golden rays, floating spires with golden domes. */
+  SC.citadel = (S, R) => {
+    const sx = W * R.sunPos[0], sy = H * R.sunPos[1];
+    sky(S, [[0, C('#140c38')], [0.4, C('#4a3088')], [0.75, C('#c87aa8')], [1, C('#f8c0b8')]], S.y0, H * 0.62);
+    stars(S, 0.012, H * 0.4, 21, [255, 240, 230]);
+    rays(S, sx, sy, [255, 230, 190], 0.28, 800, 22, -Math.PI, Math.PI, 12);
+    glow(S, sx, sy, 300, [255, 220, 180], 0.4);
+    each(S, sx - 320, sy - 320, sx + 320, sy + 320, (i, j, x, y) => { const d = Math.hypot(x - sx, y - sy); if (Math.abs(d - 120) < PX * 0.6) S.add(i, j, [255, 240, 190], 0.3); });
+    disc(S, sx, sy, 44, C('#fff6e0'), C('#ffe4b0'));
+    clouds(S, { y0: H * 0.26, y1: H * 0.44, scale: 0.0032, cover: 0.45, col: C('#f8c8d8'), shade: C('#7a5aa0'), lit: C('#fff4e8'), lx: 0, ly: -1, seed: 31 });
+    const spire = (x, by, s, fogT) => {
+      const stone = C('#c8b8e8'), gold = C('#ffd27a'), fog = C('#a088c8');
+      each(S, x - 100 * s, by - 290 * s, x + 100 * s, by + 130 * s, (i, j, px, py) => {
+        const dx = px - x, up = by - py;
+        let c = null;
+        if (up < 0) { const u = Math.abs(dx) / (90 * s); if (u < 1 && -up < 120 * s * (1 - u) * (0.7 + fbm1(px * 0.05, 3) * 0.5)) c = dx > 0 ? C('#6a5a90') : C('#8a7ab0'); }
+        for (const [ox, h, w] of [[-50, 140, 22], [0, 240, 32], [50, 160, 22]]) {
+          const tx = x + ox * s, th = h * s, tw = w * s / 2, ddx = px - tx;
+          if (up >= 0 && up < th && Math.abs(ddx) < tw) { c = ddx > tw * 0.3 ? mul(stone, 0.78) : stone; if (Math.abs(ddx) < 2 && (up % (th / 4)) < 6 * s) c = gold; }
+          const dr = tw * 1.25;
+          if (up >= th && ddx * ddx + (up - th) ** 2 < dr * dr) c = ddx > dr * 0.3 ? C('#d8a050') : gold;
+          if (Math.abs(ddx) < 1.5 && up >= th + dr && up < th + dr + 24 * s) c = gold;
+        }
+        if (c) S.put(i, j, mix(c, fog, fogT));
+      });
+      glow(S, x, by - 120 * s, 150 * s, [255, 230, 160], 0.18 * (1 - fogT));
+    };
+    spire(W * 0.32, H * 0.36, 0.45, 0.6); spire(W * 0.14, H * 0.48, 0.7, 0.45); spire(W * 0.68, H * 0.52, 0.5, 0.5); spire(W * 0.86, H * 0.42, 0.9, 0.3);
+    // the cloud sea: billowing tops lit from above, lilac in their folds
+    const sea = (li, x) => H * (0.58 + li * 0.12) - (fbm1(x * 0.003, 40 + li) - 0.5) * 120 - Math.abs(Math.sin(x * (0.018 - li * 0.003) + li)) * (30 - li * 6);
+    const tones = [[C('#f8e0f0'), C('#c8a8d8'), C('#9a80c0')], [C('#f0d0e8'), C('#a888c8'), C('#7a60a8')], [C('#e0c0e0'), C('#8a70b0'), C('#5a4888')]];
+    for (let li = 0; li < 3; li++) {
+      const [top, mid, low] = tones[li];
+      land(S, x => sea(li, x), { top, mid, low, sunX: sx, facet: 0, litK: 0.6, shadow: 0.9, tex: 0.12, rim: C('#fff8f0'), rimW: 2, depth: 90, seed: 200 + li });
+    }
+  };
+
+  /* ------------------------------------------------------------ entry */
+  function render(realm, view) {
+    const scene = SC[realm.id];
+    if (!scene) return null;
+    const w = Math.max(1, Math.ceil(view.w / PX)), h = Math.max(1, Math.ceil(view.h / PX));
+    const S = surface(w, h, view.x0, view.y0);
+    scene(S, realm);
+    // the abyss under the islands: everything sinks to the deepest hill colour
+    const deep = mul(C(realm.hills[2]), 0.45);
+    each(S, S.x0, H * 0.8, S.x0 + w * PX, S.y0 + h * PX, (i, j, x, y) => S.put(i, j, deep, sat((y - H * 0.8) / (S.y0 + h * PX - H * 0.8)) * 0.9));
+    // the frame's edges fall away so the eye stays on the fight
+    const cx = view.x0 + view.w / 2, cy = view.y0 + view.h / 2, rr = Math.hypot(view.w, view.h) / 2;
+    all(S, (i, j, x, y) => { const d = Math.hypot(x - cx, y - cy) / rr; if (d > 0.5) { const k = 1 - (d - 0.5) * 0.7; S.R[j * w + i] *= k; S.G[j * w + i] *= k; S.B[j * w + i] *= k; } });
+    return toCanvas(S);
+  }
+  return { render, PX };
+})();

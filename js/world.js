@@ -569,6 +569,18 @@ const Backdrop = (() => {
     g.setTransform(pxScale, 0, 0, pxScale, -view.x0 * pxScale, -view.y0 * pxScale);
     const x0 = view.x0, x1 = view.x0 + view.w, y0 = view.y0, y1 = view.y0 + view.h;
 
+    // pixel-art realms: painted per pixel at low resolution, then scaled up with hard edges
+    if (typeof Pixelscape !== 'undefined') {
+      const art = Pixelscape.render(realm, view);
+      if (art) {
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.imageSmoothingEnabled = false;
+        g.drawImage(art, 0, 0, art.width * Pixelscape.PX * pxScale, art.height * Pixelscape.PX * pxScale);
+        sand = null;
+        return canvas;
+      }
+    }
+
     // sky
     const sky = g.createLinearGradient(0, y0, 0, y1);
     sky.addColorStop(0, realm.sky[0]);
