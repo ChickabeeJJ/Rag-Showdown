@@ -125,6 +125,7 @@ const Game = (() => {
   function setRealm(i) {
     const def = typeof i === 'object' ? i : null;
     realmIdx = def ? 3 : i; realm = def || REALMS[i];
+    Fighter.SUN = { x: W * realm.sunPos[0], y: H * realm.sunPos[1], rim: mixHex(realm.sun || '#ffe2b0', realm.top, 0.35) };
     amb.setRealm(realm, view);
     Sfx.setRealm(realmIdx);
     hooks.onRealm && hooks.onRealm(realmIdx);
@@ -1898,6 +1899,7 @@ const Game = (() => {
       fx.burst(o.px, o.py, col, o.quiet ? 4 : 12, 260);
       fx.burst(o.px, o.py, '#ffffff', o.quiet ? 2 : 5, 200, { life: 0.2 });
       if (!o.quiet) fx.stars(o.px, o.py, col, K > 600 ? 5 : 3, K > 600 ? 380 : 260);
+      if (!o.quiet) { fx.sparks(o.px, o.py, o.dirX || 1, (o.dirY || 0) - (o.lift || 0) * 0.6, col, K > 600 ? 8 : 5, K > 600 ? 900 : 700); fx.impact(o.px, o.py, K > 600); }
       Sfx.impact(o.el, K > 600);
     }
     if (Save.data.settings.numbers && dmg >= 0.5) {
@@ -5167,6 +5169,12 @@ const Game = (() => {
         if (f.hp <= 0) kill(f, null, 0, -200, P.PELVIS);
       }
       f.update(tdt(f), islands, zoneForce);
+      if (f.landPuff) {
+        // landing dust: hard pixel puffs that roll out to both sides along the ground
+        const r = f.root, k = f.landPuff, col = mixHex(realm.top, '#ffffff', 0.35);
+        for (let i = 0; i < 4 + Math.round(k * 6); i++) { const sd = i % 2 ? 1 : -1; fx.add({ kind: 'pixel', x: r.x + sd * rand(4, 14), y: r.y - rand(1, 5), vx: sd * rand(60, 200) * (0.6 + k), vy: -rand(10, 60), drag: 5, g: 120, color: i % 3 ? col : '#ffffff', size: rand(3, 5.5), life: rand(0.2, 0.38), add: false }); }
+        f.landPuff = 0;
+      }
       if (f.isPlayer && vineSwing) updateVineSwing(f, dt);
       if (f.decor) {
         f.hp = f.maxHp;
@@ -5651,6 +5659,20 @@ const Game = (() => {
     };
     c.save();
     c.lineCap = 'round'; c.lineJoin = 'round';
+    // smear frames: for the first beats of the cut, a solid crescent along the newest part of
+    // the arc (hard-edged and outlined by the pixel pass), the classic animation smear
+    if (u < 0.5 && n >= 3) {
+      c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+      c.fillStyle = L.dark ? L.body : mixHex(L.edge, '#ffffff', 0.45);
+      const i0 = Math.max(1, Math.floor(n * 0.4));
+      for (let i = i0; i < n; i++) {
+        const k = (i - i0 + 1) / (n - i0), k0 = (i - i0) / (n - i0);
+        const w = L.w * (finisher ? 0.8 : 0.55);
+        const ax = lerp(tr[i - 1].x, tr[i - 1].ix, w * k0), ay = lerp(tr[i - 1].y, tr[i - 1].iy, w * k0);
+        const bx = lerp(tr[i].x, tr[i].ix, w * k), by = lerp(tr[i].y, tr[i].iy, w * k);
+        c.beginPath(); c.moveTo(tr[i - 1].x, tr[i - 1].y); c.lineTo(tr[i].x, tr[i].y); c.lineTo(bx, by); c.lineTo(ax, ay); c.closePath(); c.fill();
+      }
+    }
     // after-images: the same arc a beat behind, thinner and fainter
     for (let e = L.echo; e >= 0; e--) {
       const off = e * 1;

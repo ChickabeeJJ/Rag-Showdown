@@ -33,6 +33,20 @@ const ROOT_G = 2700;
 const BODY_G = 2700;
 
 class Fighter {
+  // the world-space point light comes from (the realm's sun), and the realm's rim-light tint
+  static SUN = { x: 1200, y: 200, rim: '#ffd7a0' };
+  static _ramps = new Map();
+  // a 3-step ramp for a body colour: shadows shift cool, highlights warm, rim in realm light
+  static ramp(col) {
+    const key = col + Fighter.SUN.rim;
+    let R = Fighter._ramps.get(key);
+    if (!R) {
+      R = { dark: mixHex(col, '#2a2450', 0.36), hi: mixHex(col, '#fff6e0', 0.45), rim: mixHex(col, Fighter.SUN.rim, 0.7) };
+      if (Fighter._ramps.size > 400) Fighter._ramps.clear();
+      Fighter._ramps.set(key, R);
+    }
+    return R;
+  }
   constructor(o) {
     this.s = o.scale || 1;
     this.facing = o.facing || 1;
@@ -241,6 +255,7 @@ class Fighter {
           const impact = r.vy;
           r.y = pl.top; r.vy = 0; r.grounded = true; r.plat = pl; r.jumps = 0;
           if (!wasGrounded && impact > 900) this.landT = Math.min(1, impact / 2000);
+          if (!wasGrounded && impact > 520) this.landPuff = Math.min(1, impact / 1800);   // the game kicks up dust
           break;
         }
       }
@@ -750,13 +765,40 @@ class Fighter {
     const baseBody = stopped ? '#a3a3ab' : gold ? '#e2b13c' : this.body, baseShade = stopped ? '#86868e' : gold ? '#a8741c' : this.shade;
     const body = fl > 0 ? mixHex(baseBody, '#ffffff', fl) : baseBody;
     const shade = fl > 0 ? mixHex(baseShade, '#ffffff', fl) : baseShade;
-    const seg = (a, b, w, col) => {
-      ctx.strokeStyle = col; ctx.lineWidth = w * s;
-      ctx.beginPath(); ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); ctx.stroke();
+    // key light from the realm's sun, a realm-tinted rim on the far side
+    const ch = pts[P.NECK], SUN = Fighter.SUN;
+    let lx = SUN.x - ch.x, ly = SUN.y - ch.y; const ll = Math.hypot(lx, ly) || 1; lx /= ll; ly /= ll;
+    const shaded = !stopped && fl < 0.5;
+    // a limb as a lit capsule: cool shadow ramp underneath, base tone shifted toward the light,
+    // a warm highlight along the lit edge and a thin rim of realm light on the dark edge
+    // limbs are drawn in groups, pass by pass (all shadows, then base tones, then light), so a
+    // joint never gets a dark seam cut across it by the next segment's shadow
+    const segs = list => {
+      if (!shaded) { for (const [a, b, w, col] of list) { const A = typeof a === 'number' ? pts[a] : a, B = typeof b === 'number' ? pts[b] : b; ctx.strokeStyle = col; ctx.lineWidth = w * s; ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke(); } return; }
+      for (let pass = 0; pass < 4; pass++) for (const [a, b, w, col] of list) {
+        const A = typeof a === 'number' ? pts[a] : a, B = typeof b === 'number' ? pts[b] : b, W0 = w * s, R = Fighter.ramp(col);
+        let nx = -(B.y - A.y), ny = B.x - A.x; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        if (nx * lx + ny * ly < 0) { nx = -nx; ny = -ny; }
+        let c, wd, o;
+        if (pass === 0) { c = R.dark; wd = W0; o = 0; }
+        else if (pass === 1) { c = col; wd = W0 * 0.7; o = W0 * 0.14; }
+        else if (pass === 2) { if (W0 <= 7) continue; c = R.hi; wd = W0 * 0.24; o = W0 * 0.3; }
+        else { if (W0 <= 8) continue; c = R.rim; wd = W0 * 0.16; o = -W0 * 0.4; }
+        ctx.strokeStyle = c; ctx.lineWidth = wd;
+        ctx.beginPath(); ctx.moveTo(A.x + nx * o, A.y + ny * o); ctx.lineTo(B.x + nx * o, B.y + ny * o); ctx.stroke();
+      }
     };
+    const seg = (a, b, w, col) => segs([[a, b, w, col]]);
     // back limbs in the shade tone
-    seg(2, 9, 13, shade); seg(9, 10, 11, shade);
-    seg(1, 5, 11, shade); seg(5, 6, 9.5, shade);
+    segs([[2, 9, 13, shade], [9, 10, 11, shade]]);
+    // spirit tamers wear the bonded spirit's colours: a tunic, a belt and dark boots
+    const dressed = (this.isPlayer || this.kind === 'rival') && !stopped && !gold;
+    const part = (a, b, t) => ({ x: lerp(pts[a].x, pts[b].x, t), y: lerp(pts[a].y, pts[b].y, t) });
+    const cloth = dressed ? (fl > 0 ? mixHex(this.outfit || mixHex(this.capeColor || this.accent, '#241c38', 0.45), '#ffffff', fl) : this.outfit || mixHex(this.capeColor || this.accent, '#241c38', 0.45)) : null;
+    const boot = fl > 0 ? mixHex('#2c2440', '#ffffff', fl) : '#2c2440';
+    if (dressed) segs([[part(9, 10, 0.45), 10, 11.5, mixHex(boot, '#000000', 0.15)]]);
+    segs([[1, 5, 11, shade], [5, 6, 9.5, shade]]);
+    if (dressed) segs([[1, part(1, 5, 0.62), 12, mixHex(cloth, '#000000', 0.18)]]);
     // Simple solid-colour wrist bands: use the fighter's element colour, no gradients or trim.
     const cuff = (e, h, col) => {
       const brute = this.kind === 'brute';
@@ -778,17 +820,38 @@ class Fighter {
     ctx.fillStyle = shade;
     ctx.beginPath(); ctx.arc(pts[P.BHAND].x, pts[P.BHAND].y, 5.3 * s, 0, TAU); ctx.fill();
     // torso: thick capsule with a slightly narrower waist
-    seg(1, 2, 22, body);
-    // front leg
-    seg(2, 7, 13.5, body); seg(7, 8, 11.5, body);
+    // torso and front leg, lit as one piece
+    segs([[1, 2, 22, body], [2, 7, 13.5, body], [7, 8, 11.5, body]]);
+    if (dressed) {
+      segs([[part(1, 2, 0.12), part(1, 2, 0.92), 23, cloth], [part(2, 7, 0), part(2, 7, 0.32), 14.5, cloth]]);
+      // the belt: a flat band across the waist (perpendicular to the spine), not a round blob
+      const wb = part(1, 2, 0.84), N = pts[1], Pv = pts[2];
+      let bx = -(Pv.y - N.y), by = Pv.x - N.x; const bl = Math.hypot(bx, by) || 1; bx *= 11.5 * s / bl; by *= 11.5 * s / bl;
+      ctx.lineCap = 'butt'; segs([[{ x: wb.x - bx, y: wb.y - by }, { x: wb.x + bx, y: wb.y + by }, 4.5, bandColor]]); ctx.lineCap = 'round';
+      segs([[part(7, 8, 0.45), 8, 12.5, boot]]);
+    }
     // head: rounded block
     const hd = pts[P.HEAD];
     ctx.fillStyle = body;
     const hr = HEAD_R * s;
-    if (this.kind !== 'mite') { ctx.beginPath(); ctx.roundRect(hd.x - hr, hd.y - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fill(); }   // the Mite is all shell
+    if (this.kind !== 'mite') {   // the Mite is all shell
+      if (shaded) {
+        const R = Fighter.ramp(body);
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(hd.x - hr, hd.y - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fillStyle = R.dark; ctx.fill(); ctx.clip();
+        ctx.fillStyle = body; ctx.beginPath(); ctx.roundRect(hd.x - hr * 0.86 + lx * hr * 0.2, hd.y - hr * 0.9 + ly * hr * 0.2, hr * 1.72, hr * 1.8, hr * 0.7); ctx.fill();
+        ctx.fillStyle = R.hi; ctx.beginPath(); ctx.arc(hd.x + lx * hr * 0.62, hd.y + ly * hr * 0.62, hr * 0.3, 0, TAU); ctx.fill();
+        ctx.strokeStyle = R.rim; ctx.lineWidth = hr * 0.22;
+        const ra = Math.atan2(-ly, -lx);
+        ctx.beginPath(); ctx.arc(hd.x, hd.y, hr * 0.98, ra - 0.7, ra + 0.7); ctx.stroke();
+        ctx.restore();
+      } else { ctx.beginPath(); ctx.roundRect(hd.x - hr, hd.y - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fill(); }
+    }
+    if (this.isPlayer || this.kind === 'rival') this.drawFace(ctx, hd, hr, time);
     this.drawHeadgear(ctx, hd, time);
     // front arm on top
-    seg(1, 3, 11, body); seg(3, 4, 9.5, body);
+    segs([[1, 3, 11, body], [3, 4, 9.5, body]]);
+    if (dressed) segs([[1, part(1, 3, 0.62), 12, cloth]]);   // sleeve
     cuff(P.FELB, P.FHAND, bandColor);
     // Keep the leading hand visibly attached to the forearm during fast attacks.
     ctx.fillStyle = body;
@@ -803,6 +866,31 @@ class Fighter {
 
     this.drawStatus(ctx, time, fade, seg, hd, hr);
     ctx.globalAlpha = 1;
+  }
+
+  // a pixel face for spirit tamers: eyes built from whole buffer pixels (u = one pixel in world
+  // units), with a highlight, a blink, and expressions for attacking, hurt and knocked out
+  drawFace(ctx, hd, hr, time) {
+    const T = ctx.getTransform(), u = 1 / (Math.hypot(T.a, T.b) || 1), f = this.facing;
+    const q = v => Math.round(v / u) * u;
+    const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(q(x), q(y), w * u, h * u); };
+    const ink = '#1a1426', ey = hd.y + hr * 0.02;
+    const eyes = [hd.x + f * hr * 0.12, hd.x + f * hr * 0.62];
+    const st = this.mode === 'dead' ? 'ko' : (this.mode === 'tumble' || this.flash > 0.35) ? 'hurt' : this.action ? 'fight' : 'idle';
+    const blink = st === 'idle' && ((time + (this.seedT || (this.seedT = Math.random() * 5))) % 3.6) < 0.12;
+    for (let k = 0; k < 2; k++) {
+      const ex = eyes[k] - u;
+      if (st === 'ko') { px(ex - u, ey - u, 1, 1, ink); px(ex + u, ey - u, 1, 1, ink); px(ex, ey, 1, 1, ink); px(ex - u, ey + u, 1, 1, ink); px(ex + u, ey + u, 1, 1, ink); }
+      else if (st === 'hurt') { const d = (k ? 1 : -1) * f; px(ex - u, ey, 3, 1, ink); px(ex + d * u, ey - u, 1, 1, ink); px(ex + d * u, ey + u, 1, 1, ink); }
+      else if (blink) px(ex - u, ey + u, 3, 1, ink);
+      else if (st === 'fight') {
+        px(ex, ey, 2, 2, ink); px(ex + (f > 0 ? u : 0), ey, 1, 1, '#ffffff');
+        const inner = k === 0 ? f : -f;   // brows slope down toward the nose
+        px(ex - u, ey - 2 * u - (inner < 0 ? u : 0), 2, 1, ink); px(ex + u, ey - 2 * u - (inner > 0 ? u : 0), 2, 1, ink);
+      } else { px(ex, ey - u, 2, 3, ink); px(ex + (f > 0 ? u : 0), ey - u, 1, 1, '#ffffff'); }
+    }
+    if (st === 'fight') px(hd.x + f * hr * 0.38 - u, ey + hr * 0.5, 3, 1, ink);
+    else if (st === 'hurt' || st === 'ko') px(hd.x + f * hr * 0.38 - u, ey + hr * 0.45, 2, 2, ink);
   }
 
   /* status visuals: each effect reads at a glance and differs in shape, not just colour */
@@ -1407,7 +1495,11 @@ class Fighter {
   }
 
   drawCape(ctx) {
-    const c = this.cape;
+    // cloth animates on twos (12 fps): a stepped snapshot of the chain, held relative to its
+    // anchor so it never comes loose from the shoulders between steps
+    const live = this.cape, fr = Math.floor(performance.now() / 83);
+    if (this._capeF !== fr || !this._capeRel) { this._capeF = fr; this._capeRel = live.map(p => ({ x: p.x - live[0].x, y: p.y - live[0].y })); }
+    const c = this._capeRel.map(p => ({ x: p.x + live[0].x, y: p.y + live[0].y }));
     ctx.fillStyle = this.capeColor || (this.stopT > 0 ? '#b8b8c0' : this.accent);
     ctx.beginPath();
     const w0 = 8 * this.s;

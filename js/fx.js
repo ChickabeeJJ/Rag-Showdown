@@ -39,6 +39,19 @@ class FX {
     }
   }
 
+  // directional hit sparks: hard-edged shards sprayed along the hit, white-hot and element-tinted
+  sparks(x, y, dx, dy, color, n = 5, speed = 760) {
+    const base = Math.atan2(dy, dx || 1e-4);
+    for (let i = 0; i < n; i++) {
+      const a = base + rand(-0.6, 0.6), v = rand(0.45, 1) * speed;
+      this.add({ kind: 'shard', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 7, color: i % 2 ? color : '#ffffff', size: rand(2, 3.2), life: rand(0.1, 0.2), add: false });
+    }
+  }
+  // a one-beat four-point impact star at the contact point
+  impact(x, y, big = false) {
+    this.add({ kind: 'impact', x, y, size: big ? 34 : 22, life: big ? 0.11 : 0.08, color: '#ffffff', add: false, rot: rand(-0.3, 0.3) });
+  }
+
   soul(x, y, color, size = 11) {
     this.add({ kind: 'soul', x, y, vx: rand(-20, 20), vy: -130, drag: 0.4, color, size, life: 1.4, rot: rand(0, 6), add: true });
   }
@@ -122,6 +135,16 @@ class FX {
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
         ctx.strokeStyle = p.color; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.arc(0, 18, 36, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'shard') {
+        const sp = Math.hypot(p.vx, p.vy) || 1, L = Math.max(p.size * 1.5, sp * 0.03);
+        ctx.globalAlpha = 1; ctx.strokeStyle = p.color; ctx.lineWidth = p.size; ctx.lineCap = 'butt';
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx / sp * L, p.y - p.vy / sp * L); ctx.stroke();
+      } else if (p.kind === 'impact') {
+        const r = p.size * (0.55 + 0.45 * a), w = r * 0.22;
+        ctx.globalAlpha = 1;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(w, -w); ctx.lineTo(r, 0); ctx.lineTo(w, w); ctx.lineTo(0, r); ctx.lineTo(-w, w); ctx.lineTo(-r, 0); ctx.lineTo(-w, -w); ctx.closePath(); ctx.fill();
         ctx.restore();
       } else if (p.kind === 'pixel') {
         ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
