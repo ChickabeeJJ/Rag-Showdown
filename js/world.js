@@ -576,9 +576,15 @@ const Backdrop = (() => {
     sky.addColorStop(1, realm.sky[2]);
     g.fillStyle = sky; g.fillRect(x0, y0, view.w, view.h);
 
-    // stars in dark realms
+    const SC = typeof SCENES !== 'undefined' ? SCENES[realm.id] : null;
     const rng = mulberry32(realm.id.length * 977);
-    if (['void', 'storm', 'verdant', 'frost', 'citadel', 'caverns'].includes(realm.id)) {
+    // a wide glow along the horizon: the light the sky is lit by
+    { const hg = g.createRadialGradient(W * realm.sunPos[0], H * 0.56, 0, W * realm.sunPos[0], H * 0.56, 1100);
+      hg.addColorStop(0, rgba(realm.sky[2], 0.35)); hg.addColorStop(1, rgba(realm.sky[2], 0));
+      g.fillStyle = hg; g.fillRect(x0, y0, view.w, view.h); }
+
+    // stars in dark realms (scenes paint their own)
+    if (!SC && ['void', 'storm', 'verdant', 'frost', 'citadel', 'caverns'].includes(realm.id)) {
       for (let i = 0; i < 160; i++) {
         const sx = lerp(x0, x1, rng()), sy = lerp(y0, H * 0.6, rng());
         g.globalAlpha = 0.2 + rng() * 0.6;
@@ -608,47 +614,86 @@ const Backdrop = (() => {
       g.globalAlpha = 1;
     }
 
-    if (realm.decor && DECOR[realm.decor]) DECOR[realm.decor].sky(g, realm, x0, x1, y0, y1);
-
     // layered ridges (their shapes are worked out first, so decor can tuck itself behind them)
     const layers = realm.hills;
     const phs = layers.map(() => [rng() * 10, rng() * 10, rng() * 10]);
-    const ridgeY = (li, x) => {
+    const baseRidge = (li, x) => {
       const ph = phs[li], base = H * (0.55 + li * 0.13), amp = 110 - li * 22;
       const n = Math.sin(x * 0.0021 + ph[0]) * 0.55 + Math.sin(x * 0.0057 + ph[1]) * 0.3 + Math.sin(x * 0.013 + ph[2]) * 0.15;
       let yy = base - n * amp;
       if (realm.id === 'frost' || realm.id === 'storm') yy -= Math.abs(Math.sin(x * 0.009 + ph[1])) * 40 * (1 - li * 0.3);
       return yy;
     };
-    if (realm.decor && DECOR[realm.decor].back) DECOR[realm.decor].back(g, realm, x0, x1, y0, y1, ridgeY);
-    const D = realm.decor && DECOR[realm.decor], rcache = {};
+    const ridgeY = SC && SC.shape ? (li, x) => SC.shape(li, x, baseRidge) : baseRidge;
+    const C = { x0, x1, y0, y1, sx: W * realm.sunPos[0], sy: H * realm.sunPos[1], rng: mulberry32(realm.id.length * 7919 + 17), ridgeY };
+    const D = !SC && realm.decor && DECOR[realm.decor], rcache = {};
+    if (SC) { SC.sky && SC.sky(g, realm, C); SC.back && SC.back(g, realm, C); }
+    else if (D) { D.sky(g, realm, x0, x1, y0, y1); D.back && D.back(g, realm, x0, x1, y0, y1, ridgeY); }
     const drawRidge = D && D.shapeRidge ? (li, x) => D.shapeRidge(realm, li, x, ridgeY, rcache) : ridgeY;
+    const lightX = C.sx;
     for (let li = 0; li < layers.length; li++) {
-      if (li === 1 && realm.decor && DECOR[realm.decor].far) DECOR[realm.decor].far(g, realm, x0, x1, y0, y1, ridgeY);
+      if (li === 1 && D && D.far) D.far(g, realm, x0, x1, y0, y1, ridgeY);
+      if (SC && SC.pre && SC.pre[li]) SC.pre[li](g, realm, C);
       const base = H * (0.55 + li * 0.13);
       const amp = 110 - li * 22;
-      g.fillStyle = layers[li];
-      g.beginPath();
-      g.moveTo(x0, y1);
-      { let px = x0, py = drawRidge(li, x0); g.lineTo(px, py);
+      // each ridge is lit at its crest and sinks into its own colour below (atmospheric perspective)
+      const rg = g.createLinearGradient(0, base - amp, 0, base + 220);
+      rg.addColorStop(0, mixHex(layers[li], realm.fog, 0.2 - li * 0.05));
+      rg.addColorStop(0.45, layers[li]);
+      rg.addColorStop(1, mixHex(layers[li], '#000000', 0.25));
+      g.fillStyle = rg;
+      const ridgePath = () => {
+        g.beginPath();
+        g.moveTo(x0, y1);
+        let px = x0, py = drawRidge(li, x0); g.lineTo(px, py);
         for (let x = x0 + 12; x <= x1 + 24; x += 12) { const y = drawRidge(li, x); g.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2); px = x; py = y; }
-        g.lineTo(px, py); }
-      g.lineTo(x1, y1);
-      g.closePath(); g.fill();
+        g.lineTo(px, py);
+        g.lineTo(x1, y1);
+        g.closePath();
+      };
+      ridgePath(); g.fill();
+      if (SC && SC.shadeRidges) {
+        // slip faces turned from the sun fall into shadow, fading with depth
+        g.save(); ridgePath(); g.clip();
+        for (let x = x0; x < x1 + 8; x += 4) {
+          const y = drawRidge(li, x), d = drawRidge(li, x + 6) - drawRidge(li, x - 6);
+          const away = lightX > x ? d > 1.5 : d < -1.5;
+          if (!away) continue;
+          const sg = g.createLinearGradient(0, y, 0, y + 140);
+          sg.addColorStop(0, 'rgba(40,14,20,0.32)'); sg.addColorStop(1, 'rgba(40,14,20,0)');
+          g.fillStyle = sg; g.fillRect(x, y - 2, 4.5, 142);
+        }
+        g.restore();
+      }
+      // rim light along the crest, brightest toward the light source
+      { const rl = g.createLinearGradient(x0, 0, x1, 0), a = 0.34 - li * 0.09;
+        const u = clamp((lightX - x0) / (x1 - x0), 0, 1);
+        rl.addColorStop(0, rgba(realm.sun, a * (0.35 + 0.65 * (1 - u))));
+        rl.addColorStop(u, rgba(realm.sun, a));
+        rl.addColorStop(1, rgba(realm.sun, a * (0.35 + 0.65 * u)));
+        g.strokeStyle = rl; g.lineWidth = 2 - li * 0.4;
+        g.beginPath(); for (let x = x0; x <= x1 + 12; x += 6) { const y = drawRidge(li, x) + 1; x === x0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
       // haze between layers
       const fog = g.createLinearGradient(0, base - amp, 0, y1);
       fog.addColorStop(0, rgba(realm.fog, 0));
       fog.addColorStop(1, rgba(realm.fog, 0.22 - li * 0.05));
       g.fillStyle = fog; g.fillRect(x0, base - amp, view.w, y1 - base + amp);
+      if (SC && SC.post && SC.post[li]) SC.post[li](g, realm, C);
     }
-    if (realm.decor && DECOR[realm.decor].near) DECOR[realm.decor].near(g, realm, x0, x1, y0, y1);
+    if (SC && SC.front) SC.front(g, realm, C);
+    if (D && D.near) D.near(g, realm, x0, x1, y0, y1);
     // abyss fade at the bottom
     const abyss = g.createLinearGradient(0, H * 0.75, 0, y1);
     abyss.addColorStop(0, rgba(realm.hills[2], 0));
     abyss.addColorStop(1, rgba(mixHex(realm.hills[2], '#000000', 0.5), 0.95));
     g.fillStyle = abyss; g.fillRect(x0, H * 0.75, view.w, y1 - H * 0.75);
     // overall dim so fighters and islands pop against the sky
-    g.fillStyle = 'rgba(10, 12, 26, 0.22)'; g.fillRect(x0, y0, view.w, view.h);
+    g.fillStyle = 'rgba(10, 12, 26, 0.2)'; g.fillRect(x0, y0, view.w, view.h);
+    // vignette: the frame's edges fall away so the eye stays on the fight
+    { const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rr = Math.hypot(view.w, view.h) / 2;
+      const vg = g.createRadialGradient(cx, cy, rr * 0.45, cx, cy, rr);
+      vg.addColorStop(0, 'rgba(4,4,12,0)'); vg.addColorStop(1, 'rgba(4,4,12,0.42)');
+      g.fillStyle = vg; g.fillRect(x0, y0, view.w, view.h); }
     buildSand(realm, view, ridgeY, D, rcache, canvas, pxScale, x0, y0);
     return canvas;
   }
@@ -808,9 +853,12 @@ class Ambience {
     if (!r) return;
     // drifting clouds / smoke
     for (const c of this.clouds) {
-      ctx.globalAlpha = r.id === 'void' ? 0.12 : r.id === 'ember' ? 0.2 : 0.35;
-      for (let k = 0; k < 4; k++) {
-        Glow.draw(ctx, r.fog, c.x + k * 70 * c.s, c.y + Math.sin(k * 2) * 14 * c.s, 90 * c.s, ctx.globalAlpha);
+      // long, thin wisps: stretched soft glows rather than round puffs
+      const a = r.id === 'void' ? 0.08 : r.id === 'ember' ? 0.12 : 0.16;
+      for (let k = 0; k < 3; k++) {
+        ctx.save(); ctx.translate(c.x + k * 120 * c.s, c.y + Math.sin(k * 2) * 10 * c.s); ctx.scale(2.8, 0.42);
+        Glow.draw(ctx, r.fog, 0, 0, 80 * c.s, a);
+        ctx.restore();
       }
     }
     ctx.globalAlpha = 1;
