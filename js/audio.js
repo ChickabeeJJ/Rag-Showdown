@@ -187,7 +187,7 @@ const Sfx = (() => {
 
   function startMusic() {
     if (!soundtrack) {
-      soundtrack = new Audio('assets/audio/Weight_of_the_Horizon.mp3');
+      soundtrack = new Audio('assets/audio/Omen_of_the_Brass_Throne.mp3');
       soundtrack.loop = true;
       soundtrack.preload = 'auto';
       soundtrack.volume = 0.3;

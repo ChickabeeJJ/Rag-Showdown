@@ -1149,6 +1149,7 @@ const UI = (() => {
     bd.style.setProperty('--c', el.color); bd.style.setProperty('--d', el.deep);
     if (ult) { bd.querySelector('.bond-icon').innerHTML = Icons.svg(ult.icon); bd.title = 'UNLEASH: ' + ult.name.toUpperCase() + (ult.desc ? ' · ' + ult.desc : ''); }
     $('console').style.setProperty('--c', el.color); $('console').style.setProperty('--d', el.deep);
+    $('spiritMeter').style.setProperty('--ec', el.color); $('spiritMeter').style.setProperty('--ed', el.deep);
   }
 
   function tickSpirit(h, set) {
@@ -1156,7 +1157,7 @@ const UI = (() => {
     const en = Math.round(h.energy || 0);
     set('en', en, v => { $('enNum').textContent = v; $('enFill').style.width = (v / (h.energyMax || 100) * 100) + '%'; });
     // the cheaper spell cost, ghosted on the gauge so you can read "can I afford it?"
-    set('weave', h.weave > 0 ? 1 : 0, w => { $('weaveTag').classList.toggle('hidden', !w); $('console').classList.toggle('woven', !!w); document.querySelector('.abilities').classList.toggle('woven', !!w); });
+    set('weave', h.weave > 0 ? 1 : 0, w => { $('weaveTag').classList.toggle('hidden', !w); $('console').classList.toggle('woven', !!w); $('spiritMeter').classList.toggle('woven', !!w); document.querySelector('.abilities').classList.toggle('woven', !!w); });
     for (const i of [1, 2]) {
       const m = h.moves[i]; if (!m) continue;
       const poor = m.cost > 0 && (h.energy || 0) < m.cost - 0.01;

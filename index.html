@@ -7,7 +7,7 @@
   <meta name="description" content="SPIRITBREAK - a fast physics brawler on floating islands. Bond with spirit beasts, dash through attacks, shatter guards, chain spells into Flow and dive the ever-deeper Rift.">
   <title>SPIRITBREAK</title>
   <link rel="preload" href="assets/fonts/oxanium.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=331">
+  <link rel="stylesheet" href="css/style.css?v=340">
 </head>
 <body>
   <canvas id="stage" aria-label="Game"></canvas>
@@ -20,6 +20,10 @@
         <b id="chipTitle">VERDANT VALE 1-1</b>
         <div class="chip-sub"><span class="dots" id="waveDots"></span><span id="chipSub">3 FOES</span></div>
       </div>
+    </div>
+    <div class="spirit-meter" id="spiritMeter">
+      <div class="en-head"><b id="enNum">50</b><small>SPIRIT ENERGY</small><span class="weave-tag hidden" id="weaveTag">WOVEN · HALF COST</span></div>
+      <div class="en-track"><div class="en-fill" id="enFill"></div><div class="en-ghost" id="enGhost"></div><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></div>
     </div>
     <div class="bossbar hidden" id="bossBar">
       <div class="boss-top"><span class="chip-emblem" id="bossEmblem"></span><b id="bossName">BOSS</b></div>
@@ -38,10 +42,6 @@
 
     <div class="dock" id="dock"></div>
     <div class="console" id="console">
-      <div class="spirit-meter" id="spiritMeter">
-        <div class="en-head"><b id="enNum">50</b><small>SPIRIT ENERGY</small><span class="weave-tag hidden" id="weaveTag">WOVEN · HALF COST</span></div>
-        <div class="en-track"><div class="en-fill" id="enFill"></div><div class="en-ghost" id="enGhost"></div><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></div>
-      </div>
       <div class="skillbar" id="skillbar">
         <div class="skill" data-i="1"><span class="sk-icon"></span><span class="sk-text"><b class="sk-name"></b><em class="sk-cost"></em></span><kbd class="sk-key">Q</kbd><span class="sk-cd"></span></div>
         <div class="bond-dial" id="bondDial"><span class="bond-ring"></span><span class="bond-icon"></span><b class="bond-pct" id="bondPct">0%</b><kbd>R</kbd></div>
@@ -168,30 +168,30 @@
     <button class="btn primary" id="btnRotateOk"><b>PLAY IN PORTRAIT</b></button>
   </div></div>
 
-  <script src="js/util.js?v=331"></script>
-  <script src="js/platform.js?v=331"></script>
-  <script src="js/audio.js?v=331"></script>
-  <script src="js/elements.js?v=331"></script>
-  <script src="js/spells.js?v=331"></script>
-  <script src="js/kits_a.js?v=331"></script>
-  <script src="js/kits_b.js?v=331"></script>
-  <script src="js/kits_c.js?v=331"></script>
-  <script src="js/kits_d.js?v=331"></script>
-  <script src="js/kits_link.js?v=331"></script>
-  <script src="js/realms.js?v=331"></script>
-  <script src="js/rift.js?v=331"></script>
-  <script src="js/legal.js?v=331"></script>
-  <script src="js/progress.js?v=331"></script>
-  <script src="js/cosmetics.js?v=331"></script>
-  <script src="js/meta.js?v=331"></script>
-  <script src="js/ragdoll.js?v=331"></script>
-  <script src="js/world.js?v=331"></script>
-  <script src="js/fx.js?v=331"></script>
-  <script src="js/game.js?v=331"></script>
-  <script src="js/icons.js?v=331"></script>
-  <script src="js/rhythm.js?v=331"></script>
-  <script src="js/titlefx.js?v=331"></script>
-  <script src="js/ui.js?v=331"></script>
-  <script src="js/main.js?v=331"></script>
+  <script src="js/util.js?v=340"></script>
+  <script src="js/platform.js?v=340"></script>
+  <script src="js/audio.js?v=340"></script>
+  <script src="js/elements.js?v=340"></script>
+  <script src="js/spells.js?v=340"></script>
+  <script src="js/kits_a.js?v=340"></script>
+  <script src="js/kits_b.js?v=340"></script>
+  <script src="js/kits_c.js?v=340"></script>
+  <script src="js/kits_d.js?v=340"></script>
+  <script src="js/kits_link.js?v=340"></script>
+  <script src="js/realms.js?v=340"></script>
+  <script src="js/rift.js?v=340"></script>
+  <script src="js/legal.js?v=340"></script>
+  <script src="js/progress.js?v=340"></script>
+  <script src="js/cosmetics.js?v=340"></script>
+  <script src="js/meta.js?v=340"></script>
+  <script src="js/ragdoll.js?v=340"></script>
+  <script src="js/world.js?v=340"></script>
+  <script src="js/fx.js?v=340"></script>
+  <script src="js/game.js?v=340"></script>
+  <script src="js/icons.js?v=340"></script>
+  <script src="js/rhythm.js?v=340"></script>
+  <script src="js/titlefx.js?v=340"></script>
+  <script src="js/ui.js?v=340"></script>
+  <script src="js/main.js?v=340"></script>
 </body>
 </html>
