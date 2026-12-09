@@ -1,0 +1,22 @@
+/* standalone Terms / Privacy pages (terms.html, privacy.html) */
+@font-face { font-family: 'Rubik'; src: url('../assets/fonts/rubik.woff2') format('woff2'); font-weight: 500 900; font-display: swap; }
+@font-face { font-family: 'Oxanium'; src: url('../assets/fonts/oxanium.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
+:root { --bg: #08070d; --panel: #13111c; --line: #2c2740; --text: #eeeaf7; --muted: #a59fba; --hot: #ff3d6e; --gold: #ffc94a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 500 16px/1.65 'Rubik', system-ui, sans-serif; }
+body { background: radial-gradient(900px 500px at 85% -10%, rgba(255, 61, 110, 0.16), transparent 70%), var(--bg); min-height: 100vh; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 28px 16px 64px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 26px; }
+.brand { font: 800 22px 'Oxanium', sans-serif; letter-spacing: 0.04em; color: #fff; text-decoration: none; }
+.brand span { color: var(--hot); }
+nav a { font: 700 13px 'Oxanium', sans-serif; letter-spacing: 0.08em; color: var(--muted); text-decoration: none; padding: 8px 12px; border: 1.5px solid var(--line);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+nav a[aria-current] { color: var(--bg); background: var(--gold); border-color: var(--gold); }
+h1 { font: 800 clamp(30px, 6vw, 44px)/1.1 'Oxanium', sans-serif; letter-spacing: 0.02em; margin: 0 0 6px; text-transform: uppercase; }
+h3 { font: 700 18px 'Oxanium', sans-serif; letter-spacing: 0.04em; color: var(--gold); margin: 30px 0 6px; text-transform: uppercase; }
+.lg-meta { color: var(--muted); font-size: 14px; margin-top: 0; }
+ul { padding-left: 22px; } li { margin: 4px 0; }
+b { color: #fff; }
+.doc { background: var(--panel); border-left: 3px solid var(--hot); padding: 22px 22px 26px; }
+footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+footer a { color: var(--text); }

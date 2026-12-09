@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#0c0e15">
   <meta name="description" content="SPIRITBREAK - a fast physics brawler on floating islands. Bond with spirit beasts, dash through attacks, shatter guards, chain spells into Flow and dive the ever-deeper Rift.">
   <title>SPIRITBREAK</title>
-  <link rel="stylesheet" href="css/style.css?v=310">
+  <link rel="preload" href="assets/fonts/oxanium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css?v=330">
 </head>
 <body>
   <canvas id="stage" aria-label="Game"></canvas>
@@ -71,9 +72,9 @@
   <!-- =============================== HOME =============================== -->
   <section id="home" class="screen">
     <div class="home-panel">
-      <h1 class="title" aria-label="Spiritbreak"><span class="t1" aria-hidden="true"><i style="--i:0">S</i><i style="--i:1">P</i><i style="--i:2">I</i><i style="--i:3">R</i><i style="--i:4">I</i><i style="--i:5">T</i></span><span class="t2" aria-hidden="true"><i>BREAK</i></span></h1>
+      <h1 class="title" aria-label="Spiritbreak"><span class="t1" aria-hidden="true"><i style="--i:0">S</i><i style="--i:1">P</i><i style="--i:2">I</i><i style="--i:3">R</i><i style="--i:4">I</i><i style="--i:5">T</i></span><span class="t2" aria-hidden="true"><span class="bk a">BREAK</span><span class="bk b">BREAK</span></span></h1>
       <div class="home-menu">
-        <button class="btn primary big" id="btnPlay"><span class="ic" data-icon="play"></span><span class="bt"><b>PLAY</b><small id="playSub">STAGE 1-1</small></span><svg class="play-trace" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="trace-halo" pathLength="1000" d="M 4 1 H 99 V 34 L 96 39 H 1 V 6 Z"></path><path class="trace-line" pathLength="1000" d="M 4 1 H 99 V 34 L 96 39 H 1 V 6 Z"></path></svg></button>
+        <button class="btn primary big" id="btnPlay"><span class="ic" data-icon="play"></span><span class="bt"><b>PLAY</b><small id="playSub">STAGE 1-1</small></span><i class="sheen" aria-hidden="true"></i></button>
         <div class="btn-row duo">
           <button class="btn mode rift" id="btnRift"><span class="ic" data-icon="rift"></span><span class="bt"><b>THE RIFT</b><small id="riftSub">BEST FLOOR 0</small></span></button>
           <button class="btn mode" id="btnEndless"><span class="ic" data-icon="infinity"></span><span class="bt"><b>ENDLESS</b><small id="endlessSub">BEST 0</small></span></button>
@@ -85,13 +86,12 @@
         </div>
       </div>
       <div class="loadout-card" id="homeLoadout"></div>
+      <div class="home-legal"><button data-home-legal="terms">TERMS</button><i></i><button data-home-legal="privacy">PRIVACY</button><span class="ver">V3.2</span></div>
     </div>
-    <nav class="live-rail" id="homeRail" aria-label="Journal">
-      <button class="rail-card" data-hub="quests" id="railQuests"></button>
+    <nav class="live-rail" id="homeRail" aria-label="Records">
       <button class="rail-card" data-hub="records" id="railRecords"></button>
     </nav>
     <div class="corner tr">
-      <button class="pill user hidden" id="userChip"></button>
       <div class="pill stars"><span class="ic star" data-icon="star"></span><b id="homeStars">0</b></div>
       <div class="pill"><span class="ic gem" data-icon="gem"></span><b class="essence-val">0</b></div>
       <button class="round" data-open="settings" aria-label="Settings"><span class="ic" data-icon="gear"></span></button>
@@ -146,14 +146,11 @@
     <div class="forge" id="forgeGrid"></div>
   </section>
 
-  <!-- ============================= JOURNAL ============================= -->
+  <!-- ============================= RECORDS ============================= -->
   <section id="hub" class="screen hidden">
     <header class="bar">
       <button class="round" data-back aria-label="Back"><span class="ic" data-icon="back"></span></button>
-      <nav class="seg hub-tabs" id="hubTabs">
-        <button data-tab="quests"><span class="ic" data-icon="scroll"></span>QUESTS<i class="dot hidden"></i></button>
-        <button data-tab="records"><span class="ic" data-icon="trophy"></span>RECORDS</button>
-      </nav>
+      <h2>RECORDS</h2>
       <div class="pill"><span class="ic gem" data-icon="gem"></span><b class="essence-val">0</b></div>
     </header>
     <div class="hub-body" id="hubBody"></div>
@@ -171,29 +168,30 @@
     <button class="btn primary" id="btnRotateOk"><b>PLAY IN PORTRAIT</b></button>
   </div></div>
 
-  <script src="js/util.js?v=310"></script>
-  <script src="js/platform.js?v=310"></script>
-  <script src="js/audio.js?v=310"></script>
-  <script src="js/elements.js?v=310"></script>
-  <script src="js/spells.js?v=310"></script>
-  <script src="js/kits_a.js?v=310"></script>
-  <script src="js/kits_b.js?v=310"></script>
-  <script src="js/kits_c.js?v=310"></script>
-  <script src="js/kits_d.js?v=310"></script>
-  <script src="js/kits_link.js?v=310"></script>
-  <script src="js/realms.js?v=310"></script>
-  <script src="js/rift.js?v=310"></script>
-  <script src="js/progress.js?v=310"></script>
-  <script src="js/cosmetics.js?v=310"></script>
-  <script src="js/meta.js?v=310"></script>
-  <script src="js/ragdoll.js?v=310"></script>
-  <script src="js/world.js?v=310"></script>
-  <script src="js/fx.js?v=310"></script>
-  <script src="js/game.js?v=310"></script>
-  <script src="js/icons.js?v=310"></script>
-  <script src="js/rhythm.js?v=310"></script>
-  <script src="js/titlefx.js?v=310"></script>
-  <script src="js/ui.js?v=310"></script>
-  <script src="js/main.js?v=310"></script>
+  <script src="js/util.js?v=330"></script>
+  <script src="js/platform.js?v=330"></script>
+  <script src="js/audio.js?v=330"></script>
+  <script src="js/elements.js?v=330"></script>
+  <script src="js/spells.js?v=330"></script>
+  <script src="js/kits_a.js?v=330"></script>
+  <script src="js/kits_b.js?v=330"></script>
+  <script src="js/kits_c.js?v=330"></script>
+  <script src="js/kits_d.js?v=330"></script>
+  <script src="js/kits_link.js?v=330"></script>
+  <script src="js/realms.js?v=330"></script>
+  <script src="js/rift.js?v=330"></script>
+  <script src="js/legal.js?v=330"></script>
+  <script src="js/progress.js?v=330"></script>
+  <script src="js/cosmetics.js?v=330"></script>
+  <script src="js/meta.js?v=330"></script>
+  <script src="js/ragdoll.js?v=330"></script>
+  <script src="js/world.js?v=330"></script>
+  <script src="js/fx.js?v=330"></script>
+  <script src="js/game.js?v=330"></script>
+  <script src="js/icons.js?v=330"></script>
+  <script src="js/rhythm.js?v=330"></script>
+  <script src="js/titlefx.js?v=330"></script>
+  <script src="js/ui.js?v=330"></script>
+  <script src="js/main.js?v=330"></script>
 </body>
 </html>

@@ -9,9 +9,9 @@ Three ways to play:
 - **The Rift**: a roguelite dive. Floor after floor of rising danger, a relic choice between floors, a rogue tamer every 5th floor and a Great Spirit every 10th.
 - **Endless**: waves forever, with elite foes appearing deeper in.
 
-Twenty-four spirits are bonded with **gems** earned in battle (the Gryphon is free). Your team of up to three spirits is saved, and you can swap between them mid-combo. The **Journal** holds three daily quests and your lifetime records. **How to fight** on the home screen explains the whole combat system on one page.
+Twenty-four spirits are bonded with **gems** earned in battle (the Gryphon is free). Your team of up to three spirits is saved, and you can swap between them mid-combo. **Records** keeps your best Rift floor, favourite relics and lifetime stats. **How to fight** on the home screen explains the whole combat system on one page.
 
-**No ads, no accounts, no tracking.** There is no ad code, no portal SDK, no leaderboard and no event calendar. Progress is saved in the browser's `localStorage` and never leaves the device.
+**No ads, no accounts, no tracking.** There is no ad code, no portal SDK, no leaderboard, no event calendar and no daily quests. Progress is saved in the browser's `localStorage` and never leaves the device.
 
 It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art is drawn procedurally and every sound is synthesized. To play, serve the folder (for example `python3 -m http.server`) and open `index.html`.
 
@@ -28,6 +28,8 @@ It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art 
 - **Statuses** come from the kits themselves: burn, poison, chill and freeze, soak, root, shock, confuse, fear, sink, gild, leech and dazzle. Many spells set up partners: **combos** fire when one spirit's status is cashed in by another.
 - **Smarter foes**: foes watch your wind-ups and either raise a **Guard** (a bright arc on the side facing you: 35% damage and little knockback from the front, but their Break gauge fills 80% faster) or hop back; they jump or guard against incoming bolts, and they punish a whiffed swing or a shattered Ward at once. Only the two or three nearest melee foes press in at a time (attack tokens); the rest keep their distance and work round to your open side. Their reaction speed and odds scale with difficulty, and rogue tamers use Spirit Step themselves.
 - **Elite affixes** appear in the Rift from floor 3 and late in Endless: **Warded** (a regenerating barrier), **Swift** (faster moves and attacks), **Volatile** (bursts after a delay when defeated), **Vampiric** (heals from its hits) and **Enraged** (stronger below half health). The affix is named above the foe's health bar.
+- **M1 chains move the whole body**: every link of a basic chain coils on the wind-up, explodes through the strike with an overshoot and settles with a follow-through. Link 1 leans in high, link 2 drops into a low sweeping lunge and the finisher loads deep and drives up and through, stepping in further with each link. Afterimages in your spirit's colour trail every basic swing, Unleash and Spirit Step.
+- **Cinematic camera**: on top of each move's own effects, the camera punches toward hits (held through hit-stop) and kicks a small tilt. Basic punches grow through the chain, finishers add speed lines and a longer freeze, spells punch and streak, and the Unleash rolls letterbox bars and opens on an **impact frame** (the screen inverts for a few frames). Perfect Wards, Perfect Steps and the last foe of a wave get the same treatment. Punches, tilt and impact frames follow the Screen Shake setting and the system's reduced-motion preference.
 - The results screen grades each run (S/A/B/C), shows your best Flow rank and medals for Perfect Wards, Perfect Steps, Breaks and Purified foes.
 
 ## Spirits
@@ -88,10 +90,18 @@ Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deal
 
 The Shop's Spirits tab and the loadout picker share one browser built for a long roster. It has a search box (it matches spirit and spell names), filter chips with live counts (All, Owned, Locked), a main-attack filter (Any, Melee, Ranged) and a Price / A-Z sort.
 
-## Journal
+## Records
 
-- **Quests**: three daily quests (resetting at 00:00 UTC, paid in gems) drawn from kills, ring-outs, stages, 3-star clears, Rift floors, Endless kills, combos, Perfect Wards, Perfect Steps, Breaks, Flow S ranks, gems earned and kills with a given spirit, plus a daily chest for claiming all three. Training and Testing don't count.
-- **Records**: your best Rift floor, Rift runs and favourite relics, and lifetime stats. A small row in the bottom-right corner of the home screen shows quest progress and your best floor, with a dot when something can be claimed.
+Your best Rift floor, Rift runs and favourite relics, and lifetime stats. A small card in the bottom-right corner of the home screen shows your best Rift floor and Endless run and opens Records.
+
+## Look and feel
+
+- **Title card**: a blade streak cuts each letter of SPIRIT in, BREAK slams down with a camera kick and a shockwave, then splits along a diagonal seam. While idle, the seam glows, embers drift up, letters glitch now and then, and every few seconds a glint runs along the seam and the word is cut again (`js/titlefx.js`).
+- **UI**: violet-black ink, one hot red for anything that acts, gold for rewards and the lead spirit's colour as a live accent. Display type is Oxanium and body text is Rubik. Buttons, pills and chips are slanted blades with a real border, so the outline follows the slanted sides. Cards, sheets and HUD panels have two cut corners, and the diagonal edges carry the same outline as the straight ones.
+
+## Terms and privacy
+
+The Terms of Use and Privacy Policy open from **Settings** and from the links under the home menu. They are also standalone pages, `terms.html` and `privacy.html`, and all three share the text in `js/legal.js`. The privacy policy states what the game actually does: progress stays in `localStorage`, and there are no accounts, ads, analytics, cookies, real-money purchases or third-party scripts. Set `LEGAL_CONTACT` in `js/legal.js` to a contact address before publishing. The text is a plain-language template, not legal advice.
 
 ## Controls
 
@@ -117,11 +127,13 @@ Key labels follow the player's keyboard layout (for example, AZERTY shows Z Q S 
 
 ```
 index.html
-css/style.css     UI: ink panels with cut corners, square spirit tiles, skill badges, touch orbs
+css/style.css     UI: slanted blade buttons, outlined cut-corner panels, spirit tiles, skill badges, touch orbs
+css/legal.css     the standalone terms.html / privacy.html pages
 js/util.js        math, seeded RNG, glow sprite cache
 js/platform.js    browser wrapper: localStorage saves, gameplay flags, device type
 js/cosmetics.js   Shop catalogue: colours, hats (and how they're drawn), one-run items
-js/titlefx.js     the animated title card on the home screen
+js/titlefx.js     the blade-slice title card on the home screen
+js/legal.js       Terms of Use and Privacy Policy text (shared by the game and the standalone pages)
 js/audio.js       synthesized SFX + generative per-realm music
 js/elements.js    spirit roster, weaknesses, combos, beast emblems
 js/spells.js      the spell toolkit: casts, bolts, zones, dashes, statuses, the combat kernel
@@ -133,19 +145,20 @@ js/kits_link.js   attaches each kit to its spirit
 js/realms.js      realm themes, arenas, twists, enemy archetypes, stages, endless waves
 js/rift.js        the Rift: relics, elite affixes, floor generator
 js/progress.js    save data, unlocks, loadout, upgrades
-js/meta.js        daily quests and the Rift's rogue tamers
+js/meta.js        the Rift's rogue tamers
 js/ragdoll.js     Fighter: active ragdoll, poses, tumble/recover, hurtboxes
 js/world.js       one-way floating islands (blocky tile pyramids), backdrop, weather
 js/fx.js          particles, rings, arcs, beams, combat text
-js/game.js        combat core (step, flow, energy, weave, ward, break, bond), relics, affixes, hits/ring-outs, enemy AI, waves, rendering
+js/game.js        combat core (step, flow, energy, weave, ward, break, bond), relics, affixes, hits/ring-outs, enemy AI, waves, rendering, cinematic camera layer
 js/icons.js       UI and move icons
-js/ui.js          home, stage select, spirit browser, forge, journal, Rift screens, pause, tutorial, HUD, touch
+js/ui.js          home, stage select, spirit browser, forge, records, terms/privacy, Rift screens, pause, tutorial, HUD, touch
 js/main.js        boot, loop, keyboard/mouse
-assets/fonts/     Rubik (SIL Open Font License)
+assets/fonts/     Rubik and Oxanium (SIL Open Font License)
 ```
 
-Saves keep the storage key prefix `ragshowdown_spirits_`, so progress from earlier builds carries over (old Arena, event and ad data is dropped on load).
+Saves keep the storage key prefix `ragshowdown_spirits_`, so progress from earlier builds carries over (old Arena, event, quest and ad data is dropped on load).
 
 ## Credits
 
 Font: [Rubik](https://fonts.google.com/specimen/Rubik) by Hubert and Fischer, under the SIL Open Font License 1.1.
+Font: [Oxanium](https://fonts.google.com/specimen/Oxanium) by Severin Meyer, under the SIL Open Font License 1.1 (`assets/fonts/OXANIUM-OFL.txt`).

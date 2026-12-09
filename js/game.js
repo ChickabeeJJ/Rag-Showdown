@@ -31,6 +31,32 @@ const Game = (() => {
   let rhythmFreeze = false;   // Tempo's Encore: the world holds still while the song plays
   let dummyTimer = 0;
   let time = 0, timeScale = 1, slowmo = 0, hitstop = 0, shake = 0, hurtFlash = 0, healFlash = 0, acc = 0, endTimer = 0, realmFlash = 0;
+
+  /* ---- cinematic layer: every attack gets camera language on top of its own VFX.
+     punch: a quick zoom toward the hit (held through hit-stop), roll: a small camera tilt kick,
+     bars: letterbox for Unleashes and finishing blows, lines: radial speed lines,
+     imp: an impact frame (the whole screen inverts for a few frames on the biggest hits).
+     The punch, roll and impact frames follow the Screen Shake setting and reduced motion. */
+  const cine = { z: 0, zx: 0, zy: 0, roll: 0, bars: 0, barsHold: 0, lines: 0, lx: 0, ly: 0, lcol: '#ffffff', imp: 0, ix: 0, iy: 0 };
+  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cineOn = () => !reduceMotion && Save.data.settings.shake !== false && state !== 'idle';
+  function cinePunch(x, y, z, roll = 0) {
+    if (!cineOn()) return;
+    if (z >= cine.z * 0.8) { cine.zx = x; cine.zy = y; }
+    cine.z = Math.max(cine.z, z); cine.roll = clamp(cine.roll + roll, -0.05, 0.05);
+  }
+  function cineBars(t) { if (state !== 'idle') cine.barsHold = Math.max(cine.barsHold, t); }
+  function cineLines(x, y, t, col = '#ffffff') { if (state === 'idle') return; if (t >= cine.lines) { cine.lx = x; cine.ly = y; cine.lcol = col; } cine.lines = Math.max(cine.lines, t); }
+  function cineImpact(x, y, t) { if (!cineOn()) return; cine.imp = Math.max(cine.imp, t); cine.ix = x; cine.iy = y; }
+  function cineTick(dt) {
+    cine.imp = Math.max(0, cine.imp - dt);
+    cine.barsHold = Math.max(0, cine.barsHold - dt);
+    cine.bars = lerp(cine.bars, cine.barsHold > 0 ? 1 : 0, Math.min(1, dt * (cine.barsHold > 0 ? 10 : 5)));
+    if (hitstop > 0) return;                        // the punch holds through the freeze
+    cine.z *= Math.exp(-dt * 8); cine.roll *= Math.exp(-dt * 7);
+    cine.lines = Math.max(0, cine.lines - dt);
+  }
+  function cineReset() { cine.z = 0; cine.roll = 0; cine.bars = 0; cine.barsHold = 0; cine.lines = 0; cine.imp = 0; }
   let run = null, pStats = Save.playerStats(), pickupTimer = 8;
   const combo = { n: 0, t: 0, best: 0 };
   const hooks = {};
@@ -155,7 +181,7 @@ const Game = (() => {
     fx.clear();
     enemies = []; projectiles = []; zones = []; waves = []; strikes = []; spawns = []; pickups = [];
     eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; glitchFx = 0;
-    timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0;
+    timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0; cineReset();
     Spells.clear(); tint = null; volatiles = []; flowReset();
     combo.n = 0; combo.t = 0; combo.best = 0;
     input.attack = false; input.ward = false; input.queued = {}; vineSwing = null; enemyVines = [];
@@ -535,6 +561,7 @@ const Game = (() => {
       fx.ring(c.x, c.y, '#fff3c4', 110, 0.35, 10); fx.sigil(c.x, c.y, '#fff3c4', 64, 0.45); fx.stars(o.px, o.py, '#fff3c4', 8, 380);
       fx.text(c.x, c.y - 110, 'PERFECT WARD', '#fff3c4', 24, { dur: 0.9 });
       slowmo = Math.max(slowmo, 0.22); hitstop = Math.max(hitstop, 0.06); Sfx.shield(); Sfx.zap();
+      if (t.isPlayer) { cineImpact(c.x, c.y, 0.05); cinePunch(c.x, c.y, 0.07, 0); cineLines(c.x, c.y, 0.3, '#fff3c4'); }
       if (run) run.parries = (run.parries || 0) + 1;
       if (t.isPlayer) flowGain(35);
       hooks.onParry && hooks.onParry();
@@ -604,6 +631,7 @@ const Game = (() => {
     tint = { col: '#0a2440', a: 0.3, t: 0.6, max: 0.6 };
     slowmo = Math.max(slowmo, 0.18); hitstop = Math.max(hitstop, 0.05); Sfx.zap();
     if (f.isPlayer) {
+      cinePunch(c.x, c.y, 0.06, -f.facing * 0.02); cineLines(c.x, c.y, 0.35, '#c9f3ff');
       if (run) run.steps = (run.steps || 0) + 1;
       flowGain(40);
       hooks.onPerfectStep && hooks.onPerfectStep();
@@ -840,6 +868,14 @@ const Game = (() => {
     f.action = { move: m, t: 0, fired: false, tx, ty, el: f.el, alt: !!f.comboAlt, lock: !!lockKinds[mv.kind] || !!mv.lock, hitSet: new Set(), comboStep, woven, wovenMul: f.isPlayer ? RM().weaveMul : 1.25 };
     if (mv.kind === 'spell' && mv.combo && comboStep === mv.combo.n - 1 && f.energy != null) f.weaveT = WEAVE_T * (f.isPlayer ? RM().weaveT : 1);   // the chain's finisher opens a weave
     if (woven) { const c = f.center(); fx.text(c.x, c.y - 120, 'WOVEN', AURA[f.el], 20, { dur: 0.7 }); fx.sigil(c.x, c.y, AURA[f.el], 60, 0.4); }
+    if (f.isPlayer && (mv.slot === 'p1' || mv.slot === 'p2')) {
+      const c = f.center();
+      cinePunch(c.x, c.y, 0.045, -f.facing * 0.012); cineLines(c.x, c.y, 0.18, AURA[f.el] || '#ffffff');
+    }
+    if (mv.slot === 'ult' && (f.isPlayer || (f.ai && (f.ai.rival || f.kind === 'boss')))) {
+      const c = f.center();
+      cineBars(1.4 + (mv.windup || 0.3)); cinePunch(c.x, c.y, 0.14, 0); cineLines(c.x, c.y, 0.5, AURA[f.el] || '#ffffff');
+    }
     if (mv.slot === 'ult') {
       f.invuln = Math.max(f.invuln, (mv.windup || 0.3) + 0.5);
       Spells.manifest(f, { dur: Math.max(1.4, (mv.windup || 0.3) + 1) });
@@ -915,6 +951,11 @@ const Game = (() => {
       const big = mv.type === 'power';
       fx.sigil(o.x + ax * 26 * s, o.y + ay * 26 * s, col, (big ? 46 : 30) * s, big ? 0.55 : 0.32);
       if (big) fx.sigil(f.root.x, f.root.y - 4, col, 70 * s, 0.6, 0.28);   // a ground circle under the caster
+    }
+    if (mv.kind === 'spell' && mv.slot === 'main' && mv.type === 'melee' && f.root.grounded && (f.isPlayer || (f.ai && f.ai.rival))) {
+      const st = act.comboStep || 0, fin = mv.combo && st === mv.combo.n - 1;
+      f.root.vx += f.facing * (fin ? 360 : st === 1 ? 240 : 170);
+      if (fin) { const h = f.hand(); fx.ring(h.x, h.y, '#ffffff', 40, 0.16, 3); }
     }
     if (mv.kind === 'spell') { Spells.cast(f, mv, act); return; }
     switch (mv.kind) {
@@ -1822,12 +1863,37 @@ const Game = (() => {
     if (!o.quiet) {
       hitstop = Math.max(hitstop, K > 700 ? 0.07 : 0.035);
       shake = Math.max(shake, K > 700 ? 10 : 4);
+      cineHit(att, t, o, K);
     }
     if (t.isPlayer) { hurtFlash = Math.min(1, hurtFlash + 0.5); Sfx.hurt(); if (run) run.dmgTaken += dmg; }
     if (att && att.isPlayer && enemyTarget && !o.quiet) addCombo();
     if (att && att.isPlayer && run) run.hits++;
 
     if (dead) kill(t, att, kx, ky, o.idx);
+  }
+
+  // camera language per kind of hit: basic links get a small punch that grows through the chain,
+  // the finisher punches hard with speed lines, spells punch, an Unleash lands on an impact frame
+  function cineHit(att, t, o, K) {
+    if (!att) return;
+    const slot = o.slot || (o.mv && o.mv.slot);
+    if (t.isPlayer) { if (K > 650) cinePunch(o.px, o.py, 0.04, (Math.random() < 0.5 ? -1 : 1) * 0.014); return; }
+    if (!att.isPlayer) return;
+    const col = AURA[att.el] || '#ffffff';
+    if (slot === 'ult') {
+      if (time - (att.cineUltT || -9) > 0.7) { att.cineUltT = time; cineImpact(o.px, o.py, 0.075); hitstop = Math.max(hitstop, 0.1); }
+      cinePunch(o.px, o.py, 0.1, att.facing * 0.02); cineLines(o.px, o.py, 0.3, col);
+    } else if (slot === 'main') {
+      const a = att.action, mv = a && a.move;
+      const st = a && mv && mv.slot === 'main' ? a.comboStep || 0 : 0, fin = mv && mv.combo && st === mv.combo.n - 1;
+      if (fin) {
+        cinePunch(o.px, o.py, 0.085, att.facing * 0.028); cineLines(o.px, o.py, 0.24, col);
+        hitstop = Math.max(hitstop, 0.085); fx.ring(o.px, o.py, '#ffffff', 70, 0.2, 4);
+      } else cinePunch(o.px, o.py, 0.02 + st * 0.012, (st === 1 ? -1 : 1) * att.facing * 0.008);
+    } else if (slot === 'p1' || slot === 'p2') {
+      cinePunch(o.px, o.py, K > 600 ? 0.06 : 0.035, att.facing * 0.012);
+      if (K > 600) cineLines(o.px, o.py, 0.18, col);
+    } else if (K > 650) cinePunch(o.px, o.py, 0.04, att.facing * 0.01);
   }
 
   function addCombo() {
@@ -1903,6 +1969,12 @@ const Game = (() => {
     Sfx.kill();
     hitstop = Math.max(hitstop, 0.08);
     shake = Math.max(shake, t.kind === 'boss' ? 24 : 10);
+    if (att && att.isPlayer) {
+      const last = !enemies.some(e => e !== t && e.alive && !e.decor) && !spawns.length;
+      cinePunch(c.x, c.y, last || t.kind === 'boss' ? 0.16 : 0.06, att.facing * (last ? 0.035 : 0.015));
+      cineLines(c.x, c.y, last ? 0.5 : 0.2, t.accent);
+      if (last || t.kind === 'boss') { cineImpact(c.x, c.y, 0.08); cineBars(t.kind === 'boss' ? 2 : 1.1); hitstop = Math.max(hitstop, 0.13); slowmo = Math.max(slowmo, 0.5); }
+    }
     if (t.kind === 'boss') {
       if (!t.happytimeSent) { t.happytimeSent = true; Platform.happytime(); }
       Sfx.boom(2); fx.ring(c.x, c.y, t.accent, 300, 0.9, 16); slowmo = 1.6; if (!(t.ai && t.ai.rival)) Save.data.stats.bosses++;
@@ -4256,6 +4328,7 @@ const Game = (() => {
     time += realDt;
     if (paused || rhythmFreeze) return;
     if (readyT > 0 && state === 'play') countTick(realDt);
+    cineTick(realDt);
     if (hitstop > 0) { hitstop -= realDt; return; }
     if (slowmo > 0) { slowmo -= realDt; timeScale = lerp(timeScale, 0.3, 0.2); } else timeScale = lerp(timeScale, 1, 0.1);
     shake = Math.max(0, shake - realDt * 40);
@@ -4604,7 +4677,13 @@ const Game = (() => {
     const k = cam.k * dpr;
     const shakeX = rand(-sk, sk), shakeY = rand(-sk, sk);
     const worldTop = -(cam.oy + shakeY) / cam.k;
-    c.setTransform(k, 0, 0, k, (cam.ox + shakeX) * dpr, (cam.oy + shakeY) * dpr);
+    if (cine.z > 0.001 || Math.abs(cine.roll) > 0.0005) {
+      // zoom toward the hit and tilt around it, on top of the follow camera
+      const fsx = clamp(cine.zx * cam.k + cam.ox, view.cw * 0.2, view.cw * 0.8), fsy = clamp(cine.zy * cam.k + cam.oy, view.ch * 0.2, view.ch * 0.8);
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.translate(fsx + shakeX, fsy + shakeY); c.rotate(cine.roll); c.scale(1 + cine.z, 1 + cine.z); c.translate(-fsx, -fsy);
+      c.translate(cam.ox, cam.oy); c.scale(cam.k, cam.k);
+    } else c.setTransform(k, 0, 0, k, (cam.ox + shakeX) * dpr, (cam.oy + shakeY) * dpr);
 
     amb.drawBack(c, view, time);
     for (const z of zones) drawZone(c, z, true);
@@ -4623,7 +4702,8 @@ const Game = (() => {
     for (const e of enemies) if (e.alive && e.brokenT > 0) drawBrokenSeal(c, e, true);
     for (const e of enemies) if (e.alive) e.draw(c, time);
     for (const e of enemies) if (e.alive && e.brokenT > 0) drawBrokenSeal(c, e, false);
-    if (player && !player.gone) { player.draw(c, time); drawSwipe(c, player); drawMeleeWeapon(c, player); if (player.ward) drawWard(c, player); }
+    for (const e of enemies) if (e.alive && (e.kind === 'boss' || (e.ai && e.ai.rival))) { trackGhosts(e); drawGhosts(c, e); }
+    if (player && !player.gone) { trackGhosts(player); drawGhosts(c, player); player.draw(c, time); drawSwipe(c, player); drawMeleeWeapon(c, player); if (player.ward) drawWard(c, player); }
     for (const e of enemies) if (e.alive) { drawSwipe(c, e); drawMeleeWeapon(c, e); }
 
     for (const w of waves) drawWave(c, w);
@@ -4656,6 +4736,81 @@ const Game = (() => {
     drawTwistScreen(c);
     if (cam.z > 1.001 && state === 'play') drawOffscreen(c);
     drawVignettes(c);
+    drawCine(c);
+  }
+
+  // afterimages: a fading spirit-coloured silhouette trails every basic swing, Unleash and step
+  const GHOST_LIFE = 0.2;
+  function trackGhosts(f) {
+    const a = f.action, mv = a && a.move;
+    const swing = mv && (mv.slot === 'main' || mv.slot === 'ult') && a.t > mv.windup * 0.5 && a.t < mv.windup + mv.active + mv.recover * 0.35;
+    const on = swing || f.stepIT > 0 || !!f.dash;
+    const g = f.ghosts || (f.ghosts = []);
+    if (on && f.alive && time - (f.ghostAt || 0) > 0.028) {
+      f.ghostAt = time;
+      g.push({ t: time, p: f.pts.map(q => [q.x, q.y]), col: AURA[f.el] || f.accent || '#ffffff' });
+      if (g.length > 6) g.shift();
+    }
+    while (g.length && time - g[0].t > GHOST_LIFE) g.shift();
+  }
+  function drawGhosts(c, f) {
+    const g = f.ghosts;
+    if (!g || !g.length) return;
+    c.save();
+    c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const q of g) {
+      const k = 1 - (time - q.t) / GHOST_LIFE;
+      if (k <= 0) continue;
+      c.globalAlpha = 0.3 * k * k; c.strokeStyle = q.col; c.fillStyle = q.col; c.lineWidth = 10 * f.s;
+      c.beginPath();
+      for (const [a, b] of SEGS) { c.moveTo(q.p[a][0], q.p[a][1]); c.lineTo(q.p[b][0], q.p[b][1]); }
+      c.stroke();
+      c.beginPath(); c.arc(q.p[0][0], q.p[0][1], 13 * f.s, 0, TAU); c.fill();
+    }
+    c.restore();
+  }
+
+  // screen-space overlays of the cinematic layer (drawn last, under the DOM HUD)
+  function drawCine(c) {
+    const cw = view.cw, ch = view.ch;
+    if (cine.lines > 0) {
+      const a = Math.min(1, cine.lines / 0.12);
+      const sx = cine.lx * cam.k + cam.ox, sy = cine.ly * cam.k + cam.oy, R = Math.hypot(cw, ch);
+      c.save();
+      for (let pass = 0; pass < 2; pass++) {
+        c.globalAlpha = (pass ? 0.5 : 0.28) * a; c.fillStyle = pass ? '#ffffff' : cine.lcol;
+        c.beginPath();
+        for (let i = 0, n = pass ? 30 : 22; i < n; i++) {
+          const ang = rand(0, TAU), w = rand(0.003, pass ? 0.009 : 0.02), r0 = R * rand(0.24, 0.42);
+          c.moveTo(sx + Math.cos(ang) * r0, sy + Math.sin(ang) * r0);
+          c.lineTo(sx + Math.cos(ang - w) * R, sy + Math.sin(ang - w) * R);
+          c.lineTo(sx + Math.cos(ang + w) * R, sy + Math.sin(ang + w) * R);
+        }
+        c.fill();
+      }
+      c.restore();
+    }
+    if (cine.imp > 0) {
+      // impact frame: invert everything, then a burst of ink spikes out of the hit
+      const sx = cine.ix * cam.k + cam.ox, sy = cine.iy * cam.k + cam.oy, R = Math.hypot(cw, ch);
+      c.save();
+      c.globalCompositeOperation = 'difference'; c.fillStyle = '#ffffff'; c.fillRect(0, 0, cw, ch);
+      c.globalCompositeOperation = 'source-over'; c.fillStyle = 'rgba(8, 6, 14, 0.85)';
+      c.beginPath();
+      for (let i = 0; i < 18; i++) {
+        const ang = i / 18 * TAU + rand(-0.12, 0.12), w = rand(0.02, 0.05), r0 = R * rand(0.08, 0.2);
+        c.moveTo(sx + Math.cos(ang) * r0, sy + Math.sin(ang) * r0);
+        c.lineTo(sx + Math.cos(ang - w) * R, sy + Math.sin(ang - w) * R);
+        c.lineTo(sx + Math.cos(ang + w) * R, sy + Math.sin(ang + w) * R);
+      }
+      c.fill();
+      c.restore();
+    }
+    if (cine.bars > 0.01) {
+      const h = Math.round(ch * 0.09 * easeInOut(Math.min(1, cine.bars)));
+      c.fillStyle = '#05040a'; c.fillRect(0, 0, cw, h); c.fillRect(0, ch - h, cw, h);
+      c.fillStyle = 'rgba(255, 46, 99, 0.75)'; c.fillRect(0, h - 2, cw, 2); c.fillRect(0, ch - h, cw, 2);
+    }
   }
 
   // edge arrows for foes outside the zoomed camera

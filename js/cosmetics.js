@@ -4,7 +4,7 @@
    - COLOURS: the hero's body colour (shade is derived)
    - HATS:    accessories worn on the head, drawn on the ragdoll in play
    - ITEMS:   one-run boosts, bought with gems and armed for the next run
-   Everything is bought with gems: there are no event exclusives.
+   Everything is bought with gems.
    ========================================================================= */
 
 const COLOURS = [
@@ -74,7 +74,7 @@ const Cosmetics = (() => {
   }
   function buy(kind, id) {
     const def = kind === 'hat' ? HAT_BY_ID[id] : COLOUR_BY_ID[id];
-    if (!def || def.event || (kind === 'hat' ? ownsHat(id) : ownsColour(id)) || Save.data.essence < def.price) return false;
+    if (!def || (kind === 'hat' ? ownsHat(id) : ownsColour(id)) || Save.data.essence < def.price) return false;
     Save.data.essence -= def.price;
     return grant(kind, id);
   }

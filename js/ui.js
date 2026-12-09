@@ -598,53 +598,16 @@ const UI = (() => {
     if (previewFrom === 'hub') renderHub(); else renderCodex();
   }
 
-  /* ----------------------------------------------------------- journal */
-  // the Journal: today's quests and your own records (nothing here is shared with anyone)
-  const QUEST_ICON = { kills: 'sword', ringouts: 'burst', stages: 'map', stars3: 'star', riftFloors: 'rift', endlessKills: 'infinity', combo: 'bolt', gems: 'gem', parries: 'ward', steps: 'dash', breaks: 'crush', flowS: 'swirl' };
-  const until = (ts, pre = '') => `<b data-until="${ts}" data-pre="${pre}">${pre}${Meta.fmtLeft(ts - Date.now())}</b>`;
-  function questRow(q, reward, claimAttr) {
-    const pct = Math.round(q.prog / q.n * 100);
-    const icon = q.el ? hex(q.el) : `<span class="q-ic">${ic(QUEST_ICON[q.type] || 'scroll')}</span>`;
-    const right = q.claimed ? `<span class="q-done">${ic('check')}</span>`
-      : q.done ? `<button class="btn small primary claim" ${claimAttr}>${reward}<b>CLAIM</b></button>`
-      : `<span class="q-rw">${reward}</span>`;
-    return `<div class="quest${q.done ? ' done' : ''}${q.claimed ? ' claimed' : ''}">${icon}
-      <div class="q-body"><b>${q.text}</b><div class="q-bar"><i style="width:${pct}%"></i></div><small>${fmt(q.prog)} / ${fmt(q.n)}</small></div>${right}</div>`;
-  }
-  const gemRw = n => `<span class="rw">${ic('gem', 'gem')}${n}</span>`;
-
-  let hubTab = 'quests';
-  function openHub(tab) { if (tab) hubTab = tab; show('hub'); renderHub(); }
+  /* ----------------------------------------------------------- records */
+  // your own records (nothing here is shared with anyone)
+  function openHub() { show('hub'); renderHub(); }
   function renderHub() {
-    const c = Meta.claimable();
-    $('hubTabs').querySelectorAll('button').forEach(b => {
-      b.classList.toggle('active', b.dataset.tab === hubTab);
-      const dot = b.querySelector('.dot');
-      if (dot) dot.classList.toggle('hidden', !c.daily);
-      b.onclick = () => { Sfx.click(); hubTab = b.dataset.tab; renderHub(); };
-    });
     const body = $('hubBody');
-    body.innerHTML = hubTab === 'records' ? recordsTab() : questsTab();
-    Icons.hydrate(body); Icons.hydrate($('hubTabs'));
+    body.innerHTML = recordsTab();
+    Icons.hydrate(body);
     document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
     bindHub(body);
     fitScreen();
-  }
-
-  function questsTab() {
-    const d = Meta.dailyState();
-    const claimed = d.list.filter(q => q.claimed).length;
-    return `<div class="hub-grid quests-tab">
-      <div class="card panel">
-        <div class="panel-head"><h4>${ic('scroll')}DAILY QUESTS</h4><small>NEW QUESTS IN ${until(Date.now() + d.left)}</small></div>
-        <div class="quest-list" data-part="dq">${d.list.map(q => questRow(q, gemRw(q.gems), `data-dq="${q.i}"`)).join('')}</div>
-        <div data-part="bonus" class="bonus${d.bonus ? ' claimed' : d.bonusReady ? ' ready' : ''}">
-          <span class="q-ic gift">${ic('gift')}</span>
-          <div class="q-body"><b>DAILY CHEST</b><small>Claim all three quests to open it</small><div class="pips">${[0, 1, 2].map(i => `<i class="${i < claimed ? 'on' : ''}"></i>`).join('')}</div></div>
-          ${d.bonus ? `<span class="q-done">${ic('check')}</span>` : d.bonusReady ? `<button class="btn small claim" id="dqBonus">${gemRw(d.bonusGems)}<b>OPEN</b></button>` : `<span class="q-rw">${gemRw(d.bonusGems)}</span>`}
-        </div>
-      </div>
-    </div>`;
   }
 
   function recordsTab() {
@@ -675,25 +638,16 @@ const UI = (() => {
 
   function bindHub(body) {
     const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => { b.onclick = () => fn(b); });
-    on('[data-dq]', b => { const n = Meta.claimDaily(+b.dataset.dq); if (n) { Sfx.pickup(); toast(`YOU GOT ${n} GEMS`); renderHub(); } });
-    on('#dqBonus', () => { const n = Meta.claimBonus(); if (n) { Sfx.unlock(); toast(`YOU GOT ${n} GEMS`); renderHub(); } });
     on('#recRift', () => { Sfx.click(); openRift(); });
     const cv = body.querySelector('#recCanvas');
     if (cv) Cosmetics.liveMannequin(cv, () => ({ colour: Cosmetics.colour().id, hat: Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color }));
   }
 
-  // home: the journal rail on the right (quests, records)
+  // home: the records card in the bottom-right corner
   function refreshRail() {
-    const ds = Meta.dailyState(), c = Meta.claimable();
-    const badge = n => (n ? '<i class="badge" aria-label="Rewards to claim"></i>' : '');
-    $('railQuests').innerHTML = `<span class="rc-gl">${ic('scroll')}</span><span class="rc-t"><small>QUESTS</small><b>${ds.list.filter(q => q.done).length}/${ds.list.length} DONE</b></span>${badge(c.daily)}`;
-    $('railRecords').innerHTML = `<span class="rc-gl">${ic('trophy')}</span><span class="rc-t"><small>RECORDS</small><b>RIFT ${Save.data.rift.best}</b></span>`;
+    $('railRecords').innerHTML = `<span class="rc-gl">${ic('trophy')}</span><span class="rc-t"><small>RECORDS</small><b>RIFT ${Save.data.rift.best} · ENDLESS ${Save.data.endlessBest}</b></span>`;
     Icons.hydrate($('homeRail'));
   }
-  // countdowns tick quietly wherever they are on screen
-  setInterval(() => {
-    document.querySelectorAll('[data-until]').forEach(el => { if (el.offsetParent !== null) el.textContent = (el.dataset.pre || '') + Meta.fmtLeft(+el.dataset.until - Date.now()); });
-  }, 15000);
 
   /* -------------------------------------------------------------- rift */
   function openRift() {
@@ -858,7 +812,8 @@ const UI = (() => {
         <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Swap spirit</span>
         <span><kbd>${key('KeyP')}</kbd></span><span>Pause</span>
       </div>`}
-      <div class="actions"><button class="btn primary" id="setBack"><b>${fromPause ? 'BACK' : 'DONE'}</b></button><button class="btn danger" id="setReset"><b>RESET</b></button></div>`, s => {
+      <div class="actions"><button class="btn primary" id="setBack"><b>${fromPause ? 'BACK' : 'DONE'}</b></button><button class="btn danger" id="setReset"><b>RESET</b></button></div>
+      <div class="legal-links"><button data-legal="terms">TERMS OF USE</button><i></i><button data-legal="privacy">PRIVACY POLICY</button></div>`, s => {
       s.querySelectorAll('.toggle').forEach(t => t.onclick = () => {
         const k = t.dataset.k;
         st[k] = !st[k];
@@ -867,7 +822,21 @@ const UI = (() => {
       });
       s.querySelector('#setBack').onclick = () => { Sfx.click(); fromPause ? openPause() : closeModal(); };
       s.querySelector('#setReset').onclick = () => confirmReset(fromPause);
+      s.querySelectorAll('[data-legal]').forEach(b => b.onclick = () => { Sfx.click(); openLegal(b.dataset.legal, () => openSettings(fromPause)); });
     });
+  }
+
+  // Terms of Use / Privacy Policy (text in js/legal.js, also served as terms.html and privacy.html)
+  function openLegal(kind = 'terms', back = closeModal) {
+    const tab = (k, label) => `<button data-lk="${k}" class="${k === kind ? 'active' : ''}">${label}</button>`;
+    modal(`
+      <h2>${kind === 'terms' ? 'TERMS OF USE' : 'PRIVACY POLICY'}</h2>
+      <nav class="seg legal-tabs">${tab('terms', 'TERMS')}${tab('privacy', 'PRIVACY')}</nav>
+      <article class="legal-doc">${LEGAL[kind]()}</article>
+      <div class="actions"><button class="btn primary" id="lgBack"><b>BACK</b></button></div>`, s => {
+      s.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => { if (b.dataset.lk !== kind) { Sfx.click(); openLegal(b.dataset.lk, back); } });
+      s.querySelector('#lgBack').onclick = () => { Sfx.click(); back(); };
+    }, 'legal');
   }
 
   function confirmReset(fromPause) {
@@ -931,7 +900,6 @@ const UI = (() => {
     const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div><div style="--fc:${res.flowBest >= 0 ? Game.FLOW_COLS[res.flowBest] : '#9aa6bb'}"><b class="flow-best">${flowTxt}</b><small>BEST FLOW</small></div></div>
       <div class="medals">${grade ? `<span class="grade g${grade}"><b>${grade}</b><small>GRADE</small></span>` : ''}${medal('ward', res.parries, 'PERFECT WARDS')}${medal('dash', res.steps, 'PERFECT STEPS')}${medal('crush', res.breaks, 'BREAKS')}${medal('heal', res.purified, 'PURIFIED')}</div>`;
     const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} ${res.mode === 'rift' ? 'DEPTH' : 'CLEAR'} BONUS</small>` : ''}</div>`;
-    Meta.track('gems', res.essence);
     if (res.mode === 'rift') {
       const relics = res.relics.length ? `<div class="rp-owned center">${res.relics.map(id => RELIC_BY_ID[id]).map(r => `<span class="relic-chip sm" style="--c:${RARITY_COL[r.rarity]}" title="${r.name}">${ic(r.icon)}</span>`).join('')}</div>` : '';
       modal(`
@@ -964,8 +932,6 @@ const UI = (() => {
     const { r, s } = res;
     const boss = s === STAGES_PER_REALM - 1;
     if (res.won) {
-      Meta.track('stages');
-      if (res.stars >= 3) Meta.track('stars3');
       const nextR = s + 1 < STAGES_PER_REALM ? r : r + 1;
       const nextS = s + 1 < STAGES_PER_REALM ? s + 1 : 0;
       const hasNext = nextR < REALMS.length;
@@ -1419,7 +1385,8 @@ const UI = (() => {
     $('btnPlay').onclick = () => { Sfx.ensure(); Sfx.click(); if (!Save.data.tutorialDone) { startTutorial(); return; } const [r, s] = Save.nextStage(); startStage(r, s); };
     $('btnEndless').onclick = () => { Sfx.ensure(); Sfx.click(); startEndless(); };
     $('btnRift').onclick = () => { Sfx.ensure(); Sfx.click(); openRift(); };
-    document.querySelectorAll('[data-hub]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openHub(b.dataset.hub); });
+    document.querySelectorAll('[data-hub]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openHub(); });
+    document.querySelectorAll('[data-home-legal]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openLegal(b.dataset.homeLegal); });
     document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
       Sfx.ensure(); Sfx.click();
       const k = b.dataset.open;
@@ -1470,28 +1437,14 @@ const UI = (() => {
       t.style.setProperty('--rx', (inkCx - boxW / 2).toFixed(1) + 'px');
       t.style.setProperty('--ry', (inkCy - boxH / 2).toFixed(1) + 'px');
     }
-    const counts = () => Game.mode === 'stage' || Game.mode === 'endless' || Game.mode === 'rift';   // training and testing never count
-    Game.hooks.onCombo = n => { onCombo(n); if (counts()) Meta.track('combo', n); };
+    Game.hooks.onCombo = n => onCombo(n);
     Game.hooks.onRhythm = (mv, o = {}) => Rhythm.start(mv, pct => Game.endRhythm(pct, o.owner), o);
     Game.hooks.onBoss = e => banner(e.ai.boss.name.toUpperCase(), 'boss');
     Game.hooks.onToast = (t, big) => (big ? banner(t.toUpperCase()) : toast(t.toUpperCase()));
     Game.hooks.onWave = (i, n, boss) => { if (!boss && (Game.mode === 'stage' || Game.mode === 'rift') && i > 0) banner(i === n - 1 ? 'FINAL WAVE' : `WAVE ${i + 1}`); };
-    Game.hooks.onKill = (e, ringout) => {
-      const m = Game.mode;
-      if (ringout) toast('RING OUT! +2');
-      if (!counts()) return;
-      Meta.track('kills');
-      if (ringout) Meta.track('ringouts');
-      if (m === 'endless') Meta.track('endlessKills');
-      const h = Game.hud(); if (h) Meta.track('elKills', 1, { el: h.el });
-    };
+    Game.hooks.onKill = (e, ringout) => { if (ringout) toast('RING OUT! +2'); };
     Game.hooks.onItemUsed = () => {};
-    Game.hooks.onBreak = () => { if (counts()) Meta.track('breaks'); };
-    Game.hooks.onParry = () => { if (counts()) Meta.track('parries'); };
-    Game.hooks.onPerfectStep = () => { if (counts()) Meta.track('steps'); };
-    Game.hooks.onFlowS = () => { if (counts()) Meta.track('flowS'); };
     Game.hooks.onFlowRank = (r, up) => { const el = $('flow'); if (el && up && r >= 0) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); } };
-    Game.hooks.onRiftFloorClear = () => { Meta.track('riftFloors'); };
     Game.hooks.onRiftPick = (choices, floor) => riftPick(choices, floor);
     Game.hooks.onRiftFloor = (floor, def) => {
       hudCache = {}; riftChip();
@@ -1499,7 +1452,6 @@ const UI = (() => {
       banner(def.boss && !def.rogue ? `FLOOR ${floor} · GREAT SPIRIT` : def.rogue ? `FLOOR ${floor} · ROGUE TAMER` : `FLOOR ${floor}`, def.boss ? 'boss' : '');
       if (tw) setTimeout(() => toast(`${tw.name.toUpperCase()}: ${tw.desc.toUpperCase()}`), 900);
     };
-    Meta.onNotify(text => toast(text));
 
     applySettings();
     Game.idleScene(0);

@@ -28,7 +28,6 @@ const Save = (() => {
     tutorialDone: false,
     seenHelp: false,
     stats: { kills: 0, ringouts: 0, bosses: 0, parries: 0, steps: 0, breaks: 0, flowS: 0 },
-    daily: { day: -1, list: [], bonus: false },   // daily quests (js/meta.js)
     // the Rift (roguelite runs): deepest floor, runs, and how many times each relic was taken
     rift: { best: 0, runs: 0, relics: {} },
     // the Shop: owned / worn cosmetics, and one-run items (counts + the ones armed for the next run)
@@ -46,10 +45,9 @@ const Save = (() => {
         data.upgrades = Object.assign(fresh().upgrades, d.upgrades || {});
         data.settings = Object.assign(fresh().settings, d.settings || {});
         data.stats = Object.assign(fresh().stats, d.stats || {});
-        data.daily = Object.assign(fresh().daily, d.daily || {});
         data.rift = Object.assign(fresh().rift, d.rift || {});
-        // older saves carried Arena, event, Winterfest and ad data: none of it is used any more
-        for (const k of ['arena', 'ads', 'streak', 'intros', 'event', 'winter', 'trial']) delete data[k];
+        // older saves carried Arena, event, quest and ad data: none of it is used any more
+        for (const k of ['arena', 'ads', 'streak', 'intros', 'event', 'winter', 'trial', 'daily', 'missions']) delete data[k];
         data.cos = Object.assign(fresh().cos, d.cos || {});
         data.items = Object.assign(fresh().items, d.items || {});
         if (!Array.isArray(data.owned)) data.owned = ['wind'];
@@ -71,11 +69,10 @@ const Save = (() => {
     return cleared(r, s - 1);
   }
   function realmOpen(r) { return stageOpen(r, 0); }
-  // elements are bought with gems (essence); Gale is free. Event exclusives are
-  // earned with event tokens (Meta.buyEventElement) and are never free.
+  // elements are bought with gems (essence); Gale is free
   function elementOpen(id) {
     const e = ELEMENT_BY_ID[id];
-    return !!e && ((e.price === 0 && !e.event) || (data.owned || []).includes(id));
+    return !!e && (e.price === 0 || (data.owned || []).includes(id));
   }
   function grantElement(id) {
     if (!ELEMENT_BY_ID[id] || elementOpen(id)) return false;

@@ -536,6 +536,23 @@ class Fighter {
         hands[2] = -f * 8 * s;
         hands[3] = 34 * s;
       }
+
+      // Basic chains (M1): the whole body sells every swing on top of the arm pose.
+      // Coil back on the wind-up, explode through the strike with an overshoot, then settle with a
+      // follow-through. Link 1 leans in high, link 2 drops low into a sweeping lunge, and the
+      // finisher loads deepest and drives up and through. Shots get a lighter version of the same.
+      if (mv.slot === 'main' && !this.decor) {
+        const st = act.comboStep || 0, fin = !!mv.combo && st === mv.combo.n - 1;
+        const amp = (fin ? 1.6 : 1) * (isRanged ? 0.5 : 1);
+        const coil = phase === 0 ? easeInOut(u) : phase === 1 ? 1 - clamp(u / 0.2, 0, 1) : 0;
+        const drive = phase === 1 ? Math.sin(clamp(u / 0.45, 0, 1) * Math.PI / 2) * (1 + 0.22 * Math.sin(u * Math.PI))
+          : phase === 2 ? (1 - easeInOut(u)) * (1 + 0.15 * Math.sin(u * Math.PI)) : 0;
+        lean += f * s * (-7 * coil + 12 * drive) * amp;
+        if (fin) crouch += s * (11 * coil - 7 * drive) * amp * (isRanged ? 0.6 : 1);
+        else crouch += s * (5 * coil + (st === 1 ? 9 : 2) * drive) * amp;
+        // the off hand counter-swings, so the arms read as a full-body motion and not a single limb
+        if (hands && !isRanged) { hands[2] -= f * 10 * s * drive * amp; hands[3] += (fin ? -8 : 4) * s * drive; }
+      }
     }
 
     const gx = r.x, gy = r.y;

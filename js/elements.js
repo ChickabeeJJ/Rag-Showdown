@@ -36,8 +36,8 @@ const ELEMENT_BY_ID = Object.fromEntries(ELEMENTS.map(e => [e.id, e]));
 
 /* plain brawlers and basic enemy strikes */
 // listed cheapest first everywhere (codex, loadout picker)
-// event exclusives sit after the gem-priced elements
-ELEMENTS.sort((a, b) => (a.event ? 1e6 + a.tokenPrice : a.price) - (b.event ? 1e6 + b.tokenPrice : b.price));
+// cheapest first
+ELEMENTS.sort((a, b) => a.price - b.price);
 
 const NEUTRAL = { id: 'none', name: 'Brawler', color: '#ece6da', deep: '#9a9184' };
 const ENEMY_PUNCH = {
