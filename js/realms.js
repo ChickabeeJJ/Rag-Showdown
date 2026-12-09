@@ -134,28 +134,43 @@ function twistArena(a, twist) {
 }
 const BOSS_ARENA = { name: 'Spirit Altar', isl: [[800, 705, 960], [230, 520, 240], [1370, 520, 240]] };
 
-/* The Hollow Host. Every foe has a role in the pack, and each role fights differently:
-   grunt (Hollow)          presses in and trades blows; only a few press at once
-   caster (Wisp Caller)    keeps its distance and fires in turn with the other shooters
-   brute (Golem)           slow and heavy; big readable swings and a spell
-   stalker (Shade Stalker) circles to the hero's back and lunges when they commit or turn away
-   warden (Bulwark)        a guard always raised to the front, turning slowly: get behind it or Break it
-   shaman (Spirit Shaman)  hangs back and channels wards and mending onto its pack; a hit interrupts it */
+/* The Hollow Host. Every foe has one rule that changes how you fight it:
+   grunt   Husk            hunts in packs and pounces; when a Husk falls, the rest near it Frenzy
+   caster  Lantern Hexer   never shoots: it curses the ground under you with sigils that erupt
+   brute   Cairn Titan     stone plates stop it flinching until Broken; its slam sends a shockwave along the island
+   stalker Veil Shade      invisible while it stalks; a red glint gives its lunge away
+   warden  Mirror Bulwark  its shield throws your shots back, and it bashes you toward the edge
+   shaman  Soul Binder     soul-links two packmates (it takes half their pain) and raises the fallen
+   mite    Rift Mite       rushes in and lights a fuse; hit it away and it blows up its own side
+   flyer   Skyfang         hovers out of reach and dives along a telegraphed line; knock it down */
 const ENEMY_TYPES = {
-  grunt:   { hp: 1, dmg: 1, cd: 1, scale: 1, weight: 1, speed: 250, label: 'Hollow' },
-  caster:  { hp: 0.8, dmg: 1.1, cd: 0.9, scale: 0.95, weight: 0.85, speed: 230, label: 'Wisp Caller' },
-  brute:   { hp: 2.3, dmg: 1.5, cd: 1.3, scale: 1.25, weight: 2, speed: 190, label: 'Golem' },
-  stalker: { hp: 0.72, dmg: 1.05, cd: 0.95, scale: 0.92, weight: 0.8, speed: 330, label: 'Shade Stalker' },
-  warden:  { hp: 1.5, dmg: 1, cd: 1.2, scale: 1.12, weight: 1.6, speed: 190, label: 'Bulwark' },
-  shaman:  { hp: 0.85, dmg: 0.8, cd: 1.1, scale: 0.98, weight: 0.85, speed: 220, label: 'Spirit Shaman' },
+  // the Hollow Host. Every role has one rule that changes how you fight it (see FOE_RULES).
+  grunt:   { hp: 0.9, dmg: 1, cd: 1, scale: 1, weight: 1, speed: 270, label: 'Husk' },
+  caster:  { hp: 0.8, dmg: 1.1, cd: 0.9, scale: 0.95, weight: 0.85, speed: 230, label: 'Lantern Hexer' },
+  brute:   { hp: 2.3, dmg: 1.5, cd: 1.3, scale: 1.3, weight: 2.4, speed: 175, label: 'Cairn Titan' },
+  stalker: { hp: 0.72, dmg: 1.05, cd: 0.95, scale: 0.92, weight: 0.8, speed: 330, label: 'Veil Shade' },
+  warden:  { hp: 1.5, dmg: 1, cd: 1.2, scale: 1.12, weight: 1.6, speed: 190, label: 'Mirror Bulwark' },
+  shaman:  { hp: 0.95, dmg: 0.8, cd: 1.1, scale: 0.98, weight: 0.85, speed: 220, label: 'Soul Binder' },
+  mite:    { hp: 0.34, dmg: 1, cd: 1, scale: 0.62, weight: 0.55, speed: 360, label: 'Rift Mite' },
+  flyer:   { hp: 0.7, dmg: 1, cd: 1, scale: 0.86, weight: 0.7, speed: 300, label: 'Skyfang' },
   boss:    { hp: 1, dmg: 1, cd: 1.25, scale: 1.75, weight: 3.2, speed: 200, label: 'Great Spirit' },
   rival:   { hp: 1, dmg: 1, cd: 1, scale: 1.05, weight: 1, speed: 380, label: 'Rival Tamer' },   // Arena opponent: built like a player
 };
 // shown once, the first time each new role takes the field
 const FOE_TIPS = {
-  stalker: 'Strikes from behind. When it flashes, turn and Ward',
-  warden: 'Guards its front. Hit it from behind or Break its guard',
-  shaman: 'Wards and mends its pack. Hit it to interrupt',
+  grunt: 'Hunts in packs. When one dies the rest go into a Frenzy',
+  caster: 'Curses the ground under you. Move off the glowing sigil',
+  brute: 'Stone plates shrug off flinching. Jump its shockwave, Break the plates',
+  stalker: 'Invisible until it strikes. Watch for the red glint, then Ward',
+  warden: 'Its mirror shield throws shots back. Get behind it',
+  shaman: 'Soul-links its pack and takes their pain. Kill it first',
+  mite: 'Lights its fuse up close. Hit it away and it blows up its friends',
+  flyer: 'Dives from the sky. Sidestep the red line, then knock it down',
+};
+// the one rule per role, as shown on the bestiary sheet
+const FOE_RULES = {
+  grunt: 'Pack Frenzy', caster: 'Hex Sigils', brute: 'Stoneplate + Shockwave', stalker: 'Veil',
+  warden: 'Mirror Shield + Bash', shaman: 'Soul Link + Raise', mite: 'Fuse', flyer: 'Dive',
 };
 
 /* Stage goals. Every campaign stage has one; the stage card and the HUD show it. */
@@ -176,6 +191,7 @@ function stageGoal(r, s) {
 const CHAMPION_NAMES = {
   grunt: ['Gnashfang', 'the Hollow Captain'], brute: ['Gravelhide', 'the Unmoving'], caster: ['Hexwhisper', 'the Far Voice'],
   stalker: ['Nightfang', 'the Unseen'], warden: ['Ironveil', 'the Wall'], shaman: ['Old Smoke', 'the Mender'],
+  mite: ['Tick', 'the Lit Fuse'], flyer: ['Galeclaw', 'the Stooping Wind'],
 };
 
 /* stat curve shared by campaign and endless; d runs 0..1 (and past 1 in endless) */
@@ -199,7 +215,10 @@ function enemyStats(type, d) {
 
 function rollType(rng, r, s) {
   const opts = ['grunt', 'grunt', 'grunt'];
+  if (s >= 2 || r >= 1) opts.push('mite');
   if (s >= 1 || r >= 1) opts.push('caster');
+  if (r >= 1) opts.push('flyer');
+  if (r >= 3) opts.push('mite', 'flyer');
   if (s >= 3 || r >= 1) opts.push('brute');
   if (s >= 4 || r >= 1) opts.push('stalker');
   if (r >= 2 || (r >= 1 && s >= 2)) opts.push('warden');
@@ -230,11 +249,14 @@ function capElements(wave) {
 // Everywhere: one Shaman and one Bulwark per wave (two shield-wall foes behind one healer is a slog).
 const TOUGH_REALMS = { lightning: 1, void: 1 };
 function capRoles(wave, realm) {
-  let brutes = 0, casters = 0, shamans = 0, wardens = 0;
+  let brutes = 0, casters = 0, shamans = 0, wardens = 0, flyers = 0, mites = 0;
   const tough = TOUGH_REALMS[realm.element];
   for (const spec of wave) {
     if (spec.type === 'shaman' && (++shamans > 1 || wave.length < 2)) spec.type = 'caster';
     if (spec.type === 'warden' && ++wardens > 1) spec.type = 'grunt';
+    if (spec.type === 'flyer' && ++flyers > 2) spec.type = 'grunt';
+    if (spec.type === 'mite' && ++mites > 2) spec.type = 'grunt';
+    if (spec.champion && spec.type === 'mite') spec.type = 'grunt';
     if (tough && spec.type === 'brute' && ++brutes > 1) spec.type = 'grunt';
     if (tough && spec.type === 'caster' && ++casters > 1) spec.type = 'grunt';
   }
@@ -300,7 +322,7 @@ function buildStage(r, s) {
   if (goal === 'hunt') {
     // a scouting pack, then the Champion: an Elite of a role the realm has unlocked, with an affix from realm 3 on
     const pack = Array.from({ length: Math.max(2, Math.min(3, total - 3)) }, foe);
-    const roles = ['brute', 'stalker', 'warden', 'caster', 'grunt'].filter(t => r >= 1 || t === 'brute' || t === 'grunt');
+    const roles = ['brute', 'stalker', 'warden', 'caster', 'flyer', 'grunt'].filter(t => r >= 1 || t === 'brute' || t === 'grunt');
     const ct = roles[(r + s) % roles.length], [cn, ctl] = CHAMPION_NAMES[ct];
     const champ = Object.assign(foe(), { type: ct, element: realm.element, elite: true, champion: true, hpMul: ((ct === 'brute' ? 1.9 : 2.6) + Math.min(r, 6) * 0.12) * (ce ? ce.hp : 1),
       boss: { name: cn, title: ctl.toUpperCase() } });

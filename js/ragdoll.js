@@ -7,6 +7,7 @@
    A light platformer "root" (feet position) drives movement while active.
    ========================================================================= */
 
+const HOST_KINDS = new Set(['grunt', 'caster', 'brute', 'stalker', 'warden', 'shaman', 'mite', 'flyer']);
 const P = { HEAD: 0, NECK: 1, PELVIS: 2, FELB: 3, FHAND: 4, BELB: 5, BHAND: 6, FKNEE: 7, FFOOT: 8, BKNEE: 9, BFOOT: 10 };
 // bones: [a, b, hurt radius]
 const SEGS = [
@@ -230,7 +231,7 @@ class Fighter {
     r.y += r.vy * dt;
     const wasGrounded = r.grounded;
     r.grounded = false;
-    if (r.vy >= 0) {
+    if (r.vy >= 0 && !this.flying) {
       for (const pl of plats) {
         if (r.dropT > 0 && pl === r.dropPlat) continue;
         if (r.ghostTo && pl !== r.ghostTo) continue;   // spawning: fall straight to the marked island
@@ -247,7 +248,7 @@ class Fighter {
     // island bodies are solid: rising through them is allowed, but a fighter that ends up
     // inside one climbs onto the top if near it, otherwise gets pushed out of the side
     for (const pl of plats) {
-      if (pl === r.plat || (r.dropT > 0 && pl === r.dropPlat) || !pl.solids || (r.ghostTo && pl !== r.ghostTo)) continue;
+      if (this.flying || pl === r.plat || (r.dropT > 0 && pl === r.dropPlat) || !pl.solids || (r.ghostTo && pl !== r.ghostTo)) continue;
       if (r.x <= pl.left || r.x >= pl.right) continue;
       for (const q of pl.solids) {
         if (r.x <= q.l || r.x >= q.r || r.y <= q.t || r.y >= q.b) continue;
@@ -736,11 +737,12 @@ class Fighter {
   // flat, chunky mannequin: thick rounded limbs, no outlines, no faces
   draw(ctx, time) {
     const s = this.s, pts = this.pts, st = this.status;
-    const fade = (this.mode === 'dead' ? clamp(1 - (this.deadT - 4) / 1.2, 0, 1) : 1) * (this.vanish > 0 ? 0.25 : 1);   // New Moon: nearly invisible
+    const fade = (this.mode === 'dead' ? clamp(1 - (this.deadT - 4) / 1.2, 0, 1) : 1) * (this.vanish > 0 ? 0.25 : 1) * (this.veil != null ? this.veil : 1);   // New Moon / the Shade's veil
     if (fade <= 0 || this.hidden) return;
     ctx.globalAlpha = fade * (this.invuln > 0 && this.isPlayer && !this.dash ? 0.55 + Math.sin(time * 30) * 0.25 : 1);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     if (this.cape) this.drawCape(ctx);
+    if (!this.isPlayer && HOST_KINDS.has(this.kind)) this.drawHostBack(ctx, time);
 
     const fl = this.flash;
     const stopped = this.stopT > 0;   // Chrono's Time Stop: drained of all colour
@@ -783,7 +785,7 @@ class Fighter {
     const hd = pts[P.HEAD];
     ctx.fillStyle = body;
     const hr = HEAD_R * s;
-    ctx.beginPath(); ctx.roundRect(hd.x - hr, hd.y - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fill();
+    if (this.kind !== 'mite') { ctx.beginPath(); ctx.roundRect(hd.x - hr, hd.y - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fill(); }   // the Mite is all shell
     this.drawHeadgear(ctx, hd, time);
     // front arm on top
     seg(1, 3, 11, body); seg(3, 4, 9.5, body);
@@ -791,6 +793,7 @@ class Fighter {
     // Keep the leading hand visibly attached to the forearm during fast attacks.
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.arc(pts[P.FHAND].x, pts[P.FHAND].y, 5.8 * s, 0, TAU); ctx.fill();
+    if (this.kind === 'warden' && !this.isPlayer && this.alive) this.drawMirror(ctx, time);
     if ((this.isPlayer || (this.kind === 'rival' && this.ai)) && this.alive && this.el !== 'none' && !(this.stopT > 0)) this.drawFamiliar(ctx, time);
     if (this.isPlayer && this.alive && this.el !== 'none') {
       ctx.globalCompositeOperation = 'lighter';
@@ -1091,6 +1094,7 @@ class Fighter {
       if (this.hat) Cosmetics.drawHat(ctx, this.hat, hd.x, hd.y, hr, f, time, s);   // shop accessory
       return;
     }
+    if (HOST_KINDS.has(this.kind)) { this.drawHost(ctx, hd, time); if (this.hat) Cosmetics.drawHat(ctx, this.hat, hd.x, hd.y, hr, f, time, s); return; }
     // Hollows: corrupted spirits behind cracked bone masks. Each rank reads by silhouette:
     // Hollow = horn nubs, Wisp Caller = hood + floating wisp, Golem = ram horns + rune plate,
     // Great Spirit = antler crown + spectral mane + three eyes.
@@ -1217,6 +1221,189 @@ class Fighter {
       }
     }
     if (this.hat) Cosmetics.drawHat(ctx, this.hat, hd.x, hd.y, hr, f, time, s);   // festive foes
+  }
+
+  /* The Hollow Host, one silhouette per role (the Great Spirit and rivals keep their own look).
+     Back layer: wings, cloaks, spines and stone slabs drawn before the body. */
+  drawHostBack(ctx, time) {
+    const s = this.s, f = this.facing, pts = this.pts, n = pts[P.NECK], pv = pts[P.PELVIS], k = this.kind;
+    const grey = this.stopT > 0, dark = grey ? '#8a8a92' : mixHex(this.shade, '#0c0a14', 0.35), acc = grey ? '#c8c8d0' : this.accent;
+    const back = -f;
+    if (k === 'flyer') {
+      // two membrane wings off the shoulders, beating
+      const beat = Math.sin(time * (this.dash ? 4 : 13) + this.t) * (this.groundT > 0 ? 0.15 : 1);
+      for (const sd of [1, -1]) {
+        const span = (sd === 1 ? 74 : 62) * s, up = (0.5 + beat * 0.7) * span;
+        const bx = n.x + back * 4 * s, by = n.y + 6 * s;
+        const tipX = bx + back * span * 0.55 + sd * f * span * 0.35, tipY = by - up;
+        ctx.fillStyle = sd === 1 ? mixHex(dark, acc, 0.15) : dark;
+        ctx.beginPath(); ctx.moveTo(bx, by);
+        ctx.quadraticCurveTo(bx + back * span * 0.2, tipY - 10 * s, tipX, tipY);
+        for (let i = 1; i <= 3; i++) { const u = i / 3; ctx.quadraticCurveTo(lerp(tipX, bx, u) + back * 6 * s, lerp(tipY, by + 30 * s, u) + 2 * s, lerp(tipX, bx + back * 8 * s, u + 0.15), lerp(tipY, by + 34 * s, u + 0.1)); }
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = mixHex(dark, '#000000', 0.3); ctx.lineWidth = 2.5 * s;
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tipX, tipY); ctx.stroke();
+      }
+    } else if (k === 'stalker' || k === 'caster') {
+      // a ragged cloak streaming from the shoulders
+      ctx.fillStyle = grey ? '#7a7a82' : mixHex(this.shade, '#0c0a14', k === 'stalker' ? 0.5 : 0.25);
+      ctx.beginPath(); ctx.moveTo(n.x - 10 * s, n.y); ctx.lineTo(n.x + 10 * s, n.y);
+      const L = (k === 'stalker' ? 70 : 58) * s, sway = Math.sin(time * 4 + this.t) * 6 * s - this.root.vx * 0.03;
+      for (let i = 0; i <= 5; i++) { const u = i / 5; ctx.lineTo(pv.x + back * (18 + u * 10) * s + sway * u + (u - 0.5) * 24 * s, pv.y + (i % 2 ? 4 : 18) * s + L * 0.25 - Math.abs(u - 0.5) * 20 * s); }
+      ctx.closePath(); ctx.fill();
+    } else if (k === 'grunt') {
+      // bone spurs along the hunched spine
+      ctx.fillStyle = grey ? '#bdbdc4' : '#e6dcc8';
+      for (let i = 0; i < 3; i++) {
+        const u = 0.15 + i * 0.28, x = lerp(n.x, pv.x, u) + back * 9 * s, y = lerp(n.y, pv.y, u);
+        ctx.beginPath(); ctx.moveTo(x, y - 5 * s); ctx.lineTo(x + back * (14 - i * 3) * s, y - (9 - i * 2) * s); ctx.lineTo(x, y + 5 * s); ctx.closePath(); ctx.fill();
+      }
+    } else if (k === 'brute' && this.plates) {
+      // boulder pauldrons and a stone back-slab, each lit on top
+      const stone = grey ? '#9a9aa2' : '#6e6a78', lit = grey ? '#b8b8c0' : '#9a96a6';
+      ctx.fillStyle = stone;
+      ctx.beginPath(); ctx.roundRect(n.x + back * 26 * s - 18 * s, n.y - 6 * s, 36 * s, (pv.y - n.y) * 0.8, 10 * s); ctx.fill();
+      for (const sd of [-1, 1]) { ctx.fillStyle = stone; ctx.beginPath(); ctx.ellipse(n.x + sd * 20 * s, n.y + 2 * s, 17 * s, 13 * s, 0, 0, TAU); ctx.fill(); ctx.fillStyle = lit; ctx.beginPath(); ctx.ellipse(n.x + sd * 20 * s, n.y - 4 * s, 12 * s, 5 * s, 0, 0, TAU); ctx.fill(); }
+    } else if (k === 'shaman') {
+      // a hanging chain of soul-beads behind it
+      ctx.fillStyle = grey ? '#c0c0c8' : mixHex(acc, '#ffffff', 0.3);
+      for (let i = 0; i < 6; i++) { const u = i / 5; ctx.beginPath(); ctx.arc(n.x + back * (8 + u * 6) * s + Math.sin(time * 2 + i) * 2 * s, n.y + u * 46 * s, 3 * s, 0, TAU); ctx.fill(); }
+    }
+  }
+  // the Mirror Bulwark's tower shield: a pane of silvered glass held toward its guard side
+  drawMirror(ctx, time) {
+    const s = this.s, c = this.pts[P.NECK], pv = this.pts[P.PELVIS], d = this.guardT > 0 ? this.guardDir : this.facing;
+    const col = this.stopT > 0 ? '#c8c8d0' : this.accent, hgt = 112 * s, wid = 20 * s, x = (c.x + pv.x) / 2 + d * 30 * s, y0 = (c.y + pv.y) / 2 - hgt * 0.5;
+    const broken = this.brokenT > 0;
+    ctx.save();
+    if (broken) { ctx.translate(x, y0 + hgt); ctx.rotate(d * 0.5); ctx.translate(-x, -(y0 + hgt)); }
+    ctx.fillStyle = '#2a3346'; ctx.beginPath(); ctx.roundRect(x - wid / 2 - 4 * s, y0 - 4 * s, wid + 8 * s, hgt + 8 * s, 6 * s); ctx.fill();
+    const g = ctx.createLinearGradient(x - wid / 2, y0, x + wid / 2, y0 + hgt);
+    g.addColorStop(0, '#f4fbff'); g.addColorStop(0.35, mixHex(col, '#cfe6ff', 0.6)); g.addColorStop(0.6, '#7d93b8'); g.addColorStop(1, '#dbe8ff');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x - wid / 2, y0, wid, hgt, 4 * s); ctx.fill();
+    const gy = y0 + ((time * 0.6 + this.root.x * 0.001) % 1) * hgt;
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.moveTo(x - wid / 2, gy); ctx.lineTo(x + wid / 2, gy - 14 * s); ctx.lineTo(x + wid / 2, gy - 6 * s); ctx.lineTo(x - wid / 2, gy + 8 * s); ctx.closePath(); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = col; ctx.lineWidth = 2 * s; ctx.beginPath(); ctx.roundRect(x - wid / 2, y0, wid, hgt, 4 * s); ctx.stroke();
+    if (broken) { ctx.strokeStyle = '#2a3346'; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.moveTo(x - wid / 2, y0 + hgt * 0.3); ctx.lineTo(x + 2 * s, y0 + hgt * 0.45); ctx.lineTo(x - 3 * s, y0 + hgt * 0.6); ctx.lineTo(x + wid / 2, y0 + hgt * 0.7); ctx.stroke(); }
+    ctx.restore();
+  }
+  // front layer: each role's mask and headdress
+  drawHost(ctx, hd, time) {   // eslint-disable-line no-param-reassign
+    const s = this.s, f = this.facing, hr = HEAD_R * s, k = this.kind, pts = this.pts;
+    const grey = this.stopT > 0, eye = grey ? '#d0d0d8' : this.rageT > 0 ? '#ff4040' : this.accent;
+    const bone = grey ? '#bdbdc4' : '#efe6d6', boneDark = grey ? '#9a9aa2' : '#c9b89a', ink = '#241e30';
+    const lit = !grey && this.alive;
+    const glowEye = (x, y, r, a) => { if (!lit) return; ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, eye, x, y, r, a); ctx.globalCompositeOperation = 'source-over'; };
+    const mx = hd.x + f * hr * 0.28, my = hd.y + hr * 0.05;
+    if (k === 'grunt') {
+      // Husk: a cracked skull-mask with an open, fanged jaw and one huge eye
+      ctx.fillStyle = bone;
+      ctx.beginPath(); ctx.ellipse(mx, my - hr * 0.2, hr * 1.2, hr * 1.05, 0, Math.PI * 0.95, Math.PI * 2.05); ctx.lineTo(mx + f * hr * 1.15, my + hr * 0.2); ctx.lineTo(mx - f * hr * 1.1, my + hr * 0.2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = boneDark;   // the lower jaw hangs open
+      ctx.beginPath(); ctx.moveTo(mx - f * hr * 0.9, my + hr * 0.45); ctx.lineTo(mx + f * hr * 1.25, my + hr * 0.55); ctx.lineTo(mx + f * hr * 0.9, my + hr * 1.15); ctx.lineTo(mx - f * hr * 0.6, my + hr * 1.05); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = bone;
+      for (let i = 0; i < 4; i++) { const x = mx - f * hr * 0.6 + f * i * hr * 0.5; ctx.beginPath(); ctx.moveTo(x - 3 * s, my + hr * 0.2); ctx.lineTo(x, my + hr * 0.5); ctx.lineTo(x + 3 * s, my + hr * 0.2); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 3 * s, my + hr * 0.62); ctx.lineTo(x + f * 1 * s, my + hr * 0.38); ctx.lineTo(x + 3 * s, my + hr * 0.62); ctx.fill(); }
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(mx + f * hr * 0.35, my - hr * 0.3, hr * 0.42, 0, TAU); ctx.fill();
+      glowEye(mx + f * hr * 0.35, my - hr * 0.3, 14 * s, this.rageT > 0 ? 0.9 : 0.55);
+      ctx.fillStyle = lit ? eye : '#3a3448'; ctx.beginPath(); ctx.arc(mx + f * hr * 0.4, my - hr * 0.3, hr * 0.2, 0, TAU); ctx.fill();
+      ctx.fillStyle = lit ? eye : '#3a3448'; ctx.beginPath(); ctx.arc(mx - f * hr * 0.45, my - hr * 0.2, hr * 0.1, 0, TAU); ctx.fill();
+      ctx.strokeStyle = boneDark; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.moveTo(mx - f * hr * 0.1, my - hr * 1.2); ctx.lineTo(mx - f * hr * 0.2, my - hr * 0.6); ctx.lineTo(mx, my - hr * 0.4); ctx.stroke();
+    } else if (k === 'caster') {
+      // Lantern Hexer: its head is a paper lantern hung from a crook, one eye burning inside
+      const lx = hd.x, ly = hd.y + Math.sin(time * 2.5 + this.t) * 1.5 * s;
+      ctx.strokeStyle = ink; ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(lx - f * hr * 0.2, ly - hr * 1.3); ctx.quadraticCurveTo(lx - f * hr * 0.2, ly - hr * 2.1, lx + f * hr * 0.6, ly - hr * 2.1); ctx.stroke();
+      if (lit) { ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, eye, lx, ly, 34 * s, 0.6); ctx.globalCompositeOperation = 'source-over'; }
+      ctx.fillStyle = grey ? '#d8d8de' : mixHex(eye, '#fff3d6', 0.55);
+      ctx.beginPath(); ctx.roundRect(lx - hr * 1.05, ly - hr * 1.2, hr * 2.1, hr * 2.4, hr * 0.9); ctx.fill();
+      ctx.strokeStyle = grey ? '#9a9aa2' : mixHex(eye, '#3a2a20', 0.55); ctx.lineWidth = 1.4 * s;
+      for (const u of [-0.5, 0, 0.5]) { ctx.beginPath(); ctx.ellipse(lx, ly + u * hr * 1.4, hr * 1.02, hr * 0.12, 0, 0, Math.PI); ctx.stroke(); }
+      ctx.fillStyle = ink; ctx.fillRect(lx - hr * 0.7, ly - hr * 1.38, hr * 1.4, hr * 0.28); ctx.fillRect(lx - hr * 0.7, ly + hr * 1.12, hr * 1.4, hr * 0.28);
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.ellipse(lx + f * hr * 0.2, ly - hr * 0.1, hr * 0.38, hr * 0.5, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = lit ? '#fff6d0' : '#3a3448'; ctx.beginPath(); ctx.arc(lx + f * hr * 0.3, ly - hr * 0.1, hr * 0.17, 0, TAU); ctx.fill();
+      // talisman strips hanging under it
+      ctx.fillStyle = grey ? '#c8c8cc' : '#e9dcbf';
+      for (const u of [-0.4, 0.15]) { const sw = Math.sin(time * 3 + u * 5) * 3 * s; ctx.save(); ctx.translate(lx + u * hr * 2, ly + hr * 1.4); ctx.rotate(sw * 0.02); ctx.fillRect(-2.5 * s, 0, 5 * s, 16 * s); ctx.restore(); }
+    } else if (k === 'brute') {
+      // Cairn Titan: a flat stone face under a stack of cairn stones, two slit eyes, a glowing rune
+      const stone = grey ? '#9a9aa2' : '#7a7686', stoneLit = grey ? '#b8b8c0' : '#a6a2b2';
+      for (let i = 0; i < 3; i++) { const w = hr * (0.95 - i * 0.25), y = hd.y - hr * (1.25 + i * 0.6), x = hd.x - f * i * 2 * s; ctx.fillStyle = stone; ctx.beginPath(); ctx.ellipse(x, y, w, hr * 0.33, 0, 0, TAU); ctx.fill(); ctx.fillStyle = stoneLit; ctx.beginPath(); ctx.ellipse(x, y - hr * 0.1, w * 0.7, hr * 0.14, 0, 0, TAU); ctx.fill(); }
+      ctx.fillStyle = stone; ctx.beginPath(); ctx.roundRect(mx - hr * 1.15, my - hr * 1.0, hr * 2.3, hr * 2.0, hr * 0.35); ctx.fill();
+      ctx.fillStyle = stoneLit; ctx.fillRect(mx - hr * 1.0, my - hr * 0.95, hr * 2.0, hr * 0.25);
+      ctx.fillStyle = ink;
+      for (const sd of [-1, 1]) ctx.fillRect(mx + sd * hr * 0.42 - hr * 0.3, my - hr * 0.3, hr * 0.6, hr * 0.18);
+      glowEye(mx, my - hr * 0.2, 16 * s, 0.6);
+      ctx.fillStyle = lit ? eye : '#3a3448';
+      for (const sd of [-1, 1]) ctx.fillRect(mx + sd * hr * 0.42 - hr * 0.24, my - hr * 0.27, hr * 0.48, hr * 0.1);
+      if (!this.plates) { ctx.strokeStyle = ink; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.moveTo(mx - hr * 0.6, my - hr); ctx.lineTo(mx - hr * 0.2, my); ctx.lineTo(mx - hr * 0.5, my + hr * 0.8); ctx.stroke(); }
+      const n = pts[P.NECK], pv = pts[P.PELVIS], rx = lerp(n.x, pv.x, 0.3), ry = lerp(n.y, pv.y, 0.3);
+      glowEye(rx, ry, 12 * s, 0.5);
+      ctx.strokeStyle = lit ? eye : '#3a3448'; ctx.lineWidth = 2.4 * s;
+      ctx.beginPath(); ctx.moveTo(rx, ry - 7 * s); ctx.lineTo(rx, ry + 7 * s); ctx.moveTo(rx - 6 * s, ry - 3 * s); ctx.lineTo(rx, ry + 2 * s); ctx.lineTo(rx + 6 * s, ry - 3 * s); ctx.stroke();
+    } else if (k === 'stalker') {
+      // Veil Shade: a narrow mask with one slit, horns swept straight back, smoke off its crown
+      ctx.fillStyle = rgba(this.shade, 0.55);
+      for (let i = 0; i < 4; i++) { const u = ((time * 1.6 + i * 0.25) % 1); ctx.beginPath(); ctx.arc(hd.x - f * (10 + u * 34) * s, hd.y - hr * 0.6 - u * 14 * s, (6 - u * 4) * s, 0, TAU); ctx.fill(); }
+      ctx.strokeStyle = bone; ctx.lineWidth = 3.6 * s; ctx.lineCap = 'round';
+      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(hd.x + sd * hr * 0.35, hd.y - hr * 0.8); ctx.quadraticCurveTo(hd.x - f * hr * 0.6, hd.y - hr * 1.6, hd.x - f * hr * 2.6 + sd * hr * 0.2, hd.y - hr * 1.4); ctx.stroke(); }
+      ctx.fillStyle = bone; ctx.beginPath(); ctx.moveTo(mx - hr * 0.8, my - hr * 1.05); ctx.lineTo(mx + hr * 0.8, my - hr * 1.05); ctx.lineTo(mx + f * hr * 0.4, my + hr * 1.35); ctx.lineTo(mx - f * hr * 0.1, my + hr * 1.35); ctx.closePath(); ctx.fill();
+      glowEye(mx, my - hr * 0.2, 14 * s, 0.6);
+      ctx.fillStyle = lit ? '#ff4d5e' : '#3a3448';
+      ctx.beginPath(); ctx.moveTo(mx - hr * 0.6, my - hr * 0.25); ctx.lineTo(mx + hr * 0.7, my - hr * 0.35); ctx.lineTo(mx + hr * 0.6, my - hr * 0.12); ctx.lineTo(mx - hr * 0.55, my - hr * 0.08); ctx.closePath(); ctx.fill();
+    } else if (k === 'warden') {
+      // Mirror Bulwark: a great-helm with a cross visor and a crest of silvered plates
+      ctx.fillStyle = grey ? '#a8a8b0' : '#8d9ab4';
+      ctx.beginPath(); ctx.roundRect(hd.x - hr * 1.15, hd.y - hr * 1.25, hr * 2.3, hr * 2.45, [hr * 1.1, hr * 1.1, hr * 0.3, hr * 0.3]); ctx.fill();
+      ctx.fillStyle = grey ? '#c8c8d0' : '#d6e2f6'; ctx.fillRect(hd.x - hr * 1.15, hd.y - hr * 0.95, hr * 2.3, hr * 0.22);
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#e8f1ff' : '#b8c8e4'; ctx.beginPath(); ctx.moveTo(hd.x - f * (i * 6 - 6) * s, hd.y - hr * 1.2); ctx.lineTo(hd.x - f * (i * 6 + 8) * s, hd.y - hr * (2.1 - i * 0.12)); ctx.lineTo(hd.x - f * (i * 6 + 2) * s, hd.y - hr * 1.2); ctx.fill(); }
+      ctx.fillStyle = ink; ctx.fillRect(mx - hr * 0.85, my - hr * 0.3, hr * 1.7, hr * 0.26); ctx.fillRect(mx + f * hr * 0.05 - hr * 0.13, my - hr * 0.3, hr * 0.26, hr * 1.05);
+      glowEye(mx, my - hr * 0.17, 12 * s, 0.5);
+      ctx.fillStyle = lit ? eye : '#3a3448'; ctx.fillRect(mx - hr * 0.7, my - hr * 0.24, hr * 1.4, hr * 0.12);
+    } else if (k === 'shaman') {
+      // Soul Binder: a stag skull with branching antlers, motes of the souls it holds circling it
+      ctx.strokeStyle = bone; ctx.lineCap = 'round'; ctx.lineWidth = 3.4 * s;
+      for (const sd of [-1, 1]) {
+        const bx = hd.x + sd * hr * 0.5, by = hd.y - hr * 0.8, tx = hd.x + sd * hr * 2.0, ty = hd.y - hr * 2.4;
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(hd.x + sd * hr * 1.7, by, tx, ty); ctx.stroke();
+        for (let i = 1; i <= 2; i++) { const u = i / 3, px = lerp(bx, tx, u) + sd * hr * 0.3, py = lerp(by, ty, u); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - sd * hr * 0.2, py - hr * 0.8); ctx.stroke(); }
+      }
+      ctx.fillStyle = bone; ctx.beginPath(); ctx.moveTo(mx - hr * 0.95, my - hr * 0.9); ctx.quadraticCurveTo(mx, my - hr * 1.3, mx + hr * 0.95, my - hr * 0.9); ctx.lineTo(mx + f * hr * 0.55, my + hr * 1.3); ctx.lineTo(mx - f * hr * 0.15, my + hr * 1.3); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = ink;
+      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(mx + sd * hr * 0.42, my - hr * 0.25, hr * 0.26, hr * 0.34, 0, 0, TAU); ctx.fill(); }
+      ctx.fillRect(mx + f * hr * 0.12 - 1.5 * s, my + hr * 0.4, 3 * s, hr * 0.5);
+      if (lit) {
+        ctx.globalCompositeOperation = 'lighter';
+        for (const sd of [-1, 1]) Glow.draw(ctx, eye, mx + sd * hr * 0.42, my - hr * 0.25, 8 * s, 0.7);
+        for (let i = 0; i < 3; i++) { const a = time * 2.2 + i * TAU / 3; Glow.draw(ctx, eye, hd.x + Math.cos(a) * hr * 1.8, hd.y - hr * 2.4 + Math.sin(a) * hr * 0.5, 9 * s, 0.75); }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    } else if (k === 'mite') {
+      // Rift Mite: a spined shell with a cracked core that burns brighter as the fuse runs down
+      const fuse = this.fuse > 0, pulse = fuse ? 0.5 + 0.5 * Math.sin(time * (34 - this.fuse * 18)) : 0.3;
+      // the shell swallows the whole upper body: a bug-ball on legs
+      const pv = pts[P.PELVIS]; hd = { x: lerp(hd.x, pv.x, 0.35), y: lerp(hd.y, pv.y, 0.35) };
+      const hr2 = hr * 2.0, hrS = hr; { const hr = hr2;
+      ctx.fillStyle = grey ? '#9a9aa2' : '#3a2e44';
+      for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.2; ctx.beginPath(); ctx.moveTo(hd.x + Math.cos(a - 0.25) * hr * 1.2, hd.y + Math.sin(a - 0.25) * hr * 1.2); ctx.lineTo(hd.x + Math.cos(a) * hr * 2.0, hd.y + Math.sin(a) * hr * 2.0); ctx.lineTo(hd.x + Math.cos(a + 0.25) * hr * 1.2, hd.y + Math.sin(a + 0.25) * hr * 1.2); ctx.fill(); }
+      ctx.beginPath(); ctx.arc(hd.x, hd.y, hr * 1.35, 0, TAU); ctx.fill();
+      const core = fuse ? mixHex('#ffb35a', '#ffffff', pulse) : (grey ? '#c8c8d0' : '#ff8a3a');
+      if (lit) { ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, core, hd.x, hd.y, (fuse ? 30 : 18) * s, fuse ? 0.5 + pulse * 0.5 : 0.5); ctx.globalCompositeOperation = 'source-over'; }
+      ctx.strokeStyle = core; ctx.lineWidth = 2.4 * s;
+      ctx.beginPath(); ctx.moveTo(hd.x - hr * 0.8, hd.y - hr * 0.5); ctx.lineTo(hd.x - hr * 0.1, hd.y); ctx.lineTo(hd.x - hr * 0.4, hd.y + hr * 0.7); ctx.moveTo(hd.x - hr * 0.1, hd.y); ctx.lineTo(hd.x + hr * 0.8, hd.y - hr * 0.2); ctx.stroke();
+      ctx.fillStyle = core; ctx.beginPath(); ctx.arc(hd.x + f * hr * 0.5, hd.y - hr * 0.35, hr * 0.22, 0, TAU); ctx.fill();
+      }
+    } else if (k === 'flyer') {
+      // Skyfang: a long beaked skull with a feathered crest
+      ctx.fillStyle = grey ? '#9a9aa2' : mixHex(this.shade, '#0c0a14', 0.2);
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(hd.x - f * hr * 0.2, hd.y - hr * 0.8); ctx.lineTo(hd.x - f * hr * (1.8 + i * 0.3), hd.y - hr * (1.6 - i * 0.5)); ctx.lineTo(hd.x - f * hr * 0.6, hd.y - hr * 0.2); ctx.fill(); }
+      ctx.fillStyle = bone; ctx.beginPath(); ctx.ellipse(hd.x, hd.y - hr * 0.1, hr * 1.0, hr * 0.95, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(hd.x + f * hr * 0.6, hd.y - hr * 0.5); ctx.lineTo(hd.x + f * hr * 2.4, hd.y + hr * 0.25); ctx.lineTo(hd.x + f * hr * 0.6, hd.y + hr * 0.55); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = boneDark; ctx.beginPath(); ctx.moveTo(hd.x + f * hr * 0.6, hd.y + hr * 0.2); ctx.lineTo(hd.x + f * hr * 2.0, hd.y + hr * 0.35); ctx.lineTo(hd.x + f * hr * 0.6, hd.y + hr * 0.55); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(hd.x + f * hr * 0.3, hd.y - hr * 0.3, hr * 0.3, 0, TAU); ctx.fill();
+      glowEye(hd.x + f * hr * 0.3, hd.y - hr * 0.3, 10 * s, 0.6);
+      ctx.fillStyle = lit ? eye : '#3a3448'; ctx.beginPath(); ctx.arc(hd.x + f * hr * 0.35, hd.y - hr * 0.3, hr * 0.14, 0, TAU); ctx.fill();
+    }
   }
 
   drawCape(ctx) {

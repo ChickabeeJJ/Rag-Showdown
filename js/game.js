@@ -180,6 +180,7 @@ const Game = (() => {
   function clearField() {
     fx.clear();
     enemies = []; projectiles = []; zones = []; waves = []; strikes = []; spawns = []; pickups = [];
+    hexes = []; quakes = [];
     eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; glitchFx = 0;
     timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0; cineReset();
     Spells.clear(); tint = null; volatiles = []; flowReset();
@@ -335,13 +336,23 @@ const Game = (() => {
   // and bosses (and Arena rivals) also carry the Unleash. Hollows without a matching basic use
   // the Hollow's own claw and bolt.
   // the Shade Stalker's signature: a long, low lunge through the hero (telegraphed by a line on the ground)
+  const HUSK_POUNCE = { id: 'husk_pounce', name: 'Pounce', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shadowstep', cd: 3.2, windup: 0.36, active: 0.17, recover: 0.42, speed: 1100, dmg: 8, knock: 420, lift: 0.35 };
+  const BULWARK_BASH = { id: 'bulwark_bash', name: 'Shield Bash', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shield', cd: 5, windup: 0.55, active: 0.24, recover: 0.6, speed: 980, dmg: 9, knock: 950, lift: 0.22, roleOnly: true };
+  const TITAN_SLAM = { id: 'titan_slam', name: 'Seismic Slam', slot: 'p1', kind: 'foe', foe: 'slam', pose: 'stomp', cd: 5.5, windup: 0.8, active: 0.1, recover: 0.65, noSigil: true, roleOnly: true };
+  const HEX_SIGIL = { id: 'hex_sigil', name: 'Hex Sigil', slot: 'main', kind: 'foe', foe: 'hex', pose: 'cast', type: 'ranged', cd: 3.0, windup: 0.45, active: 0.1, recover: 0.35, noSigil: true, roleOnly: true };
   const SHADE_LUNGE = { id: 'shade_lunge', name: 'Shade Lunge', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shadowstep', cd: 3.4, windup: 0.4, active: 0.2, recover: 0.42, speed: 1350, dmg: 11, knock: 560, lift: 0.4 };
   function enemyKit(el, type) {
     const E = ELEMENT_BY_ID[el];
     const ok = m => m && !m.noAI;
     const shooter = type === 'caster' || type === 'shaman';            // keeps its distance
     const brawler = type === 'stalker' || type === 'warden';           // close-in roles never shoot
-    const extra = type === 'stalker' ? [SHADE_LUNGE] : [];
+    const extra = type === 'stalker' ? [SHADE_LUNGE] : type === 'grunt' ? [HUSK_POUNCE] : [];
+    // the new roles carry only their own rule's moves
+    if (type === 'caster') return { melee: null, ranged: null, powers: [HEX_SIGIL], ult: null };
+    if (type === 'mite' || type === 'flyer') return { melee: null, ranged: null, powers: [], ult: null };
+    if (type === 'shaman') return { melee: null, ranged: E && E.moves[0].type === 'ranged' ? E.moves[0] : HOLLOW_BOLT, powers: [], ult: null };
+    if (type === 'warden') return { melee: E && E.moves[0].type === 'melee' ? E.moves[0] : HOLLOW_CLAW, ranged: null, powers: [BULWARK_BASH], ult: null };
+    if (type === 'brute') return { melee: E && E.moves[0].type === 'melee' ? E.moves[0] : HOLLOW_CLAW, ranged: null, powers: [TITAN_SLAM], ult: null };
     if (!E) return { melee: shooter ? null : HOLLOW_CLAW, ranged: type === 'grunt' || brawler ? null : HOLLOW_BOLT, powers: extra, ult: null };
     const [main, p1, p2, ult] = E.moves;
     const melee = type === 'shaman' ? null : main.type === 'melee' ? main : type === 'caster' ? null : HOLLOW_CLAW;
@@ -374,6 +385,8 @@ const Game = (() => {
     if (spec.affix) applyAffix(f, spec.affix);
     if (spec.champion) { f.champion = true; f.ai.boss = spec.boss; }
     if (spec.phases) f.ai.phases = 1;
+    f.spec = spec;
+    hostSetup(f);
     if (FOE_TIPS[spec.type] && mode !== 'tutorial' && state !== 'idle') {
       const seen = Save.data.seenFoes || (Save.data.seenFoes = {});
       if (!seen[spec.type]) { seen[spec.type] = 1; Save.save(); setTimeout(() => state === 'play' && hooks.onToast && hooks.onToast(`New foe: ${ENEMY_TYPES[spec.type].label}. ${FOE_TIPS[spec.type]}`), 1100); }
@@ -481,7 +494,7 @@ const Game = (() => {
      breaks they are stunned and take more, and finishing a Broken foe Purifies it. Bond: fills
      as you fight; at full, Unleash your spirit. */
   const ENERGY_MAX = 100, BOND_MAX = 100, PERFECT_WINDOW = 0.2, WARD_DRAIN = 9, WEAVE_T = 1.5;
-  const BRK_BASE = { grunt: 46, caster: 38, brute: 105, stalker: 34, warden: 78, shaman: 36, boss: 240, rival: 130 };
+  const BRK_BASE = { grunt: 40, caster: 38, brute: 95, stalker: 34, warden: 78, shaman: 40, mite: 20, flyer: 30, boss: 240, rival: 130 };
   let tint = null;   // full-screen wash for Unleashes: { col, a, t, max }
   const kernel = {
     applyHit: (a, t, o) => applyHit(a, t, o), opponents: f => opponents(f), blocked: t => blocked(t),
@@ -524,6 +537,12 @@ const Game = (() => {
     fx.text(c.x, c.y - 110, 'BREAK!', '#ffe066', 34, { dur: 1.1 });
     shake = Math.max(shake, 10); hitstop = Math.max(hitstop, 0.09); Sfx.boom(1.1);
     hooks.onBreak && hooks.onBreak(t);
+    if (t.plates) {
+      // the Cairn Titan's stone plates come away for good
+      t.plates = false; t.armorT = 0;
+      fx.chunks(c.x, c.y - 20, '#8d8a96', 16, 520, 10); fx.text(c.x, c.y - 150, 'PLATES SHATTERED', '#e6ecff', 22, { dur: 1.1 });
+    }
+    if (t.kind === 'flyer') groundFlyer(t, 3);
   }
   // the player's ward: start, drain, break, end
   function wardTick(f, dt) {
@@ -709,6 +728,7 @@ const Game = (() => {
 
   /* --------------------------------------------------------- elite affixes */
   let volatiles = [];
+  let hexes = [], quakes = [];
   function applyAffix(e, id) {
     const A = AFFIXES[id];
     if (!A) return;
@@ -971,6 +991,7 @@ const Game = (() => {
       if (fin) { const h = f.hand(); fx.ring(h.x, h.y, '#ffffff', 40, 0.16, 3); }
     }
     if (mv.kind === 'spell') { Spells.cast(f, mv, act); return; }
+    if (mv.kind === 'foe') { foeFire(f, mv, act); return; }
     switch (mv.kind) {
       case 'melee':
         Sfx.swing(el, mv.dmg > 18);
@@ -1773,6 +1794,15 @@ const Game = (() => {
     if (t.armorT > 0) { dmg *= t.armorMul || 0.5; o = Object.assign({}, o, { knock: o.knock * (t.armorKnock != null ? t.armorKnock : 0.3) }); }
     if (att && att.markT > 0 && att.mark === t) dmg *= 1.3;   // the Bloodhound's Scent Mark
     if (t.exposed > 0) dmg *= 1.2;                            // painted by the Chameleon
+    if (t.boundBy && t.boundBy.alive && t.boundBy !== t && !o.linked && dmg > 0) {
+      // Soul Link: the Binder takes half of every hit its linked packmate suffers
+      const b = t.boundBy, share = dmg * 0.5, bc = b.center();
+      dmg -= share; b.hp -= share; b.flash = 1;
+      fx.arc(t.center().x, t.center().y, bc.x, bc.y, AURA[b.el] || '#d8c8ff', 0.18);
+      if (Save.data.settings.numbers) fx.text(bc.x + rand(-10, 10), bc.y - 60, Math.max(1, Math.round(share)), '#d8c8ff', 18);
+      if (b.hp <= 0) kill(b, att, Math.sign(bc.x - (att ? att.root.x : bc.x)) * 300 || 300, -300, P.PELVIS);
+    }
+    if (enemyTarget && dmg > 0) hostHit(t, att, o);
     t.hp -= dmg;
     if (t.affix === 'warded' && t.affShieldMax) t.affShieldCd = 3;
     if (counter) { fx.text(o.px, o.py - 110, 'COUNTER', '#c9f3ff', 26, { dur: 0.9 }); fx.ring(o.px, o.py, '#c9f3ff', 90, 0.3, 6); hitstop = Math.max(hitstop, 0.08); flowGain(20); }
@@ -1967,6 +1997,7 @@ const Game = (() => {
       hooks.onPurify && hooks.onPurify();
     }
     if (t.affix === 'volatile') volatileBurst(t);
+    hostDeath(t, att);
     if (att && att.isPlayer) flowGain(ringout ? 25 : 10);
     fx.burst(c.x, c.y, t.accent, 18, 360);
     fx.stars(c.x, c.y, t.accent, 10, 420);
@@ -1977,7 +2008,7 @@ const Game = (() => {
     if (run) {
       run.kills++;
       Save.data.stats.kills++;
-      const reward = t.ai && t.ai.rival ? 0 : (t.kind === 'boss' ? 25 : t.champion ? 16 : t.elite ? 12 : t.affix ? 6 : t.kind === 'brute' ? 4 : t.kind === 'warden' || t.kind === 'stalker' || t.kind === 'shaman' ? 3 : 2) + (t.status.gilded > 0 ? 5 : 0);   // golden foes pay out; Arena pays on the result screen
+      const reward = t.ai && t.ai.rival ? 0 : (t.kind === 'boss' ? 25 : t.champion ? 16 : t.elite ? 12 : t.affix ? 6 : t.kind === 'brute' ? 4 : t.kind === 'warden' || t.kind === 'stalker' || t.kind === 'shaman' || t.kind === 'flyer' ? 3 : t.kind === 'mite' ? 1 : 2) + (t.status.gilded > 0 ? 5 : 0);   // golden foes pay out; Arena pays on the result screen
       const at = ringout && player ? player.center() : c;
       grantEssence(reward + (ringout ? 1 : 0), clamp(at.x, 60, W - 60), clamp(at.y - 80, 60, H - 60));
     }
@@ -2121,6 +2152,13 @@ const Game = (() => {
         if (!hit) continue;
         if (!t.alive) { t.impulse(hit.idx, p.vx * 0.4, p.vy * 0.4 - 100, 0.5); if (!mv.pierce) { p.dead = true; break; } continue; }
         if (t.invuln > 0) continue;
+        if (t.kind === 'warden' && t.alive && t.guardT > 0 && t.brokenT <= 0 && p.owner && p.owner.team !== t.team && Math.sign(p.x - t.root.x) === t.guardDir) {
+          // the Mirror Bulwark's shield throws the shot straight back
+          p.vx = -p.vx; p.vy = -p.vy * 0.3; p.team = t.team; p.owner = t; p.hitSet.clear(); p.tickT.clear(); p.x += Math.sign(p.vx) * 20;
+          if (!(t.tagCd > 0)) { fx.text(hit.px, hit.py - 70, 'REFLECTED', '#e6fbff', 20, { dur: 0.7 }); t.tagCd = 0.4; }
+          fx.burst(hit.px, hit.py, '#e6fbff', 12, 280, { kind: 'shard' }); Sfx.shield();
+          break;
+        }
         p.hitSet.add(t); p.tickT.set(t, time);
         const sp = Math.hypot(p.vx, p.vy) || 1;
         if (mv.style === 'cyclone') {
@@ -3494,17 +3532,44 @@ const Game = (() => {
   function drawRoleTells(c) {
     for (const e of enemies) {
       if (!e.alive || e.decor || !e.ai) continue;
-      const R = e.ai.rite;
-      if (e.kind === 'shaman' && R && R.ch && R.ch.t.alive) {
-        const h = e.hand(), t = R.ch.t.center(), col = AURA[e.el] || '#bfe6ff';
+      const R = e.ai.rite, col = AURA[e.el] || '#d8c8ff';
+      if (e.kind === 'shaman') {
+        // soul chains to the linked packmates
+        const h = e.hand();
         c.save(); c.globalCompositeOperation = 'lighter';
-        c.strokeStyle = rgba(col, 0.25 + R.ch.k * 0.5); c.lineWidth = 3 + R.ch.k * 4; c.setLineDash([10, 8]); c.lineDashOffset = -time * 60;
-        c.beginPath(); c.moveTo(h.x, h.y); c.quadraticCurveTo((h.x + t.x) / 2, Math.min(h.y, t.y) - 80, t.x, t.y); c.stroke();
-        c.setLineDash([]);
-        const hd = e.head();
-        c.strokeStyle = rgba(col, 0.9); c.lineWidth = 4;
-        c.beginPath(); c.arc(hd.x, hd.y - 44 * e.s, 13, -Math.PI / 2, -Math.PI / 2 + TAU * R.ch.k); c.stroke();
+        for (const o of enemies) {
+          if (o.boundBy !== e || !o.alive) continue;
+          const t = o.center();
+          c.strokeStyle = rgba(col, 0.35 + Math.sin(time * 6) * 0.1); c.lineWidth = 3; c.setLineDash([6, 7]); c.lineDashOffset = -time * 50;
+          c.beginPath(); c.moveTo(h.x, h.y); c.quadraticCurveTo((h.x + t.x) / 2, Math.min(h.y, t.y) - 60, t.x, t.y); c.stroke();
+          c.setLineDash([]); c.fillStyle = rgba(col, 0.6); c.beginPath(); c.arc(t.x, t.y - 4, 5, 0, TAU); c.fill();
+        }
+        if (R && R.raise) {
+          const x = R.raise.isl.x + R.raise.ox, y = R.raise.isl.top, hd = e.head();
+          c.strokeStyle = rgba(col, 0.9); c.lineWidth = 4;
+          c.beginPath(); c.arc(hd.x, hd.y - 44 * e.s, 13, -Math.PI / 2, -Math.PI / 2 + TAU * R.raise.k); c.stroke();
+          c.save(); c.translate(x, y - 2); c.scale(1, 0.3); c.strokeStyle = rgba(col, 0.4 + R.raise.k * 0.5); c.lineWidth = 5;
+          c.beginPath(); c.arc(0, 0, 60, 0, TAU * R.raise.k); c.stroke(); c.restore();
+        }
         c.restore();
+      }
+      if (e.kind === 'flyer' && e.ai.fly && e.ai.fly.mode === 'tele') {
+        const F = e.ai.fly, cc = e.center(), k = Math.min(1, F.t / 0.6), L = Math.hypot(F.tx - cc.x, F.ty - cc.y) + 160, a = Math.atan2(F.ty - cc.y, F.tx - cc.x);
+        c.save(); c.strokeStyle = rgba('#ff4d5e', 0.25 + k * 0.6); c.lineWidth = 2 + k * 7; c.lineCap = 'round'; c.setLineDash([18, 10]);
+        c.beginPath(); c.moveTo(cc.x, cc.y); c.lineTo(cc.x + Math.cos(a) * L, cc.y + Math.sin(a) * L); c.stroke(); c.restore();
+      }
+      if (e.kind === 'mite' && e.fuse > 0 && e.alive) {
+        const cc = e.center(), blink = Math.sin(time * (30 - e.fuse * 18)) > 0;
+        c.save(); c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = rgba(blink ? '#ffdd66' : '#ff5a3a', 0.8); c.lineWidth = 3;
+        c.beginPath(); c.arc(cc.x, cc.y, 160, 0, TAU); c.stroke();
+        c.fillStyle = rgba('#ff5a3a', 0.08); c.fill(); c.restore();
+      }
+      if (e.kind === 'stalker' && e.alive && e.veil < 0.5) {
+        // the faint shimmer of a veiled Shade: a pair of red eyes
+        const hd = e.head();
+        c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = rgba('#ff4d5e', 0.35 + Math.sin(time * 3 + e.root.x) * 0.15);
+        c.fillRect(hd.x - 6, hd.y - 2, 3, 3); c.fillRect(hd.x + 3, hd.y - 2, 3, 3); c.restore();
       }
       const A = e.action;
       if (A && !A.fired && A.move.id === 'shade_lunge') {
@@ -3513,6 +3578,20 @@ const Game = (() => {
         c.save();
         c.strokeStyle = rgba('#ff4d5e', 0.2 + k * 0.6); c.lineWidth = 2 + k * 6; c.lineCap = 'round'; c.setLineDash([16, 10]);
         c.beginPath(); c.moveTo(cc.x, cc.y); c.lineTo(ex, ey); c.stroke();
+        c.restore();
+      }
+      if (A && !A.fired && (A.move.id === 'titan_slam' || A.move.id === 'bulwark_bash')) {
+        const k = Math.min(1, A.t / (A.move.windup * (e.ai ? 1 : 1))), r = e.root;
+        c.save();
+        if (A.move.id === 'titan_slam') {
+          // the ground glows along the island where the shockwave will run
+          const isl = r.plat;
+          if (isl) { c.globalCompositeOperation = 'lighter'; c.fillStyle = rgba('#ffd27a', 0.12 + k * 0.3); c.fillRect(isl.left, isl.top - 5, isl.right - isl.left, 5); }
+          c.strokeStyle = rgba('#ffd27a', 0.3 + k * 0.6); c.lineWidth = 4; c.beginPath(); c.arc(r.x, r.y - 120 * e.s, 16 + k * 10, 0, TAU * k); c.stroke();
+        } else {
+          c.strokeStyle = rgba('#e6fbff', 0.2 + k * 0.6); c.lineWidth = 3 + k * 6; c.setLineDash([14, 9]);
+          c.beginPath(); c.moveTo(r.x, r.y - 50 * e.s); c.lineTo(r.x + e.facing * 360, r.y - 50 * e.s); c.stroke();
+        }
         c.restore();
       }
     }
@@ -3716,7 +3795,7 @@ const Game = (() => {
     const melee = enemies.filter(e => e.alive && e.ai && !e.decor && !e.ai.rival && e.kind !== 'boss' && e.kind !== 'stalker' && e.ai.kit && e.ai.kit.melee);
     melee.sort((a, b) => Math.abs(a.root.x - pc.x) - Math.abs(b.root.x - pc.x));
     const n = 2 + (melee.length && melee[0].ai.d > 1.1 ? 1 : 0);
-    melee.forEach((e, i) => { e.ai.token = i < n || e.ai.punish > 0; });
+    melee.forEach((e, i) => { e.ai.token = i < n || e.ai.punish > 0 || e.rageT > 0; });
   }
   // a foe without a token keeps its distance and drifts toward the hero's open side
   function holdBack(e) {
@@ -3741,7 +3820,13 @@ const Game = (() => {
     if (ai.wf == null) ai.wf = want;
     if (want !== ai.wf) { ai.turnT = (ai.turnT || 0) + dt; if (ai.turnT > lerp(0.75, 0.42, Math.min(ai.d, 1.2))) { ai.wf = want; ai.turnT = 0; } }
     else ai.turnT = 0;
-    e.guardT = Math.max(e.guardT, 0.25); e.guardDir = ai.wf;
+    e.guardT = Math.max(e.guardT || 0, 0.25); e.guardDir = ai.wf;
+    // Shield Bash: when the hero stands square in front of the mirror, it charges them toward the edge
+    const pr = player.root, adx = Math.abs(pr.x - e.root.x);
+    if ((e.cds[BULWARK_BASH.id] || 0) <= 0 && e.root.grounded && pr.grounded && pr.plat === e.root.plat && want === ai.wf && adx > 90 && adx < 340 && Math.random() < dt * 2) {
+      e.facing = ai.wf; const pc = player.chest();
+      tryMove(e, BULWARK_BASH, pc.x, pc.y + 10);
+    }
   }
   // Shade Stalker: work round to the hero's back on their island, then lunge when they commit or look away
   function stalkerAI(e, dt) {
@@ -3776,55 +3861,36 @@ const Game = (() => {
     e.input.x = dir * 0.95;
     return true;
   }
-  // Spirit Shaman: channel a ward (or mending) onto the pack's most hurt member; keep away from the hero
+  // Soul Binder: keeps its links (hostTick), raises a fallen linked packmate, and keeps well away from the hero
   function shamanAI(e, dt) {
     const ai = e.ai, me = e.root;
-    const R = ai.rite || (ai.rite = { cd: rand(2.2, 3.5), ch: null });
+    const R = ai.rite || (ai.rite = { linkT: 0, raised: 0, raise: null });
     ai.blinkCd = Math.max(0, (ai.blinkCd || 0) - dt);
-    if (R.ch) {
+    if (R.raise) {
       e.input.x = 0;
-      const t = R.ch.t;
-      if (!t.alive || t.gone || e.hp < R.ch.hp0 - 0.5 || e.brokenT > 0) {
+      const X = R.raise, x = X.isl.x + X.ox;
+      if (e.hp < X.hp0 - 0.5 || e.brokenT > 0 || !islands.includes(X.isl)) {
         const hd = e.head();
         fx.text(hd.x, hd.y - 60, 'INTERRUPTED', '#ffd77a', 20, { dur: 0.8 }); Sfx.denied();
-        R.ch = null; R.cd = 3.5;
+        R.raise = null;
         return true;
       }
-      R.ch.k += dt / 1.25;
-      if (R.ch.k >= 1) {
-        const c = t.center();
-        if (t.hp < t.maxHp * 0.6) { heal(t, t.maxHp * 0.25); fx.text(c.x, c.y - 90, 'MENDED', '#8dffb0', 20, { dur: 0.8 }); }
-        else { t.shield = Math.max(t.shield || 0, Math.round(t.maxHp * 0.35)); t.shieldT = 9; fx.text(c.x, c.y - 90, 'WARDED', '#bfe6ff', 20, { dur: 0.8 }); }
-        fx.ring(c.x, c.y, AURA[e.el] || '#bfe6ff', 90, 0.35, 6); Sfx.shield();
-        R.ch = null; R.cd = rand(6.5, 8.5) * lerp(1.15, 0.8, Math.min(ai.d, 1));
+      e.facing = x >= me.x ? 1 : -1;
+      X.k += dt / 2;
+      if (Math.random() < dt * 20) fx.add({ x: x + rand(-30, 30), y: X.isl.top - rand(0, 20), vx: 0, vy: -rand(80, 200), g: 0, color: AURA[e.el] || '#d8c8ff', size: rand(2, 4), life: 0.6 });
+      if (X.k >= 1) {
+        R.raise = null; R.raised++;
+        const spec = Object.assign({}, X.spec, { raised: true, champion: false, boss: null, elite: false, hpMul: (X.spec.hpMul || 1) * 0.5 });
+        const f = spawnEnemyAt(spec, x, X.isl.top, true);
+        f.flash = 1; fx.ring(x, X.isl.top - 50, AURA[e.el] || '#d8c8ff', 120, 0.45, 10); fx.text(x, X.isl.top - 140, 'RAISED', '#d8c8ff', 22, { dur: 0.9 }); Sfx.shield();
       }
       return true;
     }
-    R.cd -= dt;
-    if (R.cd <= 0 && me.grounded) {
-      const allies = enemies.filter(o => o !== e && o.alive && !o.decor && o.ai && o.kind !== 'shaman' && !(o.shield > 0) && Math.abs(o.root.x - me.x) < 900);
-      if (allies.length) {
-        allies.sort((a, b) => (a.hp / a.maxHp - b.hp / b.maxHp) || (b.maxHp - a.maxHp));
-        R.ch = { t: allies[0], k: 0, hp0: e.hp };
-        Sfx.cast(e.el);
-        return true;
-      }
-      R.cd = 1.5;
-    }
     // too close: back away, and blink to another island when cornered
     const pr = player.root;
-    if (me.grounded && pr.grounded && me.plat === pr.plat && Math.abs(pr.x - me.x) < 250) {
+    if (me.grounded && pr.grounded && me.plat === pr.plat && Math.abs(pr.x - me.x) < 260) {
       let dir = -Math.sign(pr.x - me.x) || 1;
-      if (!groundAt(me.x + dir * 60, me.y, 12)) {
-        const far = ai.blinkCd <= 0 && islands.filter(i => i !== me.plat && i.w >= 160).sort((a, b) => Math.abs(b.x - pr.x) - Math.abs(a.x - pr.x))[0];
-        if (far) {
-          const c = e.center(); fx.burst(c.x, c.y, AURA[e.el] || '#ffffff', 14, 260);
-          teleport(e, far.x, far.top); ai.blinkCd = 7;
-          fx.burst(far.x, far.top - 50, AURA[e.el] || '#ffffff', 14, 260); Sfx.portal();
-          return true;
-        }
-        return false;
-      }
+      if (!groundAt(me.x + dir * 60, me.y, 12)) return blinkAway(e);
       e.input.x = dir;
       return true;
     }
@@ -3839,13 +3905,308 @@ const Game = (() => {
     fx.ring(hd.x, hd.y + 40, e.accent, 220, 0.5, 10); shake = Math.max(shake, 14); Sfx.boom(1.2);
     e.invuln = Math.max(e.invuln, 0.6);
     const r = realmIdx;
-    const esc = n === 2 ? [r >= 2 ? 'shaman' : 'grunt', r >= 1 ? 'warden' : 'grunt'] : [r >= 1 ? 'stalker' : 'grunt', r >= 1 ? 'stalker' : 'caster'];
+    const esc = n === 2 ? [r >= 2 ? 'shaman' : 'grunt', r >= 1 ? 'warden' : 'mite'] : [r >= 1 ? 'flyer' : 'grunt', r >= 1 ? 'stalker' : 'caster', 'mite'];
     queueSpawnWave(esc.map(type => ({ type, element: e.el, d: ai.d })));
     if (n === 3) {
       e.enraged = true; e.frenzy = true;
       ai.stats.cdMul *= 0.8; ai.stats.think *= 0.8; e.speed *= 1.15;
       fx.text(hd.x, hd.y - 80, 'ENRAGED', '#ff6b6b', 30, { dur: 1.2 });
     }
+  }
+
+  /* ------------------------------------------------ the Hollow Host: one rule per role */
+  // a hit from a foe's hazard (sigils, shockwaves, fuses, dives) on whoever it catches
+  function hazardHit(owner, t, dmg, knock, lift, dirX, x, y, el) {
+    if (!t || !t.alive || t.invuln > 0 || blocked(t)) return false;
+    applyHit(owner && owner.alive !== undefined ? owner : null, t, { mv: null, el: el || 'none', dmg, knock, lift, dirX: dirX || 1, dirY: -0.4, idx: P.PELVIS, px: x, py: y });
+    return true;
+  }
+  function hostSetup(f) {
+    if (f.kind === 'brute') { f.plates = true; f.armorT = 1e9; f.armorMul = 0.7; f.armorKnock = 0.12; }
+    if (f.kind === 'stalker') { f.veil = 1; f.revealT = 1.2; }
+    if (f.kind === 'flyer') { f.flyT = 0; f.groundT = 0; f.wingHits = 0; f.ai.fly = { mode: 'rise', t: 0, side: Math.random() < 0.5 ? -1 : 1 }; }
+    if (f.kind === 'mite') { f.fuse = 0; }
+  }
+  // every foe hit: the Shade is pulled out of its veil, the Skyfang's wings give, a lit Mite gets batted
+  function hostHit(t, att, o) {
+    if (t.kind === 'stalker') t.revealT = Math.max(t.revealT || 0, 1.6);
+    if (t.kind === 'flyer' && t.groundT <= 0) { t.wingHits++; if (t.wingHits >= 3 || o.knock * (att && att.isPlayer ? 1 : 0) >= 520) groundFlyer(t, 2.6); }
+    if (t.kind === 'mite' && att && att.isPlayer) { t.batted = att; if (t.fuse <= 0) t.fuse = 0.9; }
+  }
+  function groundFlyer(t, d) {
+    if (t.kind !== 'flyer' || !t.alive) return;
+    if (t.groundT <= 0) { const c = t.center(); fx.text(c.x, c.y - 90, 'GROUNDED', '#ffe9a8', 20, { dur: 0.8 }); }
+    t.flying = false; t.groundT = Math.max(t.groundT, d); t.gMul = run && run.twist === 'lowgrav' ? LOWGRAV : 1; t.dash = null; t.wingHits = 0;
+    t.ai.fly.mode = 'down';
+  }
+  function hostDeath(t, att) {
+    if (t.kind === 'mite' && !t.blown) miteBoom(t, t.batted || (att && att.isPlayer ? att : null), true);
+    if (t.kind === 'grunt') {
+      // Pack Frenzy: every Husk near a fallen packmate howls and speeds up
+      const c = t.center();
+      for (const e of enemies) {
+        if (e === t || !e.alive || e.kind !== 'grunt' || !e.ai || Math.abs(e.root.x - c.x) > 700) continue;
+        if (!(e.rageT > 0)) { e.speed *= 1.3; e.ai.stats.cdMul *= 0.6; e.ai.stats.think *= 0.6; const h = e.head(); fx.text(h.x, h.y - 60, 'FRENZY', '#ff6b6b', 20, { dur: 0.8 }); fx.ring(h.x, h.y, '#ff6b6b', 60, 0.3, 5); }
+        e.rageT = 5;
+      }
+    }
+    // a Soul Binder raises a linked packmate that falls
+    if (t.boundBy && t.boundBy.alive && !(t.spec && t.spec.raised) && !t.champion && t.kind !== 'boss' && t.root.plat !== undefined) {
+      const b = t.boundBy, R = b.ai.rite;
+      const isl = t.root.plat || platformBelow(t.root.x, t.root.y - 5, 600);
+      if (R && !R.raise && (R.raised || 0) < 2 && isl) R.raise = { spec: t.spec, isl, ox: clamp(t.root.x, isl.left + 40, isl.right - 40) - isl.x, k: 0, hp0: b.hp };
+    }
+    for (const e of enemies) if (e.boundBy === t) e.boundBy = null;
+  }
+  function hostTick(dt) {
+    for (const e of enemies) {
+      if (!e.ai || e.decor) continue;
+      if (e.rageT > 0 && (e.rageT -= dt) <= 0) { e.speed /= 1.3; e.ai.stats.cdMul /= 0.6; e.ai.stats.think /= 0.6; }
+      if (e.kind === 'stalker') {
+        if (e.revealT > 0) e.revealT -= dt;
+        const A = e.action, show = !e.alive || e.revealT > 0 || e.brokenT > 0 || (A && A.move.id === 'shade_lunge') || (player && Math.abs(player.root.x - e.root.x) < 120 && Math.abs(player.root.y - e.root.y) < 100);
+        e.veil += ((show ? 1 : 0.1) - e.veil) * Math.min(1, dt * (show ? 12 : 3));
+      }
+      if (e.kind === 'flyer' && e.alive) {
+        const r = e.root;
+        if (e.mode !== 'active') { if (e.groundT <= 0) groundFlyer(e, 2.2); }
+        else if (e.groundT > 0) {
+          if (r.grounded) e.groundT -= dt;
+          if (e.groundT <= 0) { e.gMul = 1e-4; r.grounded = false; r.plat = null; r.vy = -520; e.ai.fly.mode = 'rise'; e.ai.fly.t = 0; }
+        }
+      }
+      if (e.kind === 'mite' && e.alive && e.fuse > 0) {
+        e.fuse -= dt;
+        if (Math.random() < dt * 30) { const c = e.center(); fx.add({ x: c.x, y: c.y - 20 * e.s, vx: rand(-60, 60), vy: rand(-200, -80), g: 300, color: pick(['#ffe08a', '#ff8a3a']), size: rand(2, 3.5), life: 0.3 }); }
+        if (e.fuse <= 0) miteBoom(e, e.batted, false);
+      }
+      // the Soul Binder's links: its two nearest packmates
+      if (e.kind === 'shaman' && e.alive) {
+        const R = e.ai.rite || (e.ai.rite = { linkT: 0, raised: 0, raise: null });
+        R.linkT -= dt;
+        if (R.linkT <= 0) {
+          R.linkT = 1;
+          for (const o of enemies) if (o.boundBy === e) o.boundBy = null;
+          enemies.filter(o => o !== e && o.alive && !o.decor && o.ai && o.kind !== 'shaman' && o.kind !== 'boss' && !o.boundBy && Math.hypot(o.root.x - e.root.x, o.root.y - e.root.y) < 900)
+            .sort((a, b) => Math.abs(a.root.x - e.root.x) - Math.abs(b.root.x - e.root.x)).slice(0, 2).forEach(o => { o.boundBy = e; });
+        }
+      }
+    }
+    updateHexes(dt); updateQuakes(dt);
+  }
+  // fired moves for the role kits
+  function foeFire(f, mv, act) {
+    if (mv.foe === 'hex') {
+      const at = f.ai.hexAt;
+      if (!at || !at.isl) return;
+      hexes.push({ isl: at.isl, ox: at.x - at.isl.x, t: 0, arm: lerp(1.25, 0.95, Math.min(f.ai.d, 1.2)), r: 74, owner: f, el: f.el, col: AURA[f.el] || '#c8a8ff', done: 0 });
+      Sfx.cast(f.el);
+    } else if (mv.foe === 'slam') {
+      const isl = f.root.plat;
+      shake = Math.max(shake, 12); Sfx.boom(1.3);
+      const x = f.root.x + f.facing * 30 * f.s;
+      fx.ring(x, f.root.y, '#d8d0c0', 160, 0.4, 10); fx.chunks(x, f.root.y - 10, '#8d8a96', 10, 420, 8);
+      if (!isl) return;
+      for (const dir of [-1, 1]) quakes.push({ isl, ox: x - isl.x, dir, speed: 640, owner: f, el: f.el, hit: false, age: 0 });
+    }
+  }
+  function updateHexes(dt) {
+    for (const h of hexes) {
+      h.t += dt;
+      const x = h.isl.x + h.ox, y = h.isl.top;
+      if (!h.done && (!h.owner.alive || h.owner.gone)) { h.done = 1; h.t = h.arm; h.fizzle = true; continue; }
+      if (!h.done && Math.random() < dt * 24) fx.add({ x: x + rand(-h.r, h.r) * 0.8, y: y - 2, vx: 0, vy: -rand(60, 160), g: 0, color: h.col, size: rand(2, 3.5), life: 0.5 });
+      if (!h.done && h.t >= h.arm) {
+        h.done = 1; h.t = h.arm;
+        shake = Math.max(shake, 6); Sfx.boom(0.7);
+        fx.burst(x, y - 40, h.col, 22, 420); fx.ring(x, y - 10, h.col, h.r * 1.3, 0.35, 8);
+        if (player && Math.abs(player.root.x - x) < h.r && player.root.y <= y + 10 && player.root.y > y - 190) hazardHit(h.owner, player, 12, 560, 1.1, Math.sign(player.root.x - x) || 1, player.root.x, y - 60, h.el);
+      }
+    }
+    hexes = hexes.filter(h => !h.done || h.t < h.arm + 0.45);
+  }
+  function updateQuakes(dt) {
+    for (const q of quakes) {
+      q.age += dt; q.ox += q.dir * q.speed * dt;
+      const x = q.isl.x + q.ox;
+      if (x < q.isl.left || x > q.isl.right) { q.dead = true; continue; }
+      if (Math.random() < dt * 40) fx.chunks(x, q.isl.top - 4, '#8d8a96', 1, 260, 5);
+      if (!q.hit && player && player.root.grounded && player.root.plat === q.isl && Math.abs(player.root.x - x) < 36) {
+        q.hit = true; hazardHit(q.owner, player, 13, 520, 1.15, q.dir, x, q.isl.top - 40, q.el);
+      }
+    }
+    quakes = quakes.filter(q => !q.dead && q.age < 3);
+  }
+  function drawHexesQuakes(c) {
+    for (const h of hexes) {
+      const x = h.isl.x + h.ox, y = h.isl.top, k = Math.min(1, h.t / h.arm);
+      c.save(); c.translate(x, y - 3);
+      if (!h.done) {
+        c.globalCompositeOperation = 'lighter';
+        c.scale(1, 0.32);
+        c.strokeStyle = rgba(h.col, 0.5 + k * 0.5); c.lineWidth = 6;
+        c.beginPath(); c.arc(0, 0, h.r, 0, TAU); c.stroke();
+        c.strokeStyle = rgba('#ffffff', 0.25 + k * 0.5); c.lineWidth = 2;
+        c.beginPath(); c.arc(0, 0, h.r * 1.08, 0, TAU); c.stroke();
+        c.fillStyle = rgba(h.col, 0.15 + k * 0.35); c.beginPath(); c.arc(0, 0, h.r * k, 0, TAU); c.fill();
+        c.rotate(time * 1.5);
+        c.lineWidth = 3; c.beginPath();
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, b = a + TAU / 6 * 2; c.moveTo(Math.cos(a) * h.r * 0.78, Math.sin(a) * h.r * 0.78); c.lineTo(Math.cos(b) * h.r * 0.78, Math.sin(b) * h.r * 0.78); }
+        c.stroke();
+      } else if (!h.fizzle) {
+        // the eruption: a column of the Hexer's light
+        const u = (h.t - h.arm) / 0.45, a = 1 - u;
+        c.globalCompositeOperation = 'lighter';
+        const g = c.createLinearGradient(0, -220, 0, 0);
+        g.addColorStop(0, rgba(h.col, 0)); g.addColorStop(1, rgba(h.col, 0.8 * a));
+        c.fillStyle = g; c.fillRect(-h.r * 0.6 * (1 - u * 0.5), -220, h.r * 1.2 * (1 - u * 0.5), 220);
+        c.fillStyle = rgba('#ffffff', 0.7 * a); c.fillRect(-h.r * 0.15, -200, h.r * 0.3, 200);
+      }
+      c.restore();
+    }
+    for (const q of quakes) {
+      const x = q.isl.x + q.ox, y = q.isl.top;
+      c.save();
+      for (let i = 0; i < 5; i++) {
+        const px = x - q.dir * i * 16, hgt = (34 - i * 6) * (1 - q.age * 0.2);
+        if (px < q.isl.left || px > q.isl.right || hgt <= 0) continue;
+        c.fillStyle = i === 0 ? '#c9c2b4' : '#8d8a96';
+        c.beginPath(); c.moveTo(px - 9, y); c.lineTo(px - 2 * q.dir, y - hgt); c.lineTo(px + 9, y); c.closePath(); c.fill();
+      }
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = rgba(AURA[q.el] || '#ffd27a', 0.35); c.fillRect(x - 20, y - 4, 40, 4);
+      c.restore();
+    }
+  }
+
+  /* role AIs (return true when they have decided this frame) */
+  function blinkAway(e) {
+    const ai = e.ai, me = e.root, pr = player.root;
+    if ((ai.blinkCd || 0) > 0) return false;
+    const far = islands.filter(i => i !== me.plat && i.w >= 160).sort((a, b) => Math.abs(b.x - pr.x) - Math.abs(a.x - pr.x))[0];
+    if (!far) return false;
+    const c = e.center(); fx.burst(c.x, c.y, AURA[e.el] || '#ffffff', 14, 260);
+    teleport(e, far.x + rand(-far.w * 0.25, far.w * 0.25), far.top); ai.blinkCd = 6;
+    fx.burst(e.root.x, far.top - 50, AURA[e.el] || '#ffffff', 14, 260); Sfx.portal();
+    return true;
+  }
+  // Lantern Hexer: curse the ground where the hero will be, two sigils at most; blink away when cornered
+  function hexerAI(e, dt) {
+    const ai = e.ai, me = e.root, pr = player.root;
+    ai.blinkCd = Math.max(0, (ai.blinkCd || 0) - dt);
+    if (me.grounded && pr.grounded && me.plat === pr.plat && Math.abs(pr.x - me.x) < 190 && blinkAway(e)) return true;
+    const mine = hexes.filter(h => h.owner === e && !h.done).length;
+    if (mine < 2 && (e.cds[HEX_SIGIL.id] || 0) <= 0 && me.grounded) {
+      const lead = clamp(player.root.vx * 0.35, -140, 140);
+      const isl = (pr.grounded && pr.plat) || platformBelow(pr.x, pr.y - 5, 700);
+      if (isl && Math.abs(pr.x - me.x) < 1200) {
+        ai.hexAt = { isl, x: clamp(pr.x + lead, isl.left + 30, isl.right - 30) };
+        e.facing = pr.x >= me.x ? 1 : -1;
+        const pc = player.chest(); e.aim = Math.atan2(pc.y - e.chest().y, pc.x - e.chest().x);
+        if (tryMove(e, HEX_SIGIL, pc.x, pc.y)) return true;
+      }
+    }
+    return false;
+  }
+  // Cairn Titan: plods in and slams when the hero shares its island
+  function titanAI(e, dt) {
+    const me = e.root, pr = player.root;
+    if ((e.cds[TITAN_SLAM.id] || 0) <= 0 && me.grounded && pr.grounded && me.plat === pr.plat && Math.abs(pr.x - me.x) < 620 && Math.abs(pr.x - me.x) > 70) {
+      e.facing = pr.x >= me.x ? 1 : -1;
+      return tryMove(e, TITAN_SLAM, pr.x, pr.y);
+    }
+    return false;
+  }
+  // Rift Mite: run at the hero and light the fuse when close
+  function miteAI(e, dt) {
+    const me = e.root, pr = player.root;
+    if (e.fuse > 0) { e.input.x = e.batted ? 0 : Math.sign(pr.x - me.x) * 0.25; return true; }
+    const pc = player.chest(), ec = e.chest();
+    if (Math.hypot(pc.x - ec.x, pc.y - ec.y) < 120) {
+      e.fuse = lerp(1.15, 0.85, Math.min(e.ai.d, 1.2));
+      fx.text(ec.x, ec.y - 50, '!', '#ff6b4a', 30, { dur: 0.6 }); Sfx.denied();
+      return true;
+    }
+    return false;
+  }
+  function miteBoom(e, att, popped) {
+    if (e.blown) return;
+    e.blown = true;
+    const c = e.center(), R = popped ? 120 : 160;
+    shake = Math.max(shake, popped ? 8 : 12); Sfx.boom(popped ? 0.8 : 1.1);
+    fx.ring(c.x, c.y, '#ffb35a', R, 0.35, 12); fx.burst(c.x, c.y, '#ffb35a', 26, 520); fx.burst(c.x, c.y, '#fff0b0', 12, 300);
+    // it hurts everyone in reach: the hero if it went off on them, its own pack if it was knocked into them
+    for (const t of enemies.concat(player ? [player] : [])) {
+      if (t === e || !t.alive || t.decor) continue;
+      const tc = t.center(), d = Math.hypot(tc.x - c.x, tc.y - c.y);
+      if (d > R) continue;
+      if (t.isPlayer) { if (!popped) hazardHit(e, t, 14, 620, 0.9, Math.sign(tc.x - c.x) || 1, tc.x, tc.y, e.el); }
+      else hazardHit(att && att.isPlayer ? att : e, t, popped ? 16 : 26, 620, 0.9, Math.sign(tc.x - c.x) || 1, tc.x, tc.y, 'none');
+    }
+    if (e.alive) kill(e, null, 0, -300, P.PELVIS);
+  }
+  // Skyfang: hover above and to the side, telegraph a dive along a line, strike through, climb back up
+  function flyerAI(e, dt) {
+    const ai = e.ai, me = e.root, F = ai.fly;
+    ai.nav = null;
+    if (e.groundT > 0 || e.mode !== 'active' || e.brokenT > 0) return false;
+    if (!player || !player.alive || state !== 'play') { e.input.x = 0; me.vy *= 0.9; return true; }
+    if (me.grounded) { me.y -= 10; me.vy = Math.min(me.vy, -420); }   // take off: clear the ground before steering
+    e.gMul = 1e-4; e.flying = true; me.grounded = false; me.plat = null; me.ghostTo = null;
+    const pc = player.chest();
+    F.t += dt;
+    const steer = (tx, ty, sp) => {
+      const dx = tx - me.x, dy = ty - me.y, L = Math.hypot(dx, dy) || 1, v = Math.min(sp, L * 3);
+      me.vx += (dx / L * v - me.vx) * Math.min(1, dt * 5); me.vy += (dy / L * v - me.vy) * Math.min(1, dt * 5);
+      e.input.x = clamp(me.vx / e.speed, -1, 1);
+    };
+    if (F.mode === 'rise' || F.mode === 'down') { F.mode = 'hover'; F.t = 0; F.hold = rand(1.8, 2.8) * lerp(1.2, 0.8, Math.min(ai.d, 1)); }
+    if (F.mode === 'hover') {
+      const tx = clamp(pc.x + F.side * 200, 80, W - 80), ty = Math.max(110, pc.y - 220 + Math.sin(F.t * 3) * 18);
+      steer(tx, ty, e.speed);
+      e.facing = pc.x >= me.x ? 1 : -1;
+      if (F.t > F.hold && !e.action && Math.hypot(pc.x - me.x, pc.y - me.y) < 520) { F.mode = 'tele'; F.t = 0; F.tx = pc.x + player.root.vx * 0.2; F.ty = pc.y; Sfx.denied(); }
+    } else if (F.mode === 'tele') {
+      me.vx *= 0.85; me.vy *= 0.85; e.input.x = 0;
+      const dx = F.tx - me.x, dy = F.ty - me.y; e.aim = Math.atan2(dy, dx); e.facing = dx >= 0 ? 1 : -1;
+      if (F.t > lerp(0.7, 0.5, Math.min(ai.d, 1.2))) {
+        const L = Math.hypot(dx, dy) || 1, sp = 1150;
+        e.dash = { t: (L + 160) / sp, vx: dx / L * sp, vy: dy / L * sp };
+        F.mode = 'dive'; F.t = 0; F.hit = false; Sfx.dash(e.el);
+      }
+    } else if (F.mode === 'dive') {
+      if (!F.hit && player.invuln <= 0) {
+        const ec = e.center();
+        if (Math.hypot(pc.x - ec.x, pc.y - ec.y) < 56 * e.s + 20) { F.hit = true; hazardHit(e, player, 11, 520, 0.45, Math.sign(me.vx) || 1, pc.x, pc.y, e.el); }
+      }
+      if (!e.dash || F.t > 1) { F.mode = 'climb'; F.t = 0; F.side = -F.side; }
+    } else if (F.mode === 'climb') {
+      steer(me.x + F.side * 120, pc.y - 260, e.speed * 1.2);
+      if (F.t > 0.7) { F.mode = 'hover'; F.t = 0; F.hold = rand(1.6, 2.6) * lerp(1.2, 0.8, Math.min(ai.d, 1)); }
+    }
+    me.x = clamp(me.x, 40, W - 40);
+    return true;
+  }
+  // Great Spirit, phase two on: rift sigils open under the hero and across the altar
+  function bossRift(e, dt) {
+    const ai = e.ai;
+    ai.sigilT = (ai.sigilT == null ? 3 : ai.sigilT) - dt;
+    if (ai.sigilT <= 0 && player && player.alive) {
+      ai.sigilT = ai.phases >= 3 ? 6.5 : 8.5;
+      const pr = player.root, isl = (pr.grounded && pr.plat) || platformBelow(pr.x, pr.y - 5, 700);
+      const spots = [];
+      if (isl) spots.push([isl, clamp(pr.x, isl.left + 40, isl.right - 40)]);
+      for (const o of islands) if (o !== isl && Math.random() < 0.6) spots.push([o, o.x + rand(-o.w * 0.3, o.w * 0.3)]);
+      for (const [i, x] of spots) hexes.push({ isl: i, ox: x - i.x, t: 0, arm: 1.2, r: 80, owner: e, el: e.el, col: AURA[e.el] || '#c8a8ff', done: 0 });
+      const h = e.head(); fx.text(h.x, h.y - 90, 'RIFT SIGILS', AURA[e.el] || '#c8a8ff', 24, { dur: 1 }); Sfx.cast(e.el);
+    }
+    // the final phase adds the Titan's shockwave
+    const me = e.root, pr = player && player.root;
+    if (ai.phases >= 3 && pr && !e.action && (e.cds[TITAN_SLAM.id] || 0) <= 0 && me.grounded && pr.grounded && me.plat === pr.plat && Math.abs(pr.x - me.x) > 120 && Math.random() < dt * 0.8) {
+      e.facing = pr.x >= me.x ? 1 : -1;
+      return tryMove(e, TITAN_SLAM, pr.x, pr.y);
+    }
+    return false;
   }
 
   function updateAI(e, dt) {
@@ -3856,6 +4217,7 @@ const Game = (() => {
     if (e.engulf || e.stopT > 0) { e.input.x = 0; return; }
     if (e.puppet) { puppetAI(e, dt); return; }
     if (counting()) { e.input.x = 0; return; }
+    if (e.kind === 'flyer' && flyerAI(e, dt)) return;
     if (ai.net) { e.input.x = e.netInput || 0; return; }
     if (player && player.vanish > 0 && me.grounded) {
       // New Moon: the hero is gone; mill about where they were last seen
@@ -3910,9 +4272,13 @@ const Game = (() => {
       }
     }
     if (e.kind === 'warden') wardenGuard(e, dt);
-    if (state === 'play' && aiReact(e, dt)) return;
+    if (e.kind === 'mite' && miteAI(e, dt)) return;
+    if (state === 'play' && e.kind !== 'mite' && aiReact(e, dt)) return;
     if (e.kind === 'stalker' && stalkerAI(e, dt)) return;
     if (e.kind === 'shaman' && shamanAI(e, dt)) return;
+    if (e.kind === 'caster' && hexerAI(e, dt)) return;
+    if (e.kind === 'brute' && titanAI(e, dt)) return;
+    if (e.kind === 'boss' && ai.phases >= 2 && bossRift(e, dt)) return;
     ai.thinkT -= dt;
     if (ai.thinkT > 0) return;
     ai.thinkT = ai.stats.think * rand(0.45, 0.8);
@@ -3933,7 +4299,7 @@ const Game = (() => {
       if (tryMove(e, kit.ult, pc.x, pc.y)) { ai.awakened = true; return; }
     }
     for (const pw of kit.powers) {
-      if (pw === SHADE_LUNGE) continue;   // the Stalker picks its own moment (stalkerAI)
+      if (pw === SHADE_LUNGE || pw.roleOnly) continue;   // role moves pick their own moment (the role AIs)
       if (!ready(pw) || Math.random() > (ai.rival ? 0.5 + 0.4 * Math.min(ai.d, 1) : e.kind === 'boss' ? 0.45 : 0.8)) continue;
       if (pw.kind === 'spell') {
         const A = pw.ai || {};
@@ -3974,7 +4340,7 @@ const Game = (() => {
     // ---- without an attack token, a melee foe spaces itself out instead of crowding in
     if (kit.melee && !ai.token && !ai.rival && e.kind !== 'boss' && me.grounded && player.root.grounded && me.plat === player.root.plat && adx < 340) { holdBack(e); return; }
     // ---- navigation: chase the hero across islands
-    const prefer = !kit.melee ? (e.kind === 'shaman' ? 420 : 300) : 30;
+    const prefer = e.kind === 'mite' ? 0 : !kit.melee ? (e.kind === 'shaman' ? 420 : e.kind === 'caster' ? 380 : 300) : 30;
     const myIsl = me.grounded ? me.plat : null;
     let goal = (player.root.grounded && player.root.plat) || platformBelow(pr.x, pr.y - 5, 900) || nearestIsland(pr.x);
     let dir = 0;
@@ -4658,6 +5024,7 @@ const Game = (() => {
     const tdt = f => (f.timeSlow > 0 ? dt * SPIRIT_SLOW : dt);
     assignTokens(dt);
     for (const e of enemies) if (e.ai) { updateAI(e, tdt(e)); aiAir(e); }
+    hostTick(dt);
     flowTick(dt); volatileTick(dt); riftTick(dt);
     const fighters = player ? enemies.concat([player]) : enemies;
     for (const f of fighters) {
@@ -4980,6 +5347,7 @@ const Game = (() => {
     for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss' && !e.champion) drawEnemyBar(c, e);
     if (player && player.alive && state !== 'idle') drawPlayerMarker(c);
     for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor) drawTelegraph(c, e);
+    drawHexesQuakes(c);
     drawRoleTells(c);
     if (player && player.alive && state === 'play' && input.mouse) drawReticle(c);
 
@@ -6065,6 +6433,7 @@ const Game = (() => {
     }
   }
   function drawEnemyBar(c, e) {
+    if (e.kind === 'stalker' && e.veil < 0.6) return;   // a veiled Shade shows no bar
     const y = drawHeadBar(c, e, e.elite ? '#ffcf4a' : '#e5484d', 50 * Math.max(1, e.s * 0.9));
     if (e.brkMax && (e.brk > 0 || e.brokenT > 0)) {
       // the seal (break) gauge sits right under the health bar
@@ -6085,12 +6454,7 @@ const Game = (() => {
       const t = (e.enraged ? 'ENRAGED' : A.name.toUpperCase());
       c.strokeText(t, x, yy); c.fillStyle = A.col; c.fillText(t, x, yy);
     }
-    if (e.kind === 'warden' && e.guardT > 0 && e.alive) {   // the Bulwark's spirit shield: a solid slab of light
-      const cc = e.center(), a0 = e.guardDir > 0 ? 0 : Math.PI, col = AURA[e.el] || '#e6ecff', R = 60 * e.s;
-      c.save();
-      c.fillStyle = rgba(col, 0.22); c.strokeStyle = rgba(mixHex(col, '#ffffff', 0.5), 0.9); c.lineWidth = 4;
-      c.beginPath(); c.arc(cc.x, cc.y, R, a0 - 0.75, a0 + 0.75); c.arc(cc.x, cc.y, R - 14 * e.s, a0 + 0.75, a0 - 0.75, true); c.closePath(); c.fill(); c.stroke();
-      c.restore();
+    if (e.kind === 'warden') {   // the Mirror Bulwark's shield is part of its body (ragdoll.js)
     } else if (e.guardT > 0 && e.alive) {   // a raised guard: a bright arc on the side facing the hero
       const cc = e.center(), a0 = e.guardDir > 0 ? 0 : Math.PI;
       c.save(); c.globalAlpha = Math.min(1, e.guardT * 3) * 0.85;
@@ -6201,6 +6565,7 @@ const Game = (() => {
     tp: (x, y) => teleport(player, x, y),
     clearWave: () => { for (const e of aliveEnemies()) kill(e, player, 0, -200, P.PELVIS); },   // test helper
     kill: e => kill(e, player, 0, -200, P.PELVIS),   // test helper
+    w2s: (x, y) => ({ x: x * cam.k + cam.ox, y: y * cam.k + cam.oy }),   // world to CSS px (capture tools)
   };
 
   return {
