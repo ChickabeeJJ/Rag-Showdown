@@ -279,6 +279,16 @@ class FX {
   }
 
   drawTexts(ctx) {
+    // pixel text on the art grid (see PixelFont in pixelpipe.js)
+    if (typeof PixelFont !== 'undefined') {
+      for (const t of this.texts) {
+        const pop = t.life > 0.85 ? easeOutBack((1 - t.life) / 0.15) : 1;
+        ctx.globalAlpha = clamp(t.life * 2.5, 0, 1);
+        PixelFont.draw(ctx, String(t.str), t.x, t.y, t.size * pop * 0.62, t.color);
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const t of this.texts) {
       const a = clamp(t.life * 2.5, 0, 1);

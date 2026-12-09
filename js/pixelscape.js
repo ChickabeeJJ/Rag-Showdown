@@ -12,7 +12,7 @@
    game scales up with smoothing off.
    ========================================================================= */
 const Pixelscape = (() => {
-  const PX = 4;                 // world units per art pixel
+  let PX = 4;                   // world units per art pixel (set per render to match the screen's pixel grid)
   const COLORS = 56;            // palette size after quantizing
 
   /* ------------------------------------------------------------ colour */
@@ -283,7 +283,8 @@ const Pixelscape = (() => {
   // median cut over the finished image, then ordered (Bayer 4x4) dithering into that palette
   function palette(S, n) {
     const px = [];
-    for (let k = 0; k < S.w * S.h; k += 3) px.push([S.R[k], S.G[k], S.B[k]].map(v => Math.max(0, Math.min(255, v || 0))));
+    const step = Math.max(3, Math.floor(S.w * S.h / 24000));   // ~24k samples whatever the size
+    for (let k = 0; k < S.w * S.h; k += step) px.push([S.R[k], S.G[k], S.B[k]].map(v => Math.max(0, Math.min(255, v || 0))));
     let boxes = [px];
     while (boxes.length < n) {
       let bi = -1, best = -1, ch = 0;
@@ -304,19 +305,20 @@ const Pixelscape = (() => {
   }
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   function toCanvas(S) {
-    const pal = palette(S, COLORS), cache = new Map();
+    const pal = palette(S, COLORS), cache = new Int16Array(1 << 18).fill(-1);   // 6 bits per channel -> palette index
     const cv = document.createElement('canvas'); cv.width = S.w; cv.height = S.h;
     const g = cv.getContext('2d'), img = g.createImageData(S.w, S.h), D = img.data;
     for (let j = 0; j < S.h; j++) for (let i = 0; i < S.w; i++) {
       const k = j * S.w + i, d = (BAYER[(j & 3) * 4 + (i & 3)] / 16 - 0.47) * 13;
       const r = Math.max(0, Math.min(255, (S.R[k] || 0) + d)), gg = Math.max(0, Math.min(255, (S.G[k] || 0) + d)), b = Math.max(0, Math.min(255, (S.B[k] || 0) + d));
       const key = (r >> 2) << 12 | (gg >> 2) << 6 | (b >> 2);
-      let p = cache.get(key);
-      if (!p) {
+      let pi = cache[key];
+      if (pi < 0) {
         let bd = 1e9;
-        for (const q of pal) { const e = (q[0] - r) ** 2 * 0.9 + (q[1] - gg) ** 2 * 1.2 + (q[2] - b) ** 2 * 0.8; if (e < bd) { bd = e; p = q; } }
-        cache.set(key, p);
+        for (let n = 0; n < pal.length; n++) { const q = pal[n], e = (q[0] - r) ** 2 * 0.9 + (q[1] - gg) ** 2 * 1.2 + (q[2] - b) ** 2 * 0.8; if (e < bd) { bd = e; pi = n; } }
+        cache[key] = pi;
       }
+      const p = pal[pi];
       D[k * 4] = p[0]; D[k * 4 + 1] = p[1]; D[k * 4 + 2] = p[2]; D[k * 4 + 3] = 255;
     }
     g.putImageData(img, 0, 0);
@@ -812,9 +814,12 @@ const Pixelscape = (() => {
   };
 
   /* ------------------------------------------------------------ entry */
-  function render(realm, view) {
+  // view: the world box to paint ({x0, y0, w, h}); px: world units per art pixel (default 4)
+  function render(realm, view, px) {
     const scene = SC[realm.id];
     if (!scene) return null;
+    PX = px || 4;
+    const t0 = performance.now();
     const w = Math.max(1, Math.ceil(view.w / PX)), h = Math.max(1, Math.ceil(view.h / PX));
     const S = surface(w, h, view.x0, view.y0);
     scene(S, realm);
@@ -824,7 +829,10 @@ const Pixelscape = (() => {
     // the frame's edges fall away so the eye stays on the fight
     const cx = view.x0 + view.w / 2, cy = view.y0 + view.h / 2, rr = Math.hypot(view.w, view.h) / 2;
     all(S, (i, j, x, y) => { const d = Math.hypot(x - cx, y - cy) / rr; if (d > 0.5) { const k = 1 - (d - 0.5) * 0.7; S.R[j * w + i] *= k; S.G[j * w + i] *= k; S.B[j * w + i] *= k; } });
-    return toCanvas(S);
+    const t1 = performance.now(), cv = toCanvas(S);
+    last = { paint: t1 - t0, pal: performance.now() - t1, w: S.w, h: S.h };
+    return cv;
   }
-  return { render, PX };
+  let last = null;
+  return { get last() { return last; }, render, get PX() { return PX; } };
 })();

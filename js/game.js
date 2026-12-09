@@ -77,6 +77,7 @@ const Game = (() => {
     const cw = window.innerWidth, ch = window.innerHeight;
     canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
     canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+    if (typeof PixelPipe !== 'undefined') PixelPipe.resize(canvas.width, canvas.height);
     // fit the arena; allow a slight crop on odd aspect ratios instead of heavy letterboxing
     const scale = Math.min(cw / (W * 0.94), ch / (H * 0.9), Math.max(cw / W, ch / H));
     view.scale = scale; view.cw = cw; view.ch = ch;
@@ -3532,13 +3533,13 @@ const Game = (() => {
   // the Shaman's tether while it channels, and the Stalker's lunge line during its wind-up
   // first sighting of a foe type: a small bobbing NEW tag over its head (no toast)
   function drawNewTag(c, e, left) {
-    const h = e.head(), a = Math.min(1, left * 2), y = h.y - 54 * e.s + Math.sin(time * 6) * 3;
+    const h = e.head(), a = Math.min(1, left * 2), y = h.y - 86 * e.s + Math.sin(time * 6) * 3;
     c.save();
     c.globalAlpha = a;
     c.fillStyle = '#16121f'; c.fillRect(h.x - 22, y - 9, 44, 18);
     c.fillStyle = '#ffd34a'; c.fillRect(h.x - 22, y - 9, 44, 2); c.fillRect(h.x - 2, y + 9, 4, 5);
-    c.font = '800 13px Oxanium, Rubik, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillStyle = '#ffd34a'; c.fillText('NEW', h.x, y + 1);
+    if (typeof PixelFont !== 'undefined') PixelFont.draw(c, 'NEW', h.x, y, 9, '#ffd34a');
+    else { c.font = '800 13px Oxanium, Rubik, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffd34a'; c.fillText('NEW', h.x, y + 1); }
     c.restore();
   }
   function drawRoleTells(c) {
@@ -5288,10 +5289,52 @@ const Game = (() => {
     c.restore();
   }
 
+  // the world is drawn into the pixel pipeline's low-res buffers (scene + actors/glow), composited
+  // and scaled up; screen-space overlays (tints, vignettes, cine bars, off-screen arrows) then go on top
+  // of the visible canvas at full resolution
+  const PIX = typeof PixelPipe !== 'undefined';
   function render() {
-    const c = ctx;
+    if (!PIX || !PixelPipe.enabled) { if (drawWorld(ctx, ctx)) drawScreen(ctx); return; }
+    const realDpr = dpr, realCanvas = canvas;
+    PixelPipe.begin();
+    dpr = realDpr / PixelPipe.P; canvas = PixelPipe.scene.canvas;
+    let more = true;
+    try { more = drawWorld(PixelPipe.scene, PixelPipe.actors); } finally { dpr = realDpr; canvas = realCanvas; }
+    PixelPipe.present(ctx);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (more) drawScreen(ctx);
+  }
+  // the backdrop in the pixel pipeline: painted once per stage at exactly 2 buffer pixels per art pixel
+  // (a touch chunkier than the fighters, as distance should be), slightly larger than the screen so the
+  // camera can pan across it for parallax. It never zooms with the camera: whole pixels only.
+  const BG_MARGIN = 0.1, BG_PAR = 0.35;
+  let pxBg = null;
+  function drawPixelBackdrop(c) {
+    const pxw = 2 / (view.scale * dpr);                    // world units per backdrop pixel (dpr is the buffer's here)
+    const box = { x0: view.x0 - view.w * BG_MARGIN, y0: view.y0 - view.h * BG_MARGIN, w: view.w * (1 + 2 * BG_MARGIN), h: view.h * (1 + 2 * BG_MARGIN) };
+    const key = realm.id + '|' + pxw.toFixed(4) + '|' + box.x0.toFixed(1) + '|' + box.y0.toFixed(1) + '|' + box.w.toFixed(1) + '|' + box.h.toFixed(1);
+    if (!pxBg || pxBg.key !== key) {
+      const art = Pixelscape.render(realm, box, pxw);
+      if (!art) return false;
+      pxBg = { key, art };
+    }
+    const art = pxBg.art, k = view.scale * dpr;
+    const mx = view.w * BG_MARGIN * k, my = view.h * BG_MARGIN * k;
+    // parallax: the backdrop follows a fraction of the camera's travel from the arena's centre
+    const lockX = realm.decor === 'citadel';
+    const px = lockX ? 0 : clamp((cam.x - (view.x0 + view.w / 2)) * cam.k * dpr * BG_PAR, -mx, mx);
+    const py = clamp((cam.y - (view.y0 + view.h / 2)) * cam.k * dpr * BG_PAR, -my, my);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(art, Math.round(-mx - px), Math.round(-my - py), art.width * 2, art.height * 2);
+    return true;
+  }
+  function drawWorld(sc, ac) {
+    let c = sc;
     c.setTransform(1, 0, 0, 1, 0, 0);
     const pxScale = Math.min(view.scale * dpr, 1.5);
+    if (ac !== sc && typeof Pixelscape !== 'undefined' && drawPixelBackdrop(c)) { /* pixel art backdrop drawn */ }
+    else {
     const bg = Backdrop.render(realm, view, pxScale);
     if (cam.z > 1.001) {
       // backdrop zooms less than the play field for a little parallax depth
@@ -5307,6 +5350,7 @@ const Game = (() => {
       c.imageSmoothingEnabled = true;
       drawLiveSand(c, bg, pxScale, sx, sy, sw, sh);
     } else { c.imageSmoothingEnabled = false; c.drawImage(bg, 0, 0, canvas.width, canvas.height); c.imageSmoothingEnabled = true; drawLiveSand(c, bg, pxScale, 0, 0, bg.width, bg.height); }
+    }
     const sk = shake > 0 && Save.data.settings.shake ? shake * 0.6 : 0;
     const k = cam.k * dpr;
     const shakeX = rand(-sk, sk), shakeY = rand(-sk, sk);
@@ -5317,7 +5361,7 @@ const Game = (() => {
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.translate(fsx + shakeX, fsy + shakeY); c.rotate(cine.roll); c.scale(1 + cine.z, 1 + cine.z); c.translate(-fsx, -fsy);
       c.translate(cam.ox, cam.oy); c.scale(cam.k, cam.k);
-    } else c.setTransform(k, 0, 0, k, (cam.ox + shakeX) * dpr, (cam.oy + shakeY) * dpr);
+    } else c.setTransform(k, 0, 0, k, Math.round((cam.ox + shakeX) * dpr), Math.round((cam.oy + shakeY) * dpr));   // whole pixels: no shimmer as the camera glides
 
     amb.drawBack(c, view, time);
     for (const z of zones) drawZone(c, z, true);
@@ -5328,6 +5372,9 @@ const Game = (() => {
     for (const s of spawns) drawPortal(c, s, worldTop);
     drawShrine(c);
     for (const p of pickups) drawPickup(c, p);
+
+    // everything from here on is actors (and their light)
+    if (ac !== sc) { const T = sc.getTransform(); c = ac; c.setTransform(T.a, T.b, T.c, T.d, T.e, T.f); }
 
     c.globalCompositeOperation = 'lighter';
     for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor) Glow.draw(c, e.accent, e.hand().x, e.hand().y, 22 + 26 * Math.min(1, e.action.t / e.action.move.windup), 0.7);
@@ -5355,7 +5402,7 @@ const Game = (() => {
     drawSpecials(c);
     drawTwistWorld(c);
     fx.draw(c);
-    if (dev.cinematic) { amb.drawFront(c, view, time); c.setTransform(dpr, 0, 0, dpr, 0, 0); return; }
+    if (dev.cinematic) { amb.drawFront(c, view, time); c.setTransform(dpr, 0, 0, dpr, 0, 0); return false; }
     for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss' && !e.champion) drawEnemyBar(c, e);
     if (player && player.alive && state !== 'idle') drawPlayerMarker(c);
     for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor) drawTelegraph(c, e);
@@ -5366,6 +5413,9 @@ const Game = (() => {
     amb.drawFront(c, view, time);
     fx.drawTexts(c);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return true;
+  }
+  function drawScreen(c) {
     if (tint && tint.t > 0) {
       const u = tint.t / tint.max, a = tint.a * Math.min(1, u * 3) * Math.min(1, (1 - u) * 8 + 0.2);
       c.fillStyle = rgba(tint.col, a); c.fillRect(0, 0, view.cw, view.ch);

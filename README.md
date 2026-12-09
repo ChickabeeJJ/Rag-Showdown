@@ -1,5 +1,7 @@
 # Ragdoll Spirits
 
+**Everything in the world is pixel art.** The arena is drawn into a low-res buffer (about 540 rows, so one art pixel is about two screen pixels at 1080p) and scaled up with hard edges. A WebGL pass gives fighters and foes a 1 px coloured outline and solid edges, turns glows into stepped, dithered pixel light, and in-world text uses a bitmap pixel font. Backdrops are painted at exactly two buffer pixels per art pixel and pan for parallax without ever being resampled. Only the menus and buttons stay crisp.
+
 A fast physics brawler on floating islands, where you fight with **spirit beasts**. Every fighter is an **active ragdoll**: a verlet skeleton held upright by muscle springs, so bodies wobble, flinch and get flung around. Big hits make them go limp and tumble. Knock a foe off the islands for an instant **ring-out**, but if you fall into the void yourself, the run is over.
 
 **The core idea: dash, read, break.** You **Spirit Step** through attacks, **Ward** them at the last instant, crack your foes' seals open with your spirits' spells, and keep the pressure varied to climb the **Flow** rank. Each of the **25 spirits** has its own four-move kit: a **basic chain**, **two spells** and an **Unleash**, where the spirit itself manifests in the arena. Foes fight back smartly: they guard, hop away from swings, jump bolts, punish whiffs and take turns pressing in.
@@ -168,6 +170,8 @@ js/progress.js    save data, unlocks, loadout, upgrades
 js/meta.js        the Rift's rogue tamers
 js/ragdoll.js     Fighter: active ragdoll, poses, tumble/recover, hurtboxes
 js/pixelscape.js  per-pixel procedural pixel-art backdrop for every realm (palette-quantized, Bayer dithered)
+js/pixelpipe.js   the pixel pipeline: the world drawn into low-res buffers (scene / actors / light), composited by a
+                  WebGL pass (hard alpha, 1 px sel-out outlines, dithered light) and scaled up; PixelFont for in-world text
 js/world.js       one-way floating islands (blocky tile pyramids), backdrop renderer and cache, weather
 js/fx.js          particles, rings, arcs, beams, combat text
 js/game.js        combat core (step, flow, energy, weave, ward, break, bond), relics, affixes, hits/ring-outs, enemy AI, waves, rendering, cinematic camera layer

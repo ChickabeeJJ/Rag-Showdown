@@ -386,9 +386,8 @@ const UI = (() => {
   }
   // shop item art: static on the cards and slots, gently animated in the detail panel
   function sizeCanvas(cv) {
-    const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 40, h = cv.clientHeight || 40;
-    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return [g, w, h];
+    const w = cv.clientWidth || 40, h = cv.clientHeight || 40;
+    return [PixelPipe.pixCanvas(cv, w, h), w, h];
   }
   function paintItems(root) {
     root.querySelectorAll('canvas[data-item]').forEach(cv => { const [g, w, h] = sizeCanvas(cv); Cosmetics.drawItem(g, cv.dataset.item, w / 2, h / 2, Math.min(w, h) * 0.42); });
@@ -422,9 +421,7 @@ const UI = (() => {
       // static thumbnails: the hero wearing it (hats on the current colour, colours with the current hat)
       grid.querySelectorAll('canvas[data-thumb]').forEach(cv => {
         const [k, id] = cv.dataset.thumb.split(':');
-        const dpr = Math.min(2, window.devicePixelRatio || 1), w = 76, h = 76;
-        cv.width = w * dpr; cv.height = h * dpr;
-        const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const w = 76, h = 76, g = PixelPipe.pixCanvas(cv, w, h);
         if (k === 'hat') Cosmetics.drawMannequin(g, w / 2 - 2, h * 1.55, 0.78, Cosmetics.colour().id, id || null, 0);
         else Cosmetics.drawMannequin(g, w / 2 - 2, h * 0.98, 0.5, id, Cosmetics.hat(), 0);
       });

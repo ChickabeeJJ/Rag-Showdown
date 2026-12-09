@@ -473,15 +473,14 @@ const Cosmetics = (() => {
 
   // a canvas element that keeps animating its mannequin while it's on the page
   function liveMannequin(cv, get) {
-    const ctx = cv.getContext('2d');
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = cv.clientWidth || cv.width, h = cv.clientHeight || cv.height;
-    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    // pixel art: one art pixel per 2 CSS px, scaled up without smoothing
+    const ctx = PixelPipe.pixCanvas(cv, w, h);
     const t0 = performance.now();
     const tick = now => {
       if (!cv.isConnected) return;
       const o = get();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+      ctx.setTransform(0.5, 0, 0, 0.5, 0, 0); ctx.clearRect(0, 0, w, h);
       drawMannequin(ctx, w / 2, h * 0.9, Math.min(w / 110, h / 150), o.colour, o.hat, (now - t0) / 1000, o.accent);
       requestAnimationFrame(tick);
     };
