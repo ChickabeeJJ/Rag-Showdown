@@ -142,6 +142,8 @@ const Spells = (() => {
           const hits = hitSeg(f, px, py, tx, ty, (o.r || 24) * s, o.hit, this.hitSet);
           if (hits.length && o.onHit) for (const t of hits) o.onHit(t, this);
         }
+        // the swing ends with its life: without this the faded trail stayed glued to the fighter
+        if (this.t >= this.life + (o.linger ?? 0.12) || !f.alive || f.gone) return false;
       },
       draw(c) { o.draw ? o.draw(c, this) : drawSlash(c, this, o.col || '#ffffff', o.width || 18); },
     });
@@ -341,7 +343,7 @@ const Spells = (() => {
   function drawSlash(c, e, col, width) {
     const pts = e.pts;
     if (pts.length < 2) return;
-    const a = 1 - clamp(e.t / e.life, 0, 1) * 0.5;
+    const a = e.t <= e.life ? 1 - clamp(e.t / e.life, 0, 1) * 0.5 : 0.5 * (1 - clamp((e.t - e.life) / 0.12, 0, 1));
     c.globalCompositeOperation = 'lighter';
     for (let i = 1; i < pts.length; i++) {
       const u = i / pts.length;
