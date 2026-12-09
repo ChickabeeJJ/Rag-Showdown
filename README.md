@@ -4,7 +4,7 @@
 
 A fast physics brawler on floating islands, where you fight with **spirit beasts**. Every fighter is an **active ragdoll**: a verlet skeleton held upright by muscle springs, so bodies wobble, flinch and get flung around. Big hits make them go limp and tumble. Knock a foe off the islands for an instant **ring-out**, but if you fall into the void yourself, the run is over.
 
-**The core idea: dash, read, break.** You **Spirit Step** through attacks, **Ward** them at the last instant, crack your foes' seals open with your spirits' spells, and keep the pressure varied to climb the **Flow** rank. Each of the **25 spirits** has its own four-move kit: a **basic chain**, **two spells** and an **Unleash**, where the spirit itself manifests in the arena. Foes fight back smartly: they guard, hop away from swings, jump bolts, punish whiffs and take turns pressing in.
+**The core idea: dash, read, break.** You **Spirit Step** through attacks, **Ward** them at the last instant, crack your foes' seals open with your spirits' spells, and keep the pressure varied to fill your **Bond** faster. Each of the **25 spirits** has its own four-move kit: a **basic chain**, **two spells** and an **Unleash**, where the spirit itself manifests in the arena. Foes fight back smartly: they guard, hop away from swings, jump bolts, punish whiffs and take turns pressing in.
 
 Three ways to play:
 - **Campaign**: 80 stages across ten realms, each realm ending in a Great Spirit.
@@ -20,19 +20,29 @@ It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art 
 ## Combat
 
 - **Spirit Step** (`Shift`, or the dash orb on touch): a burst dash with **2 charges** that refill (about 1 s each); one air step per jump. It has a short window of no-hit frames and cancels a basic attack's follow-through. Step through an attack as it lands for a **Perfect Step**: nearby foes drop into **Spirit Time** (they move and act at 30% speed for about 1.3 s), the charge is refunded, you gain energy and Bond, and your next hit is a **Counter** (+50% damage and Break).
-- **Flow**: a style rank from **D (DRIFT)** through **C (CLASH)**, **B (BLAZE)** and **A (AWAKEN)** to **S (UNBOUND)**. Hits build it (spells and Unleashes more than basics, and switching between moves more than repeating one), and so do Perfect Wards, Perfect Steps, Counters, Breaks, Purifies, kills and ring-outs. It fades after 1.4 s without action and drops sharply when you're hit. Each rank adds 3% damage, 15% energy regeneration and 12% gems.
+- **Three meters, no hidden ranks**: Health, Spirit Energy and Bond. The old Flow rank is folded into Bond. Varied play fills Bond faster: switching between moves, Perfect Wards and Steps, Counters, Breaks, Purifies and ring-outs. Repeating one move does not.
+- **Directional basics**: the basic attack changes with intent.
+  - **Hold up** (`W`, or the stick up on touch) and attack to **Launch**: the foe pops into the air and you rise with it.
+  - **Attack in the air** for an **Air String**: each swing holds the foe aloft and gives you a short hang.
+  - **Hold down** in the air to **Spike**: the foe is driven into the ground and bounces once, open for a follow-up. Spiked off an edge, it just falls.
+  - **Attack right after a Step** to **Lunge**: a fast thrust that hits 25% harder.
+  - Aiming steeply up or down with the mouse works too.
+- **Juggle decay**: every hit on an airborne foe lifts it less, and repeating the same hit decays faster than mixing launcher, air string and spells, so strings end on their own.
+- **Cancels**: a basic that connects can be cut straight into a spell or Unleash. A spell that has gone off can be cut into a Spirit Step.
+- **Hit feel**: hit-stop scales with the hit (light about 3 frames, heavy about 6, finishers longer), and the victim shudders during the freeze. Directional pixel sparks and a 4-point impact star mark each hit, with a dust burst on landings and spike bounces.
+- **Fair pressure**: a fresh foe gets a beat before it may attack, and nothing shoots or casts until it has been on screen for half a second. Every foe attack has a wind-up of at least 0.35 s with a pixel **!** over its head (amber, then red and shaking just before it lands). A foe whose swing whiffs is left open, dimmed for half a second, and takes 25% more damage while open.
 - **Spirit Energy** (0-100): every basic hit builds energy, and it also trickles back on its own. Each spell shows its cost; the skill bar dims spells you can't afford yet.
 - **Weave**: the third hit of a basic chain is a finisher. Land it and the next spell within 1.5 s is **Woven**: half the cost and 25% stronger. The energy meter shows a WOVEN tag while the window is open.
 - **Ward**: hold to take a quarter of the damage while draining energy. Ward the instant a hit lands for a **Perfect Ward**: no damage, projectiles fly back, melee attackers stagger, and you gain energy and Bond.
-- **Break**: every foe has a Break gauge under its health bar (bosses show theirs under the boss bar). Spells and Unleashes fill it fastest. A **Broken** foe is helpless and takes 50% more damage. Defeat it while Broken to **Purify** it for bonus energy, Bond and gems.
-- **Bond & Unleash**: dealing and taking damage fills the Bond dial. When it's full, **Unleash**: your spirit manifests for a screen-wide set piece and you're untouchable while it acts.
+- **Break**: every foe has a Break gauge of five pips under its health bar (bosses show theirs under the boss bar). Spells and Unleashes fill it fastest. A **Broken** foe is helpless and takes 50% more damage. Defeat it while Broken to **Purify** it for bonus energy, Bond and gems.
+- **Bond & Unleash**: dealing and taking damage fills the Bond dial (varied play faster). When it's full, **Unleash**: your spirit manifests for a screen-wide set piece and you're untouchable while it acts.
 - **Bosses Awaken** below half health: they get faster and use their own Unleash.
 - **Statuses** come from the kits themselves: burn, poison, chill and freeze, soak, root, shock, confuse, fear, sink, gild, leech and dazzle. Many spells set up partners: **combos** fire when one spirit's status is cashed in by another.
 - **Smarter foes**: foes watch your wind-ups and either raise a **Guard** (a bright arc on the side facing you: 35% damage and little knockback from the front, but their Break gauge fills 80% faster) or hop back; they jump or guard against incoming bolts, and they punish a whiffed swing or a shattered Ward at once. Only the two or three nearest melee foes press in at a time (attack tokens); the rest keep their distance and work round to your open side. Their reaction speed and odds scale with difficulty, and rogue tamers use Spirit Step themselves.
 - **Elite affixes** appear in the Rift from floor 3 and late in Endless: **Warded** (a regenerating barrier), **Swift** (faster moves and attacks), **Volatile** (bursts after a delay when defeated), **Vampiric** (heals from its hits) and **Enraged** (stronger below half health). The affix is named above the foe's health bar.
 - **M1 chains move the whole body**: every link of a basic chain coils on the wind-up, explodes through the strike with an overshoot and settles with a follow-through. Link 1 leans in high, link 2 drops into a low sweeping lunge and the finisher loads deep and drives up and through, stepping in further with each link. Afterimages in your spirit's colour trail every basic swing, Unleash and Spirit Step.
 - **Cinematic camera**: on top of each move's own effects, the camera punches toward hits (held through hit-stop) and kicks a small tilt. Basic punches grow through the chain, finishers add speed lines and a longer freeze, spells punch and streak, and the Unleash rolls letterbox bars and opens on an **impact frame** (the screen inverts for a few frames). Perfect Wards, Perfect Steps and the last foe of a wave get the same treatment. Punches, tilt and impact frames follow the Screen Shake setting and the system's reduced-motion preference.
-- The results screen grades each run (S/A/B/C), shows your best Flow rank and medals for Perfect Wards, Perfect Steps, Breaks and Purified foes.
+- The results screen grades each run (S/A/B/C), shows your Unleashes and medals for Perfect Wards, Perfect Steps, Breaks and Purified foes.
 
 ## Spirits
 
@@ -104,7 +114,7 @@ Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deal
 - Each **floor** is a short fight (one to three waves) in a realm that changes every floor. Difficulty, foe count, toughness and the chance of elite affixes rise with depth.
 - Every **5th floor** a **rogue tamer** waits: a fighter built like you, with three spirits it swaps between, upgrades scaled to the floor, energy, Ward, Spirit Step and an Unleash. Every **10th floor** holds a **Great Spirit**.
 - Clearing a floor heals 15%, pays gems and offers **three relics**; pick one. Relics stack for the rest of the run, and owned relics show in the pause menu.
-- **Relics** (common, rare, mythic): Keen Talon (+20% basic damage), Spellfire Coal (+20% spell damage), Deep Well (+35% energy from basics), Thrifty Sigil (spells cost 20% less), Echo Feather (+1 Step charge), Mirror Scale (Perfect Ward and Step windows +60%), Sealbreaker (Break 35% faster), Cleansing Bell (Purify heals 8%), Kindred Knot (Bond 35% faster), Hearty Root (+25% max health and a full heal), Gale Anklet (+12% speed, Step recharges 25% faster), Flowstone (Flow fades slower and survives hits better), Vampire Fang (4% lifesteal), Bramble Ward (Ward thorns), Moment Stone (Spirit Time +60%), Loom Thread (Weave lasts twice as long, Woven spells +45%), Glass Fang (+40% damage, -25% health), Gilded Purse (+40% gems) and Crescendo (+60% damage to Broken foes).
+- **Relics** (common, rare, mythic): Keen Talon (+20% basic damage), Spellfire Coal (+20% spell damage), Deep Well (+35% energy from basics), Thrifty Sigil (spells cost 20% less), Echo Feather (+1 Step charge), Mirror Scale (Perfect Ward and Step windows +60%), Sealbreaker (Break 35% faster), Cleansing Bell (Purify heals 8%), Kindred Knot (Bond 35% faster), Hearty Root (+25% max health and a full heal), Gale Anklet (+12% speed, Step recharges 25% faster), Flowstone (varied play fills Bond 80% faster), Vampire Fang (4% lifesteal), Bramble Ward (Ward thorns), Moment Stone (Spirit Time +60%), Loom Thread (Weave lasts twice as long, Woven spells +45%), Glass Fang (+40% damage, -25% health), Gilded Purse (+40% gems) and Crescendo (+60% damage to Broken foes).
 - The run ends when you fall or run out of health. Results show the floor reached, your relics and a depth bonus; your best floor and favourite relics are kept in the Journal's Records.
 
 ## Shop
@@ -133,6 +143,7 @@ The Terms of Use and Privacy Policy open from **Settings** and from the links un
 | `W` / `Space` | Jump (double jump in the air) |
 | `S` | Drop through an island |
 | Mouse + left click (or `J`) | Basic chain toward the cursor |
+| Hold `W` / `S` + attack | Launcher (ground) / Spike (in the air); attack in the air for an Air String, right after a Step for a Lunge |
 | `Q` (or `K`) | Spell I |
 | `E` (or `L`) | Spell II |
 | `R` / middle click (or `I`) | Unleash (when Bond is full) |

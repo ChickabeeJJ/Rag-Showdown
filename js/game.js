@@ -624,14 +624,17 @@ const Game = (() => {
   function canStepCancel(f) {
     const A = f.action;
     if (!A) return true;
-    // basic attacks can be cut short once they've swung; spells and Unleashes commit you
-    return A.move.slot === 'main' && A.fired && !A.lock;
+    // basic attacks can be cut short once they've swung; the hero's spells can be stepped out of
+    // once they've gone off; Unleashes and locked moves commit you
+    if (A.move.slot === 'main') return A.fired && !A.lock;
+    return !!f.isPlayer && (A.move.slot === 'p1' || A.move.slot === 'p2') && A.fired && !A.lock && !A.hold && A.t > A.move.windup + 0.1;
   }
   function spiritStep(f, dir) {
     if (!f || !f.alive || f.mode !== 'active' || f.status.freeze > 0 || f.brokenT > 0 || f.engulf || f.burrow || f.zip) return false;
     if (state !== 'play' || f.dash || (f.steps | 0) <= 0 || (!f.root.grounded && f.airStep) || !canStepCancel(f)) { if (f.isPlayer && (f.steps | 0) <= 0) Sfx.denied(); return false; }
     if (f.action) f.action = null;
     if (f.ward) endWard(f, true);
+    f.stepAt = time;
     if (f.steps >= stepMax(f)) f.stepCd = STEP_RECHARGE * (f.isPlayer ? RM().stepCd : 1);
     f.steps--;
     if (!f.root.grounded) f.airStep = true;
@@ -690,9 +693,9 @@ const Game = (() => {
     }
   }
 
-  /* Flow: a style rank (D, C, B, A, S) built by mixing your moves, perfect wards and steps,
-     breaks and purifies, and lost by getting hit or idling. Higher ranks regenerate energy
-     faster, hit a little harder and pay more gems. */
+  /* Style (formerly the Flow rank, now folded into Bond): mixing your moves, perfect wards and
+     steps, breaks and purifies fills Bond faster, so varied play reaches Unleash sooner. The
+     rank itself is no longer shown; it is only kept for run stats and a small gem bonus. */
   const FLOW_NAMES = ['DRIFT', 'CLASH', 'BLAZE', 'AWAKEN', 'UNBOUND'];
   const FLOW_COLS = ['#9aa6bb', '#7fd4ff', '#8dfc9a', '#ffd166', '#ff6bd6'];
   let flow = { pts: 0, idle: 0, lastSlot: null, best: 0, sCount: 0, rank: -1 };
@@ -703,6 +706,7 @@ const Game = (() => {
     if (slot) { if (slot !== flow.lastSlot) n *= 1.5; flow.lastSlot = slot; }
     flow.pts = Math.min(499, flow.pts + n);
     flow.idle = 0;
+    if (player && player.alive) gainBond(player, n * 0.12 * RM().flowKeep);   // style feeds Bond (Flowstone boosts it)
     flowCheck();
   }
   function flowCheck() {
@@ -713,7 +717,6 @@ const Game = (() => {
       if (up && r >= 0) {
         flow.best = Math.max(flow.best, r);
         if (r === 4) { flow.sCount++; hooks.onFlowS && hooks.onFlowS(); }
-        if (player && r >= 2) { const c = player.center(); fx.text(c.x, c.y - 150, FLOW_NAMES[r], FLOW_COLS[r], r === 4 ? 30 : 22, { dur: 0.9 }); }
       }
       hooks.onFlowRank && hooks.onFlowRank(r, up);
     }
@@ -727,7 +730,7 @@ const Game = (() => {
     if (flow.pts <= 0 || dmg < 1) return;
     flow.pts = Math.max(0, flow.pts - 110 / RM().flowKeep); flow.idle = 0; flowCheck();
   }
-  const flowMul = () => 1 + Math.max(0, flowRank()) * 0.03;   // damage
+  const flowMul = () => 1;   // (style no longer changes damage: one less hidden rule)
   const flowGemMul = () => 1 + Math.max(0, flowRank()) * 0.12;
 
   /* --------------------------------------------------------- elite affixes */
@@ -858,8 +861,14 @@ const Game = (() => {
   // which in a foe's hands was a near-constant stream)
   const FOE_MELEE_MIN_CD = 0.7;
   const FOE_RANGED_CD = { ice_shards: 1.45, void_orb: 1.45, sand_blast: 2.4, nail_gun: 7 };
+  // a basic that just connected can be cut into a spell or Unleash (the cancel route)
+  function canSpellCancel(f, mv) {
+    const A = f.action;
+    return !!A && !!mv && f.isPlayer && A.move.slot === 'main' && A.fired && !A.lock && mv.slot !== 'main' && time - (f.basicHitAt || -9) < 0.4;
+  }
   function tryMove(f, mv, tx, ty) {
-    if (!mv || !f.canAct || f.action) return false;
+    const cancel = canSpellCancel(f, mv);
+    if (!mv || !f.canAct || (f.action && !cancel)) return false;
     if ((f.cds[mv.id] || 0) > 0) return false;
     if (f.brokenT > 0) return false;
     // fair pressure: a fresh foe gets a beat before it may attack, a foe that just whiffed is
@@ -883,6 +892,11 @@ const Game = (() => {
         if (woven) f.weaveT = 0;
       }
       if (mv.slot === 'ult') f.bond = 0;
+    }
+    if (cancel) {
+      f.action = null;
+      const c = f.center();
+      fx.ring(c.x, c.y, AURA[f.el] || '#ffffff', 46, 0.16, 3); Sfx.blink();
     }
     const enemy = f.team === 'enemy';
     let cd = mv.cd;
@@ -1768,6 +1782,23 @@ const Game = (() => {
     }
     if (att && att.enraged) dmg *= 1.15;
     if (t.whiffT > 0 && att && att.isPlayer) dmg *= 1.25;   // punishing a whiff hits harder
+    // the hero's directional basics (launcher / air string / spike / lunge) and juggle decay
+    const bv = att && att.isPlayer && enemyTarget && o.slot === 'main' && att.basicVar && time - att.basicVar.t < 0.9 ? att.basicVar.v : null;
+    if (att && att.isPlayer && enemyTarget && o.slot === 'main') att.basicHitAt = time;
+    if (bv === 'spike') dmg *= 1.2; else if (bv === 'lunge') dmg *= 1.25; else if (bv === 'launch') dmg *= 1.1;
+    let jugDecay = 1;
+    if (att && att.isPlayer && enemyTarget) {
+      if (t.root.grounded && t.mode === 'active') { t.jug = 0; t.jugLast = null; }
+      else {
+        // every hit on an airborne foe weakens the next lift; repeating the same hit weakens it faster,
+        // so mixing launcher, air string and spells carries a juggle further than mashing
+        // (one count per swing: a multi-hit basic doesn't burn the juggle on its own)
+        const key = bv || o.slot;
+        if (time - (t.jugAt || -9) > 0.15) { t.jug = (t.jug || 0) + (key === t.jugLast ? 1.5 : 1); t.jugAt = time; }
+        t.jugLast = key;
+        jugDecay = clamp(1 - t.jug * 0.13, 0.15, 1);
+      }
+    }
     if (t.bouncy > 0) {
       // Rubber's Bounce Back: half damage, and the attacker is flung away
       dmg *= 0.5;
@@ -1896,9 +1927,23 @@ const Game = (() => {
       fx.arc(t.center().x, t.center().y, u.center().x, u.center().y, '#f0d2a8', 0.2);
       kx *= 0.12; ky *= 0.12; K *= 0.12;
     }
+    let tumbleMin = 0, jl = null;
+    if (bv) {
+      const sgn = Math.sign(o.dirX) || att.facing || 1, wt = Math.sqrt(t.weight), bk = t.kind === 'boss' ? 0.45 : 1;
+      if (bv === 'launch') { kx = sgn * 90; ky = -760 * bk * jugDecay / wt; tumbleMin = 0.8 * jugDecay; jl = 0.55; }
+      else if (bv === 'air') {
+        // hold the foe in place: cancel its fall, then a small lift
+        if (t.mode === 'active') t.root.vy = Math.min(t.root.vy, 0);
+        else for (const p of t.pts) if (p.y > p.py) p.py = p.y;
+        kx = sgn * 120; ky = -560 * bk * jugDecay / wt; tumbleMin = 0.5 * jugDecay; jl = 0.4;
+      } else if (bv === 'spike') { kx = sgn * 140; ky = 1150 / wt; tumbleMin = 0.6; t.spikeT = 0.9; t.spikeBy = att; }
+      else if (bv === 'lunge') { kx *= 1.25; ky *= 1.1; }
+      if (t.kind === 'boss') tumbleMin = 0;
+    } else if (jugDecay < 1 && ky < 0) ky *= jugDecay;
     const dead = t.hp <= 0;
     let tumbleFor = 0;
     if (st.freeze <= 0 && (K > 620 || mv.stun || dead) && !o.wardChip && !(t.armorT > 0 && !dead)) tumbleFor = mv.stun || clamp(K / 1150, 0.35, 1.1);
+    if (tumbleMin > 0 && st.freeze <= 0 && !o.wardChip && !(t.armorT > 0 && !dead)) tumbleFor = Math.max(tumbleFor, tumbleMin);
     if (t.kind === 'boss' && !dead) tumbleFor *= 0.55;   // bosses get back on their feet fast
     // the hero can't be knocked down again right after getting up (no stun-locks); hits still land
     if (t.isPlayer && !dead && att && att !== t) {
@@ -1906,6 +1951,15 @@ const Game = (() => {
       else if (tumbleFor > 0) t.tumbleGuard = time + tumbleFor + 0.9;
     }
     t.knock(kx, ky, o.idx, tumbleFor);
+    if (jl && !dead && t.mode === 'tumble') {
+      // juggle lifts move the whole body as one (the ragdoll hand-off would otherwise eat the lift),
+      // and the foe hangs a little floatier for a moment so the string can follow it up
+      t.m = Math.min(t.m, 0.05);   // go limp at once, so the muscles don't fight the lift
+      for (const p of t.pts) { p.px = p.x; p.py = p.y; }
+      t.impulse(P.PELVIS, kx, ky, 1);
+      if (!(t.jugFloat > 0)) t.jugG = t.gMul || 1;
+      t.jugFloat = jl; t.gMul = t.jugG * 0.6;
+    }
 
     if (!o.quiet || Math.random() < 0.3) {
       const col = ELEMENT_BY_ID[o.el] ? ELEMENT_BY_ID[o.el].color : '#ffffff';
@@ -3682,7 +3736,7 @@ const Game = (() => {
       steps: run.steps || 0, flowBest: flow.best, flowS: flow.sCount,
     };
     const S = Save.data.stats;
-    S.parries = (S.parries || 0) + res.parries; S.steps = (S.steps || 0) + res.steps; S.breaks = (S.breaks || 0) + res.breaks; S.flowS = (S.flowS || 0) + res.flowS;
+    S.parries = (S.parries || 0) + res.parries; S.steps = (S.steps || 0) + res.steps; S.breaks = (S.breaks || 0) + res.breaks; S.flowS = (S.flowS || 0) + res.flowS; S.unleashes = (S.unleashes || 0) + (res.unleashes || 0);
     if (mode === 'stage' && res.won) {
       // stars: the clear, a clean fight (40% health left and no falls), and the stage's bonus (par time or purify target)
       const B = stageDef.bonus || { kind: 'time', par: 1e9 };
@@ -4492,6 +4546,22 @@ const Game = (() => {
     }
     return best;
   }
+  // a spiked foe bounces once off the ground, open for a follow-up (spiked off an edge, it just falls)
+  function spikeBounce(f, dt) {
+    f.spikeT -= dt;
+    const pv = f.pts[P.PELVIS], vy = pv.y - pv.py;
+    let hit = f.mode === 'active' ? f.root.grounded : false;
+    if (!hit && vy > 0) for (const pl of islands) if (pv.x > pl.left && pv.x < pl.right && pv.y >= pl.top - 16 && pv.y <= pl.top + 34) { hit = true; break; }
+    if (!hit) return;
+    f.spikeT = 0;
+    if (!f.alive) return;
+    f.knock(0, -520 / Math.sqrt(f.weight), P.PELVIS, f.kind === 'boss' ? 0 : 0.55);
+    const col = mixHex(realm.top, '#ffffff', 0.35);
+    for (let i = 0; i < 12; i++) { const sd = i % 2 ? 1 : -1; fx.add({ kind: 'pixel', x: pv.x + sd * rand(4, 20), y: pv.y - rand(0, 8), vx: sd * rand(120, 320), vy: -rand(80, 260), g: 900, color: col, size: rand(4, 7), life: rand(0.3, 0.55), drag: 2 }); }
+    fx.ring(pv.x, pv.y, '#ffffff', 60, 0.2, 4);
+    shake = Math.max(shake, 10); hitstop = Math.max(hitstop, 0.06); Sfx.thud && Sfx.thud();
+  }
+
   function playerAim() {
     const c = player.chest();
     if (input.dirAim != null) return { x: c.x + Math.cos(input.dirAim) * 300, y: c.y + Math.sin(input.dirAim) * 300 };
@@ -4947,7 +5017,39 @@ const Game = (() => {
         if (!vineSwing) attachVine(f, a);
         q.attack = false;
       } else if (vineSwing) vineSwing = null;
-    } else if (input.attack || q.attack) { if (tryMove(f, kit[0], a.x, a.y)) count(kit[0]); q.attack = false; }
+    } else if (input.attack || q.attack) {
+      const v = basicVariant(f, a, o);
+      if (tryMove(f, kit[0], a.x, a.y)) { count(kit[0]); startVariant(f, kit[0], v); }
+      q.attack = false;
+    }
+  }
+
+  // Directional basics: the same basic attack changes shape with intent.
+  //   up (or aiming steeply up) on the ground / rising  -> LAUNCHER: pops the foe into the air
+  //   in the air                                        -> AIR STRING: keeps the foe (and you) aloft
+  //   down (or aiming steeply down) in the air          -> SPIKE: drives the foe into the ground
+  //   right after a Step                                -> LUNGE: a fast, harder-hitting thrust
+  function basicVariant(f, a, o) {
+    const s = Math.sin(Math.atan2(a.y - o.y, a.x - o.x));
+    const air = !f.root.grounded;
+    if (time - (f.stepAt || -9) < 0.32) return 'lunge';
+    if (air && (input.down || s > 0.85)) return 'spike';
+    if ((input.up || s < -0.85) && (!air || f.root.vy < -150)) return 'launch';
+    return air ? 'air' : null;
+  }
+  function startVariant(f, mv, v) {
+    f.basicVar = v ? { v, t: time } : null;
+    if (!v) return;
+    const melee = mv.kind === 'melee' || (mv.kind === 'spell' && mv.type === 'melee');
+    const r = f.root, c = f.center(), col = AURA[f.el] || '#ffffff';
+    if (v === 'lunge') { r.vx = f.facing * 760; fx.ring(c.x, c.y, col, 40, 0.15, 3); }
+    else if (v === 'launch' && r.grounded) { r.vy = -f.jumpV * 0.9; r.grounded = false; r.plat = null; }   // a rising strike: the hero goes up with it
+    else if (v === 'spike' && melee) r.vy = Math.max(r.vy, 260);
+    else if (v === 'air') {
+      // a short hang on each air swing, fading the longer the string runs
+      f.airHang = (f.airHang || 0) + 1;
+      if (f.airHang <= 4 && r.vy > -260) r.vy = Math.min(r.vy * 0.2, -260 + f.airHang * 40);   // only catch a fall, never stall a rise
+    }
   }
 
   function press(action) {
@@ -5068,7 +5170,7 @@ const Game = (() => {
       if (f.gone) continue;
       if (f.tagCd > 0) f.tagCd -= dt;
       if (!f.isPlayer) f.comboT = Math.max(0, (f.comboT || 0) - dt);
-      if (f.energy != null) { wardTick(f, dt); if (state === 'play' && !f.ward) gainEnergy(f, (f.energyRegen || 3) * (f.isPlayer ? 1 + Math.max(0, flowRank()) * 0.15 : 1) * dt); }
+      if (f.energy != null) { wardTick(f, dt); if (state === 'play' && !f.ward) gainEnergy(f, (f.energyRegen || 3) * dt); }
       stepTick(f, dt);
       if (f.guardT > 0) f.guardT -= dt;
       if (f.timeSlow > 0) { f.timeSlow -= dt; if (Math.random() < dt * 10) { const q = f.center(); fx.add({ kind: 'ring', x: q.x, y: q.y, color: '#c9f3ff', size: 50, life: 0.3, width: 2 }); } }
@@ -5191,6 +5293,9 @@ const Game = (() => {
         if (f.hp <= 0) kill(f, null, 0, -200, P.PELVIS);
       }
       f.update(tdt(f), islands, zoneForce);
+      if (f.root.grounded) f.airHang = 0;
+      if (f.spikeT > 0) spikeBounce(f, dt);
+      if (f.jugFloat > 0 && (f.jugFloat -= dt) <= 0) f.gMul = f.jugG || 1;
       if (f.landPuff) {
         // landing dust: hard pixel puffs that roll out to both sides along the ground
         const r = f.root, k = f.landPuff, col = mixHex(realm.top, '#ffffff', 0.35);
@@ -6546,10 +6651,16 @@ const Game = (() => {
     const y = drawHeadBar(c, e, e.elite ? '#ffcf4a' : '#e5484d', 50 * Math.max(1, e.s * 0.9));
     if (e.brkMax && (e.brk > 0 || e.brokenT > 0)) {
       // the seal (break) gauge sits right under the health bar
-      const w = 50 * Math.max(1, e.s * 0.9), x = e.head().x - w / 2, yy = y + 12, r = e.brokenT > 0 ? 1 : clamp(e.brk / e.brkMax, 0, 1);
-      c.fillStyle = 'rgba(20,18,28,0.72)'; c.beginPath(); c.roundRect(x - 2, yy - 2, w + 4, 6, 3); c.fill();
-      c.fillStyle = e.brokenT > 0 ? (Math.sin(time * 16) > 0 ? '#fff3c4' : '#ffcf4a') : '#ffd77a';
-      c.beginPath(); c.roundRect(x, yy, Math.max(2, w * r), 2.5, 1.5); c.fill();
+      // shown as 5 square pips: each one lit is a fifth of the way to a Break
+      const w = 50 * Math.max(1, e.s * 0.9), yy = y + 10, r = e.brokenT > 0 ? 1 : clamp(e.brk / e.brkMax, 0, 1);
+      const N = 5, gap = 3, pw = Math.floor((w - gap * (N - 1)) / N), x0 = Math.round(e.head().x - (pw * N + gap * (N - 1)) / 2);
+      const lit = Math.floor(r * N + 1e-6), part = r * N - lit, flash = Math.sin(time * 16) > 0;
+      for (let i = 0; i < N; i++) {
+        const x = x0 + i * (pw + gap);
+        c.fillStyle = 'rgba(20,18,28,0.85)'; c.fillRect(x - 1, yy - 1, pw + 2, 6);
+        if (i < lit) { c.fillStyle = e.brokenT > 0 ? (flash ? '#fff3c4' : '#ffcf4a') : '#ffd77a'; c.fillRect(x, yy, pw, 4); }
+        else if (i === lit && part > 0) { c.fillStyle = 'rgba(255,215,122,0.45)'; c.fillRect(x, yy, Math.max(1, Math.round(pw * part)), 4); }
+      }
     }
     if (e.elite) {   // a small crown over the Elite's bar
       const x = e.head().x, yy = y - 10;
@@ -6697,7 +6808,7 @@ const Game = (() => {
     setPreviewElement(id) { if (player && state === 'idle') { player.loadout = [id]; setPlayerElement(player, id, true); idleDemo.t = 0.3; } },
     get state() { return state; }, get mode() { return mode; }, get realmIdx() { return realmIdx; },
     get paused() { return paused; },
-    set paused(v) { paused = v; if (v) { input.attack = false; input.left = input.right = false; input.joyX = 0; } },
+    set paused(v) { paused = v; if (v) { input.attack = false; input.left = input.right = input.up = input.down = false; input.joyX = 0; } },
     get run() { return run; },
   };
 })();

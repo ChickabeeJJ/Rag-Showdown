@@ -51,8 +51,9 @@
     if (MOVE[e.code]) { Game.setKey(MOVE[e.code], true); e.preventDefault(); return; }
     if (e.repeat) return;
     switch (e.code) {
-      case 'KeyW': case 'ArrowUp': case 'Space': e.preventDefault(); Game.press('jump'); break;
-      case 'KeyS': case 'ArrowDown': e.preventDefault(); Game.press('drop'); break;
+      case 'KeyW': case 'ArrowUp': Game.setKey('up', true); e.preventDefault(); Game.press('jump'); break;
+      case 'Space': e.preventDefault(); Game.press('jump'); break;
+      case 'KeyS': case 'ArrowDown': Game.setKey('down', true); e.preventDefault(); Game.press('drop'); break;
       case 'KeyJ': Game.press('attack'); break;
       case 'KeyQ': case 'KeyK': Game.press('p1'); break;
       case 'KeyE': case 'KeyL': Game.press('p2'); break;
@@ -66,10 +67,12 @@
   });
   window.addEventListener('keyup', e => {
     if (MOVE[e.code]) Game.setKey(MOVE[e.code], false);
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') Game.setKey('up', false);
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') Game.setKey('down', false);
     if (e.code === 'KeyJ') Game.release('attack');
     if (e.code === 'KeyF' || e.code === 'KeyU') Game.release('ward');
   });
-  window.addEventListener('blur', () => { Game.setKey('left', false); Game.setKey('right', false); Game.release('attack'); Game.release('ward'); });
+  window.addEventListener('blur', () => { Game.setKey('left', false); Game.setKey('right', false); Game.setKey('up', false); Game.setKey('down', false); Game.release('attack'); Game.release('ward'); });
 
   window.addEventListener('resize', () => { Game.resize(); UI.checkRotate(); UI.applyUiScale(); });
   document.addEventListener('visibilitychange', () => {

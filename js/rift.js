@@ -29,7 +29,7 @@ const RELICS = [
   { id: 'kindred', name: 'Kindred Knot', rarity: 'common', icon: 'star', desc: 'Bond fills 35% faster', mod: m => { m.bondGain *= 1.35; } },
   { id: 'root', name: 'Hearty Root', rarity: 'common', icon: 'heart', desc: '+25% max health, and heal to full now', mod: m => { m.hpMul *= 1.25; }, now: 'healFull' },
   { id: 'gale', name: 'Gale Anklet', rarity: 'common', icon: 'wind', desc: '+12% move speed; Spirit Step recharges 25% faster', mod: m => { m.speedMul *= 1.12; m.stepCd *= 0.75; } },
-  { id: 'flowstone', name: 'Flowstone', rarity: 'rare', icon: 'swirl', desc: 'Flow rank fades 45% slower and is kept better when hit', mod: m => { m.flowKeep *= 1.8; } },
+  { id: 'flowstone', name: 'Flowstone', rarity: 'rare', icon: 'swirl', desc: 'Varied play fills Bond 80% faster', mod: m => { m.flowKeep *= 1.8; } },
   { id: 'fang', name: 'Vampire Fang', rarity: 'rare', icon: 'claw', desc: 'Heal 4% of the damage you deal', mod: m => { m.lifesteal += 0.04; } },
   { id: 'bramble', name: 'Bramble Ward', rarity: 'common', icon: 'vine', desc: 'Foes that hit your Ward take 14 damage back', mod: m => { m.thorns += 14; } },
   { id: 'moment', name: 'Moment Stone', rarity: 'rare', icon: 'clock', desc: 'Spirit Time after a Perfect Step lasts 60% longer', mod: m => { m.spiritTime *= 1.6; } },

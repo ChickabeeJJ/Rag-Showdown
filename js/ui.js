@@ -616,7 +616,7 @@ const UI = (() => {
       ['rift', 'RIFT BEST FLOOR', fmt(R.best)], ['infinity', 'ENDLESS BEST', fmt(d.endlessBest)], ['star', 'CAMPAIGN STARS', `${Save.totalStars()}/${TOTAL_STAGES * 3}`],
       ['map', 'STAGES CLEARED', `${cleared}/${TOTAL_STAGES}`], ['sword', 'FOES DEFEATED', fmt(S.kills)], ['burst', 'RING OUTS', fmt(S.ringouts)],
       ['crown', 'BOSSES BEATEN', fmt(S.bosses)], ['ward', 'PERFECT WARDS', fmt(S.parries || 0)], ['dash', 'PERFECT STEPS', fmt(S.steps || 0)],
-      ['crush', 'BREAKS', fmt(S.breaks || 0)], ['swirl', 'FLOW S RANKS', fmt(S.flowS || 0)], ['paw', 'SPIRITS', `${Save.unlockedElements().length}/${ELEMENTS.length}`],
+      ['crush', 'BREAKS', fmt(S.breaks || 0)], ['star', 'UNLEASHES', fmt(S.unleashes || 0)], ['paw', 'SPIRITS', `${Save.unlockedElements().length}/${ELEMENTS.length}`],
     ];
     return `<div class="hub-grid records-tab">
       <div class="card panel rec-hero">
@@ -785,8 +785,9 @@ const UI = (() => {
       ['dash', 'SPIRIT STEP', `${k('SHIFT', 'The dash orb')} bursts you sideways through attacks (2 charges that refill). Step through a hit as it lands for a Perfect Step: nearby foes slow to a crawl (Spirit Time) and your next hit is a +50% Counter. A step also cancels a basic attack's follow-through.`],
       ['ward', 'WARD', `${k('Hold F or right-click', 'Hold the shield orb')} to Ward: you take a quarter of the damage, but it drains energy. Ward the instant a hit lands for a Perfect Ward: no damage, projectiles fly back, attackers stagger, and you gain energy and Bond.`],
       ['crush', 'BREAK', 'Foes carry a Break gauge under their health. Spells and Unleashes fill it fastest. A Broken foe is helpless and takes 50% more damage; defeat it while Broken to Purify it for bonus energy, Bond and gems.'],
-      ['star', 'BOND & UNLEASH', `Dealing and taking damage fills your Bond. When it is full, ${k('press R', 'tap the glowing orb')} to Unleash: your spirit manifests and you are untouchable while it acts.`],
-      ['swords', 'FLOW', 'Mix basics, spells, perfect wards and steps to climb the Flow rank: DRIFT, CLASH, BLAZE, AWAKEN, UNBOUND. Higher ranks hit harder, refill energy faster and pay more gems. Getting hit or standing idle drops it.'],
+      ['swords', 'DIRECTIONAL BASICS', `${k('Hold W', 'Push the stick up')} and attack to LAUNCH a foe (you rise with it). Attack in the air for an AIR STRING that keeps it up; ${k('hold S', 'pull the stick down')} in the air to SPIKE it into the ground for a bounce. Attack right after a Step to LUNGE. Each repeat lifts less, so mix them up.`],
+      ['bolt', 'CANCELS', 'A basic that connects can be cut straight into a spell or Unleash. A spell that has gone off can be cut into a Step.'],
+      ['star', 'BOND & UNLEASH', `Dealing and taking damage fills your Bond, and varied play (mixing basics, spells, launchers, perfect wards and steps) fills it faster. When it is full, ${k('press R', 'tap the glowing orb')} to Unleash: your spirit manifests and you are untouchable while it acts.`],
     ];
     modal(`<h2>HOW TO FIGHT</h2>
       <div class="guide">${rows.map(([icn, t, d], i) => `<div class="g-row" style="--i:${i}"><span class="g-ic">${ic(icn)}</span><div><b>${t}</b><p>${d}</p></div></div>`).join('')}</div>
@@ -899,12 +900,11 @@ const UI = (() => {
     renderResult(res);
   }
   function renderResult(res) {
-    // combat grade: rewards style (Flow, combos, perfect wards and steps, breaks), not just survival
+    // combat grade: rewards style (combos, perfect wards and steps, breaks, Unleashes), not just survival
     const score = res.bestCombo + res.parries * 4 + res.steps * 4 + res.purified * 3 + res.breaks * 2 + res.unleashes * 3 + res.ringouts + res.flowBest * 6 + res.flowS * 8;
     const grade = !res.won && res.mode === 'stage' ? '' : score >= 80 ? 'S' : score >= 45 ? 'A' : score >= 22 ? 'B' : 'C';
     const medal = (icon, n, label) => `<span class="medal${n ? '' : ' none'}">${ic(icon)}<b>${n}</b><small>${label}</small></span>`;
-    const flowTxt = res.flowBest >= 0 ? Game.FLOW_NAMES[res.flowBest] : '—';
-    const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div><div style="--fc:${res.flowBest >= 0 ? Game.FLOW_COLS[res.flowBest] : '#9aa6bb'}"><b class="flow-best">${flowTxt}</b><small>BEST FLOW</small></div></div>
+    const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div><div><b>${res.unleashes || 0}</b><small>UNLEASHES</small></div></div>
       <div class="medals">${grade ? `<span class="grade g${grade}"><b>${grade}</b><small>GRADE</small></span>` : ''}${medal('ward', res.parries, 'PERFECT WARDS')}${medal('dash', res.steps, 'PERFECT STEPS')}${medal('crush', res.breaks, 'BREAKS')}${medal('heal', res.purified, 'PURIFIED')}</div>`;
     const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} ${res.mode === 'rift' ? 'DEPTH' : 'CLEAR'} BONUS</small>` : ''}</div>`;
     if (res.mode === 'rift') {
@@ -1203,21 +1203,7 @@ const UI = (() => {
       const sc = $('stepChip'), so = document.querySelector('.orb-step');
       for (const el of [sc, so]) if (el) { el.classList.toggle('empty', h.steps <= 0); el.classList.toggle('counter', !!h.counter); }
     });
-    // Flow rank: letter, name and the bar to the next rank
-    const F = h.flow;
-    set('flowR', F.rank, r => {
-      const el = $('flow');
-      el.classList.toggle('hidden', r < 0);
-      if (r < 0) return;
-      $('flowRank').textContent = 'DCBAS'[r];
-      $('flowName').textContent = Game.FLOW_NAMES[r];
-      el.style.setProperty('--fc', Game.FLOW_COLS[r]);
-      el.dataset.rank = 'DCBAS'[r];
-    });
-    set('flowF', Math.round(F.frac * 40) + ':' + (F.idle > 1.4), () => {
-      $('flowFill').style.width = (F.rank >= 4 ? 100 : F.frac * 100).toFixed(1) + '%';
-      $('flow').classList.toggle('fading', F.idle > 1.4);
-    });
+    // (the Flow rank meter is gone: style now feeds the Bond orb instead)
   }
 
   function tick() {
@@ -1366,11 +1352,12 @@ const UI = (() => {
       if (l > max) { dx = dx / l * max; dy = dy / l * max; }
       knob.style.left = (ox - r.left + dx) + 'px'; knob.style.top = (oy - r.top + dy) + 'px';
       Game.setJoy(Math.abs(dx) > max * 0.18 ? clamp(dx / (max * 0.78), -1, 1) : 0);
+      Game.setKey('up', dy < -max * 0.5); Game.setKey('down', dy > max * 0.5);   // stick up / down shapes the basic attack
       // drop-through needs a deliberate, mostly vertical pull
       if (dy > max * 0.85 && Math.abs(dx) < max * 0.45 && !dropped) { dropped = true; Game.press('drop'); }
       if (dy < 20) dropped = false;
     });
-    const end = e => { if (e.pointerId !== jp) return; jp = null; joy.classList.remove('on'); Game.setJoy(0); for (const el of [base, knob]) { el.style.left = ''; el.style.top = ''; } };
+    const end = e => { if (e.pointerId !== jp) return; jp = null; joy.classList.remove('on'); Game.setJoy(0); Game.setKey('up', false); Game.setKey('down', false); for (const el of [base, knob]) { el.style.left = ''; el.style.top = ''; } };
     joy.addEventListener('pointerup', end);
     joy.addEventListener('pointercancel', end);
 
