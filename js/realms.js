@@ -95,21 +95,23 @@ const TOTAL_STAGES = REALMS.length * STAGES_PER_REALM;
    The first island is where the hero spawns. A floating island sits at least ~240 above any island it
    overhangs (and floating islands are built thinner), so there is always room to stand and fight beneath. */
 const ARENAS = [
-  { name: 'Shrine Step', isl: [[800, 680, 1040]] },
-  { name: 'Lookout', isl: [[800, 690, 880], [800, 430, 280]] },
+  { name: 'Rootfall', isl: [[700, 680, 720], [1270, 770, 240, { ax: 50, ay: 0, speed: 0.5, phase: 0 }], [380, 440, 200]] },   // a root raft drifts off the low end
+  { name: 'Tiered Shrine', isl: [[520, 720, 520], [1020, 640, 360], [1360, 560, 240], [140, 580, 200]] },   // stepped heights, low to high
+  { name: 'Split Torii', isl: [[430, 700, 480], [1170, 700, 480], [800, 620, 200, { ax: 0, ay: 24, speed: 0.9, phase: 0 }]] },   // two halves and a bobbing bridge stone
+  { name: 'Spirit Spire', isl: [[800, 720, 560], [380, 600, 200], [1220, 600, 200], [800, 470, 240], [500, 360, 200]] },   // shelves stacked up the middle
+  { name: 'Halo Ring', isl: [[800, 720, 480], [300, 650, 200], [1300, 650, 200], [500, 450, 200], [1100, 450, 200], [800, 330, 200]] },   // a ring of isles round the centre
   { name: 'Four Winds', isl: [[800, 700, 760], [240, 560, 240], [1360, 560, 240], [800, 430, 280]] },
   { name: 'Twin Horns', isl: [[460, 690, 520], [1140, 690, 520], [800, 470, 240]] },
   { name: 'Spirit Stair', isl: [[640, 710, 680], [1220, 590, 280], [1460, 440, 240], [190, 580, 240], [860, 450, 240]] },
   { name: 'Lily Stones', isl: [[800, 700, 480], [300, 640, 320], [1300, 640, 320], [540, 440, 200], [1060, 440, 200]] },
   { name: 'Drifting Lanterns', isl: [[800, 705, 640], [270, 580, 240, { ax: 0, ay: 60, speed: 0.9, phase: 0 }], [1330, 580, 240, { ax: 0, ay: 60, speed: 0.9, phase: 3 }], [800, 440, 240, { ax: 120, ay: 0, speed: 0.6, phase: 1 }]] },
   { name: 'Totems', isl: [[800, 690, 440], [330, 610, 200], [1270, 610, 200], [800, 430, 200]] },
-  { name: 'Old Bridge', isl: [[800, 700, 920], [230, 560, 160], [1370, 560, 160], [800, 440, 200]] },   // side islands sit just past the main island's ends
   { name: 'Rice Steps', isl: [[580, 720, 560], [1080, 640, 360, null, { rows: 4 }], [1380, 520, 200], [260, 460, 200]] },
   { name: 'Roost', isl: [[800, 700, 640], [800, 400, 240, null, { rows: 3 }], [330, 600, 200], [1270, 600, 200]] },
   { name: 'Scattered Isles', isl: [[700, 700, 440], [1200, 700, 280], [290, 620, 200], [1010, 470, 200], [520, 440, 200]] },
 ];
 // arenas a twist can't use (Tight trims every island, so it skips the ones that are already small)
-const TWIST_ARENA_SKIP = { tight: ['Lily Stones', 'Scattered Isles', 'Totems'] };
+const TWIST_ARENA_SKIP = { tight: ['Lily Stones', 'Scattered Isles', 'Totems', 'Halo Ring', 'Split Torii'] };
 
 /* Twists (special rules for a fight). Rift floors use them; campaign stages are
    classic fights, with their variety coming from arenas and foe mixes. */

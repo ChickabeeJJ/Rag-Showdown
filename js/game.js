@@ -198,7 +198,7 @@ const Game = (() => {
     state = 'idle'; mode = null; paused = false; run = null; preview = null;
     setRealm(r);
     pStats = Save.playerStats();
-    buildArena(arenaNamed('Crossing'));
+    buildArena(arenaNamed('Rootfall'));
     clearField();
     player = makePlayer();
     const sp = islands[0];
@@ -239,7 +239,7 @@ const Game = (() => {
     } else {
       stageDef = null;
       setRealm(0);
-      buildArena(arenaNamed('Crossing'));
+      buildArena(arenaNamed('Rootfall'));
       endlessWaveNo = 0;
     }
     clearField();
