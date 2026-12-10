@@ -704,33 +704,95 @@ const UI = (() => {
   }
 
   /* -------------------------------------------------------------- forge */
-  function openForge() { show('forge'); renderForge(); nudgeScroll($('forge'), 'y'); }
-  function renderForge() {
+  // Upgrades: a hero summary (live figure, Spirit Power, key stats) and the nine upgrades in three
+  // groups, each showing exactly what the next level changes (current -> next, from Save.statsFor)
+  const FORGE_GROUPS = [
+    { id: 'off', name: 'OFFENSE', icon: 'sword', ids: ['might', 'impact', 'focus'] },
+    { id: 'def', name: 'DEFENSE', icon: 'shieldUi', ids: ['vitality', 'ward', 'anchor', 'recovery'] },
+    { id: 'util', name: 'UTILITY', icon: 'wing', ids: ['swift', 'scavenger'] },
+  ];
+  const pct = (v, sign) => { const n = Math.round(Math.abs(v) * 100); return `${n ? sign : ''}${n}%`; };
+  const UP_STAT = {
+    vitality: ['Max health', s => `${s.hp}`],
+    might: ['Damage', s => pct(s.dmgMul - 1, '+')],
+    ward: ['Damage taken', s => pct(1 - s.armor, '-')],
+    focus: ['Cooldowns', s => pct(1 - s.cdMul, '-')],
+    swift: ['Speed', s => pct(s.speedMul - 1, '+')],
+    anchor: ['Knockback taken', s => pct(1 - s.knockMul, '-')],
+    recovery: ['Healing', s => pct(s.healMul - 1, '+')],
+    impact: ['Knockback dealt', s => pct(s.knockDealtMul - 1, '+')],
+    scavenger: ['Gems earned', s => pct(s.essenceMul - 1, '+')],
+  };
+  let forgeShown = null;   // the Spirit Power last drawn, so a purchase can tick it up
+  function openForge() { forgeShown = null; show('forge'); renderForge(); nudgeScroll($('forge'), 'y'); }
+  function renderForge(boughtId) {
     const grid = $('forgeGrid');
-    grid.innerHTML = '';
-    for (const u of UPGRADES) {
-      const lv = Save.data.upgrades[u.id];
-      const cost = Save.upgradeCost(u.id);
-      const card = document.createElement('div');
-      card.className = 'card up';
-      card.style.setProperty('--c', u.color);
-      card.innerHTML = `<div class="up-top"><span class="up-ic"><span class="ic" data-icon="${u.icon === 'shield' ? 'shieldUi' : u.icon}"></span></span><div><h4>${u.name.toUpperCase()}</h4><p>${u.desc}</p></div></div>
-        <div class="meter">${Array.from({ length: u.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div>`;
-      const b = document.createElement('button');
-      if (cost == null) { b.className = 'btn'; b.innerHTML = '<b>MAXED</b>'; b.disabled = true; }
-      else {
-        b.className = 'btn' + (Save.data.essence >= cost ? ' primary' : '');
-        b.innerHTML = `<span class="ic" data-icon="gem"></span><b>${cost}</b>`;
-        b.onclick = () => {
-          if (Save.buy(u.id)) { Sfx.pickup(); show('forge'); renderForge(); }
-          else needGems(cost - Save.data.essence, () => renderForge());
-        };
-      }
-      card.appendChild(b);
-      grid.appendChild(card);
-    }
+    const lv = Save.data.upgrades, gems = Save.data.essence;
+    const st = Save.playerStats(), power = Save.powerOf(lv);
+    const ranks = UPGRADES.reduce((a, u) => a + lv[u.id], 0), maxRanks = UPGRADES.reduce((a, u) => a + u.max, 0);
+    // the cheapest upgrade you can buy right now gets a BEST VALUE tag
+    let best = null, bestCost = Infinity;
+    for (const u of UPGRADES) { const c = Save.upgradeCost(u.id); if (c != null && c <= gems && c < bestCost) { best = u.id; bestCost = c; } }
+    const chips = [['heart', 'HEALTH', st.hp], ['sword', 'DAMAGE', pct(st.dmgMul - 1, '+')], ['shieldUi', 'ARMOR', pct(1 - st.armor, '')], ['wing', 'SPEED', pct(st.speedMul - 1, '+')]];
+    const head = `<div class="card fg-hero">
+        <div class="fg-fig"><canvas id="forgeCanvas"></canvas></div>
+        <div class="fg-sum">
+          <small>SPIRIT POWER</small>
+          <div class="fg-pw"><b class="fg-power" id="forgePower">${forgeShown != null ? forgeShown : power}</b></div>
+          <div class="fg-rank"><div class="fg-rbar"><i style="width:${(ranks / maxRanks * 100).toFixed(1)}%"></i></div><span>${ranks}/${maxRanks} RANKS</span></div>
+          <div class="fg-chips">${chips.map(([i, l, v]) => `<span>${ic(i)}<b>${v}</b><small>${l}</small></span>`).join('')}</div>
+        </div>
+      </div>`;
+    const card = u => {
+      const n = lv[u.id], cost = Save.upgradeCost(u.id), maxed = cost == null, can = !maxed && gems >= cost;
+      const [label, fmtV] = UP_STAT[u.id];
+      const cur = fmtV(st), next = maxed ? '' : fmtV(Save.statsFor({ ...lv, [u.id]: n + 1 }));
+      const btn = maxed ? `<span class="up-max">${ic('crown')}<b>MAX</b></span>`
+        : `<button class="btn up-buy${can ? ' primary' : ' short'}" data-buy="${u.id}" aria-label="Upgrade ${u.name} for ${cost} gems">
+            <span class="up-cost">${ic('gem')}<b>${fmt(cost)}</b></span>${can ? '' : `<small>NEED ${fmt(cost - gems)}</small>`}</button>`;
+      return `<div class="card up${maxed ? ' maxed' : ''}${can ? ' can' : ''}${boughtId === u.id ? ' bought' : ''}" data-up="${u.id}" style="--c:${u.color}">
+          <span class="up-ic">${ic(u.icon === 'shield' ? 'shieldUi' : u.icon)}<em>${n}</em></span>
+          <div class="up-body">
+            <div class="up-name"><h4>${u.name.toUpperCase()}</h4>${best === u.id ? '<span class="up-best">BEST VALUE</span>' : ''}<span class="up-lv">LV ${n}/${u.max}</span></div>
+            <p>${label} <b>${cur}</b>${maxed ? '' : `<i class="up-arr">${ic('next')}</i><b class="up-next">${next}</b>`}</p>
+            <div class="meter">${Array.from({ length: u.max }, (_, i) => `<i class="${i < n ? 'on' : ''}${boughtId === u.id && i === n - 1 ? ' new' : ''}"></i>`).join('')}</div>
+          </div>
+          ${btn}
+        </div>`;
+    };
+    grid.innerHTML = head + FORGE_GROUPS.map(g => `<section class="fg-group fg-${g.id}">
+        <h3>${ic(g.icon)}${g.name}</h3>${g.ids.map(id => card(UPGRADES.find(u => u.id === id))).join('')}</section>`).join('');
+    grid.querySelectorAll('[data-buy]').forEach(b => {
+      b.onclick = () => {
+        const id = b.dataset.buy, cost = Save.upgradeCost(id);
+        if (cost == null) return;
+        const before = Save.powerOf(Save.data.upgrades);
+        if (Save.buy(id)) { Sfx.unlock(); forgeShown = before; show('forge'); renderForge(id); tickPower(before, Save.powerOf(Save.data.upgrades)); }
+        else needGems(cost - Save.data.essence);
+      };
+    });
     Icons.hydrate(grid);
+    const cv = grid.querySelector('#forgeCanvas');
+    if (cv) Cosmetics.liveMannequin(cv, () => ({ colour: Cosmetics.colour().id, hat: Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color, el: Save.loadout()[0] }));
     fitScreen();
+  }
+  // the Spirit Power number counts up to its new value, with a small +N that floats off
+  function tickPower(from, to) {
+    const el = $('forgePower');
+    forgeShown = null;
+    if (!el || to <= from) { if (el) el.textContent = to; return; }
+    const pop = document.createElement('span');
+    pop.className = 'fg-gain'; pop.textContent = `+${to - from}`;
+    el.parentNode.appendChild(pop);
+    setTimeout(() => pop.remove(), 1100);
+    const t0 = performance.now(), dur = 600;
+    const step = now => {
+      if (!el.isConnected) return;
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = Math.round(from + (to - from) * e);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   /* -------------------------------------------------------------- modal */

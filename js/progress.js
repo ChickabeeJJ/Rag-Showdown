@@ -132,9 +132,8 @@ const Save = (() => {
     return true;
   }
 
-  /* derived player stats */
-  function playerStats() {
-    const u = data.upgrades;
+  /* derived player stats (from any set of levels, so the Upgrades screen can preview the next one) */
+  function statsFor(u) {
     return {
       hp: 120 + u.vitality * 20,
       dmgMul: 1 + u.might * 0.1,
@@ -147,6 +146,15 @@ const Save = (() => {
       knockDealtMul: 1 + u.impact * 0.06,
       essenceMul: 1 + u.scavenger * 0.08,
     };
+  }
+  function playerStats() { return statsFor(data.upgrades); }
+  // one number that rises with every upgrade: offence x defence (geometric mean), nudged by utility
+  function powerOf(u) {
+    const s = statsFor(u);
+    const off = s.dmgMul * (1 + (1 - s.cdMul) * 0.8) * (1 + (s.knockDealtMul - 1) * 0.5);
+    const def = (s.hp / 120) / s.armor * (1 + (1 - s.knockMul) * 0.5) * (1 + (s.healMul - 1) * 0.5);
+    const util = (1 + (s.speedMul - 1) * 0.5) * (1 + (s.essenceMul - 1) * 0.25);
+    return Math.round(100 * Math.sqrt(off * def) * util);
   }
 
   /* records a stage clear; returns {newStars, firstClear} */
@@ -161,7 +169,7 @@ const Save = (() => {
 
   return {
     load, save, reset, stageOpen, realmOpen, elementOpen, buyElement, grantElement, unlockedElements, loadout, setLoadout, totalStars, nextStage,
-    upgradeCost, buy, playerStats, recordClear, cleared,
+    upgradeCost, buy, playerStats, statsFor, powerOf, recordClear, cleared,
     get data() { return data; },
   };
 })();
