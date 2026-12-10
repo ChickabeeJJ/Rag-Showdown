@@ -752,22 +752,92 @@ const Pixelscape = (() => {
     const sand = [[C('#e8b07a'), C('#d0905e'), C('#b87448')], [C('#d89a62'), C('#b8784a'), C('#8a5434')], [C('#c07c4a'), C('#94583a'), C('#5a3222')]];
     for (let li = 0; li < 3; li++) {
       if (li === 1) {
-        // the buried king: spine, ribs and a crowned skull, in pixel bone
-        const bone = C('#f0e0c0'), shade = C('#b8a080'), x0 = W * 0.6, by = dune(0, x0) + 40;
+        // the buried king: a crowned skull lying in the sand, its neck and spine running off into
+        // the dune and its ribs arching up out of it, in a 4-tone bone ramp lit from the sun
+        const B = [C('#fbf0d8'), C('#e4cfa6'), C('#b8976e'), C('#7a5a42')], sock = C('#3a2018'), sockD = C('#1e0e0c');
+        const sandC = C('#e0a670');
+        const hz = (c, k) => mix(c, haze, k);
+        const x0 = W * 0.6, by = dune(0, x0) + 40;
         const spine = t => [x0 + t * 520, by - Math.sin(t * Math.PI) * 120 - t * 10];
-        for (let t = 0; t < 1; t += 0.01) { const [a, b] = spine(t), [c, d] = spine(t + 0.01); line(S, a, b, c, d, bone, 3); }
+        // light direction toward the sun, in 3D (z toward the viewer)
+        const kx = x0 - 78, ky = by - 72, r = 62;
+        let Lx = sx - kx, Ly = sy - ky; const Ll = Math.hypot(Lx, Ly) || 1; Lx /= Ll; Ly /= Ll;
+        const L3 = [Lx * 0.75, Ly * 0.75, 0.66];
+        const tone = (nx, ny, nz, bias = 0) => { const d = nx * L3[0] + ny * L3[1] + nz * L3[2] + bias; return d > 0.62 ? 0 : d > 0.3 ? 1 : d > 0.02 ? 2 : 3; };
+        // ribs first (behind the skull): far side in shade, near side lit along the upper edge, each
+        // tapering from the spine to its tip
         for (let k = 1; k < 11; k++) {
-          const t = k / 11, [x, y] = spine(t), L = 150 * Math.sin(t * Math.PI) + 40;
-          for (const s of [-1, 1]) { let px = x, py = y; for (let u = 0.05; u <= 1; u += 0.05) { const nx = x + s * L * (Math.sin(u * 2.4) * 0.6), ny = y + L * (u * u * 0.95 - Math.sin(u * 3) * 0.05); line(S, px, py, nx, ny, s < 0 ? shade : bone, 2); px = nx; py = ny; } }
+          const t = k / 11, [x, y] = spine(t), Lr = 150 * Math.sin(t * Math.PI) + 40;
+          for (const sd of [-1, 1]) {
+            let px = x, py = y;
+            for (let u = 0.04; u <= 1.001; u += 0.04) {
+              const nx = x + sd * Lr * (Math.sin(u * 2.4) * 0.6), ny = y + Lr * (u * u * 0.95 - Math.sin(u * 3) * 0.05);
+              const th = Math.max(1, Math.round((sd < 0 ? 3 : 4) * (1 - u * 0.6)));
+              if (sd < 0) line(S, px, py, nx, ny, hz(B[3], 0.25), th);
+              else { line(S, px, py, nx, ny, hz(B[2], 0.2), th + 1); line(S, px, py - PX * 0.6, nx, ny - PX * 0.6, hz(u < 0.5 ? B[0] : B[1], 0.2), Math.max(1, th - 1)); }
+              px = nx; py = ny;
+            }
+          }
         }
-        const kx = x0 - 70, ky = by - 70;
-        each(S, kx - 120, ky - 120, kx + 70, ky + 60, (i, j, x, y) => {
-          const d = ((x - kx) / 60) ** 2 + ((y - ky) / 48) ** 2, jaw = x < kx - 40 && x > kx - 112 && y > ky && y < ky + 34 - (kx - 40 - x) * 0.25;
-          const horn = [-0.9, -0.5, -0.1].some(a => { const ax = kx + Math.cos(a - Math.PI / 2) * 50, ay = ky + Math.sin(a - Math.PI / 2) * 44, ux = Math.cos(a - Math.PI / 2), uy = Math.sin(a - Math.PI / 2); const t = (x - ax) * ux + (y - ay) * uy, n = Math.abs(-(x - ax) * uy + (y - ay) * ux); return t > 0 && t < 44 && n < 6 * (1 - t / 44); });
-          if (d > 1 && !jaw && !horn) return;
-          let c = x > kx + 10 ? shade : bone;
-          if (((x - kx + 22) / 13) ** 2 + ((y - ky + 6) / 15) ** 2 < 1) c = C('#4a2a22');
-          S.put(i, j, c);
+        // spine: a shaded rod with a knob for every vertebra
+        for (let t = 0; t < 1; t += 0.01) { const [a, b] = spine(t), [c, d] = spine(t + 0.01); line(S, a, b + PX, c, d + PX, hz(B[3], 0.2), 4); line(S, a, b, c, d, hz(B[1], 0.2), 3); }
+        for (let t = 0.02; t < 1; t += 0.045) { const [a, b] = spine(t); line(S, a, b - 6, a, b + 4, hz(B[0], 0.2), 4); line(S, a + PX, b - 4, a + PX, b + 5, hz(B[2], 0.2), 2); }
+        // neck: vertebrae stepping from the spine up into the base of the skull
+        for (let k = 0; k <= 4; k++) { const t = k / 4, nx = lerp(x0, kx + r * 0.55, t), ny = lerp(by, ky + r * 0.6, t); line(S, nx - 5, ny, nx + 5, ny, hz(B[2], 0.2), 5); line(S, nx - 4, ny - PX * 0.6, nx + 4, ny - PX * 0.6, hz(B[1], 0.2), 3); }
+        // the skull, facing left: every pixel classified into cranium, snout, cheekbone, socket,
+        // nasal cavity, teeth, jaw or crown spike, then lit from a fake surface normal
+        const spikes = [[-0.95, 0.62], [-0.55, 0.85], [-0.12, 0.95], [0.3, 0.75], [0.62, 0.5]];
+        const cracks = [[[0.1, -0.85], [0.18, -0.55], [0.05, -0.35], [0.14, -0.15]], [[0.55, -0.5], [0.72, -0.3], [0.66, -0.1]]];
+        const near = (u, v, P, w) => { for (let q = 1; q < P.length; q++) { const [ax, ay] = P[q - 1], [bx, bY] = P[q]; const dx = bx - ax, dy = bY - ay, tt = Math.max(0, Math.min(1, ((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy))); if (Math.hypot(u - ax - dx * tt, v - ay - dy * tt) < w) return true; } return false; };
+        each(S, kx - r * 1.4, ky - r * 1.9, kx + r * 1.3, ky + r * 1.15, (i, j, x, y) => {
+          const u = (x - kx) / r, v = (y - ky) / r;
+          // cranium: an egg wider at the back
+          const cu = 0.18, cv = -0.12, ru = 0.98, rv = 0.8, eu = (u - cu) / ru, ev = (v - cv) / rv, ed = eu * eu + ev * ev;
+          // snout: from the cranium forward, its top line sloping down to the nose
+          const inSnout = u > -1.18 && u < 0 && v < 0.44 && v > -0.18 - (u + 1.18) * 0.22 - (u > -0.45 ? (u + 0.45) * 0.4 : 0);
+          // cheekbone bar under the socket
+          const cheek = near(u, v, [[-0.62, 0.2], [-0.15, 0.26], [0.38, 0.22]], 0.09);
+          // upper teeth hanging below the snout
+          const tq = (u + 1.12) / 0.13, tooth = u > -1.12 && u < -0.2 && v >= 0.44 && v < 0.44 + 0.13 * (1 - Math.abs((tq % 1) - 0.4) * 1.6) && (tq % 1) < 0.78;
+          // the jaw, fallen a little open at the front
+          const tilt = (0.38 - u) * 0.2, jv = v - tilt;
+          const jaw = (u > -1.05 && u < 0.38 && jv > 0.6 && jv < 0.84 - (u < -0.7 ? (-0.7 - u) * 0.35 : 0)) || (u > 0.14 && u < 0.4 && v > 0.22 && v < 0.84);
+          const ljq = (u + 1.0) / 0.13, ltooth = u > -1.0 && u < -0.25 && jv >= 0.5 && jv < 0.6 && (ljq % 1) < 0.7 && jv > 0.6 - 0.1 * (1 - Math.abs((ljq % 1) - 0.35) * 1.8);
+          // crown: tapering bone spikes rising from the cranium
+          let spike = -1;
+          for (const [a, len] of spikes) {
+            const ang = a - Math.PI / 2, ax = cu + Math.cos(ang) * ru * 0.86, ay = cv + Math.sin(ang) * rv * 0.86, ux = Math.cos(ang), uy = Math.sin(ang);
+            const tt = (u - ax) * ux + (v - ay) * uy, nn = -(u - ax) * uy + (v - ay) * ux, half = 0.12 * (1 - tt / len);
+            if (tt > 0 && tt < len && Math.abs(nn) < half) { spike = nn / half; break; }
+          }
+          const cran = ed < 1;
+          if (!cran && !inSnout && !cheek && !tooth && !jaw && !ltooth && spike === -1 && !(spike > -1)) return;
+          let c;
+          if (cran || inSnout || cheek) {
+            // surface normal: the cranium as an ellipsoid, the snout as a rounded box
+            let nx, ny, nz;
+            if (cran && !(inSnout && u < -0.5)) { nx = eu; ny = ev; nz = Math.sqrt(Math.max(0, 1 - ed)); }
+            else { const mv = (v - 0.12) / 0.34; nx = -0.25; ny = Math.max(-1, Math.min(1, mv)) * 0.8; nz = Math.sqrt(Math.max(0.05, 1 - ny * ny - 0.06)); }
+            c = B[tone(nx, ny, nz)];
+            if (cheek) c = B[Math.min(3, tone(0, 0.2, 0.9) + (v > 0.24 ? 1 : 0))];
+            // rim light on the sun-facing silhouette of the cranium
+            if (cran && ed > 0.8 && eu * Lx + ev * Ly > 0.45) c = mix(B[0], [255, 250, 235], 0.5);
+            // eye socket: deep, darker toward its upper back, half-filled with drifted sand
+            const sd = ((u + 0.36) / 0.25) ** 2 + ((v + 0.04) / 0.23) ** 2;
+            if (sd < 1) c = v > 0.07 ? mix(sandC, B[2], (v - 0.07) * 2) : sd < 0.55 && u > -0.4 ? sockD : sock;
+            else if (sd < 1.35 && (u + 0.36) * Lx + (v + 0.04) * Ly < 0) c = B[3];   // the brow's shadow on the far rim
+            // nasal cavity: an inverted teardrop near the snout tip
+            const nd = ((u + 0.95) / 0.08) ** 2 + ((v - 0.12) / (v < 0.12 ? 0.16 : 0.1)) ** 2;
+            if (nd < 1) c = sockD;
+            // temple hollow behind the socket
+            if (((u - 0.12) / 0.16) ** 2 + ((v - 0.1) / 0.13) ** 2 < 1 && !cheek) c = B[Math.min(3, tone(0.3, 0.1, 0.8) + 1)];
+            if (cran && (near(u, v, cracks[0], 0.018) || near(u, v, cracks[1], 0.018))) c = B[3];
+          } else if (tooth || ltooth) c = (tq % 1) < 0.3 || (ljq % 1) < 0.25 ? B[0] : B[1];
+          else if (jaw) {
+            const mv = (jv - 0.72) / 0.12; c = B[Math.min(3, tone(-0.2, Math.max(-1, Math.min(1, mv)) * 0.8, 0.6) + (u > 0.14 && v < 0.6 ? 1 : 0))];
+            if (Math.abs(jv - 0.6) < 0.025 && u < 0.14) c = B[0];
+          } else c = B[spike * Lx > 0.1 ? 0 : spike * Lx < -0.4 ? 2 : 1];
+          S.put(i, j, hz(c, 0.2));
         });
       }
       const [top, mid, low] = sand[li];

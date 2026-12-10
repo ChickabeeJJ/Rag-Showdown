@@ -108,8 +108,7 @@ class Island {
     const { t, rows } = this.cells;
     const st = Island.style(realm);
     const tp = t / ap;                                  // tile size in art pixels
-    const keel = Math.round(tp * 1.3);                 // how far the tapering underside hangs
-    const pl = 3, pr = 3, pt = 5, pb = Math.ceil(tp * 0.55) + keel + 2;
+    const pl = 3, pr = 3, pt = 5, pb = Math.ceil(tp * 0.55) + 2;
     const iw = Math.ceil(this.w / ap), ih = Math.ceil(rows.length * t / ap);
     const W = iw + pl + pr, H = ih + pt + pb;
     const cv = this.sprite || document.createElement('canvas');
@@ -129,108 +128,40 @@ class Island {
     const cap = Math.max(3, Math.round(tp * st.cap));
     const half = iw / 2;
 
-    // --- body: a smooth tapering spirit rock. The top shelf keeps the full width (that's what
-    // you stand on); below it each side slopes in through the middle of every step, so the
-    // silhouette reads as one hanging boulder, not a stepped pyramid. (Collision stays the rows:
-    // the slope only trims step corners and fills step notches, which nobody stands on.)
-    const shelf = tp * 0.6, nr = rows.length;
-    const kl = [[0, rows[0][0] * tp], [shelf, rows[0][0] * tp]], kr = [[0, rows[0][1] * tp], [shelf, rows[0][1] * tp]];
-    for (let r = 1; r < nr; r++) { kl.push([(r + 0.5) * tp, rows[r][0] * tp]); kr.push([(r + 0.5) * tp, rows[r][1] * tp]); }
-    kl.push([nr * tp, rows[nr - 1][0] * tp + (nr > 1 ? 0 : tp * 0.4)]); kr.push([nr * tp, rows[nr - 1][1] * tp - (nr > 1 ? 0 : tp * 0.4)]);
-    const at = (K, y) => { for (let k = 1; k < K.length; k++) if (y <= K[k][0]) { const [y0, x0] = K[k - 1], [y1, x1] = K[k]; return x0 + (x1 - x0) * (y1 > y0 ? (y - y0) / (y1 - y0) : 1); } return K[K.length - 1][1]; };
-    const edgeL = y => at(kl, y) + (y > shelf ? Math.round((vn(y / 3, 22) - 0.5) * 2) : 0);
-    const edgeR = y => at(kr, y) + (y > shelf ? Math.round((vn(y / 3, 23) - 0.5) * 2) : 0);
-    const inside = (px, py) => py >= 0 && py < ih && px >= edgeL(py + 0.5) && px < edgeR(py + 0.5);
+    // --- body: rows of tiles, chamfered outer corners
     for (let py = 0; py < ih; py++) {
-      const ly = (py + 0.5) * ap, r = Math.min(nr - 1, Math.floor(ly / t));
-      const dt = Math.floor(py - r * tp);
-      const eL = edgeL(py + 0.5), eR = edgeR(py + 0.5);
+      const ly = (py + 0.5) * ap, r = Math.floor(ly / t);
+      if (r >= rows.length) continue;
+      const [a, b] = rows[r], next = rows[r + 1], prev = rows[r - 1];
+      const dt = Math.floor(py - r * tp), db = Math.floor((r + 1) * tp - py - 0.5);
       for (let px = 0; px < iw; px++) {
-        if (px < eL || px >= eR) continue;
-        const dl = Math.floor(px - eL), dr = Math.floor(eR - px - 0.5);
-        // round off the shelf's two top corners
-        if (py < 2 && (dl + py < 2 || dr + py < 2)) continue;
-        const exB = !inside(px, py + 3);
+        const lx = (px + 0.5) * ap;
+        if (lx < a * t || lx >= b * t) continue;
+        const dl = Math.floor(px - a * tp), dr = Math.floor(b * tp - px - 0.5);
+        const exB = !next || lx < next[0] * t || lx >= next[1] * t;
+        const exT = !prev || lx < prev[0] * t || lx >= prev[1] * t;
+        if (exB && (dl + db < 2 || dr + db < 2)) continue;
+        if (exT && (dl + dt < 2 || dr + dt < 2)) continue;
         const X = px + pl, Y = py + pt, i = Y * W + X;
         solid[i] = 1;
         if (colTop[X] < 0) colTop[X] = Y;
         colBot[X] = Y;
-        // spirit rock: wavy strata (not cut blocks), darker with depth, lit left, shaded right,
-        // with the odd fissure running down through the layers
+        // rock: bevelled stone blocks on a brick bond, darker with depth, lit left, shaded right
         const side = (px + 0.5 - half) / half;
-        const wav = vn(px / 9, 3) * 3 + vn(px / 23, 6) * 4;
-        const band = Math.floor((py + wav) / Math.max(3, tp * 0.28));
-        const bandT = (py + wav) / Math.max(3, tp * 0.28) - band;
-        let v = 1.5 + r * 0.45 + h1(band, 5) * 0.8 + (side > 0.25 ? (side - 0.25) * 1.5 : side < -0.6 ? -0.4 : 0);
-        if (bandT < 0.16) v -= 0.6;                     // each layer's lit upper lip
-        else if (bandT > 0.84) v += 0.6;                // and its shaded seam
-        const fc = Math.floor(px / 21), fis = vn(py / 6 + h1(fc, 8) * 9, 12) * 21 + fc * 21;
-        if (Math.abs(px - fis) < 0.7 && h1(fc, 9) < 0.18 && py > shelf + 2) v = 4.6;   // fissure
+        const bx = px - (r % 2 ? tp / 2 : 0), bi = Math.floor(bx / tp), sx = bx - bi * tp;
+        const blk = h1(bi * 31 + r, 5);
+        let v = 1.6 + r * 0.42 + blk * 0.7 + dt / tp * 0.6 + (side > 0.25 ? (side - 0.25) * 1.5 : side < -0.6 ? -0.4 : 0);
+        if (sx < 1 || dt === 0 && r > 0) v = 4.6;       // mortar
+        else if (sx < 2 || dt <= 1) v -= 0.8;           // bevel: lit top-left of each block
+        else if (sx > tp - 2 || db < 1) v += 0.7;       // bevel: shaded bottom-right
         if (dl < 1) v -= 0.8;                           // lit left edge
         if (dr < 2) v += 0.7;
-        if (exB) v += 1.1;                              // underside
+        if (exB && db < 3) v += 1.1;                    // underside
         const hp = h1(i, 7);
-        if (hp < 0.018) v += 1.4;                       // pits
-        else if (hp > 0.988) v -= 1;                    // flecks
+        if (hp < 0.022) v += 1.4;                       // pits
+        else if (hp > 0.985) v -= 1;                    // flecks
         const lv = Math.max(0, Math.min(ramp.length - 1.001, v)), li = Math.floor(lv);
         buf[i] = ramp[lv - li > 0.5 + (dz(X, Y) - 0.5) * 0.5 ? li + 1 : li];
-      }
-    }
-
-    // --- the keel: under the last row the rock tapers to a hanging point, so every island reads
-    // as a floating spirit rock rather than a stack of blocks (looks only: collision is the rows)
-    {
-      const [a, b] = rows[rows.length - 1];
-      const x0 = Math.round(a * tp), x1 = Math.round(b * tp), span = x1 - x0, mid = (x0 + x1) / 2 + (h1(3, 13) - 0.5) * span * 0.3;
-      const depth = Math.min(keel, Math.round(span * 0.42));
-      const Y0 = pt + ih;
-      for (let px = x0; px < x1; px++) {
-        const d = Math.abs(px + 0.5 - mid) / (span / 2);
-        if (d >= 1) continue;
-        let k = Math.round(depth * Math.pow(1 - d, 1.25) * (0.85 + vn(px / 4, 14) * 0.3));
-        const X = px + pl;
-        for (let j = 0; j < k; j++) {
-          const Y = Y0 + j; if (Y >= H) break;
-          const i = Y * W + X;
-          solid[i] = 1; colBot[X] = Y;
-          const wv = (ih + j + vn(px / 9, 3) * 3 + vn(px / 23, 6) * 4) / Math.max(3, tp * 0.28), bd = Math.floor(wv), bt = wv - bd;
-          let v = 1.5 + nr * 0.45 + h1(bd, 5) * 0.8 + j / Math.max(1, depth) * 0.9 + (px - mid > span * 0.12 ? 0.6 : px - mid < -span * 0.25 ? -0.3 : 0) + (bt < 0.16 ? -0.6 : bt > 0.84 ? 0.6 : 0);
-          const lv = Math.max(0, Math.min(ramp.length - 1.001, v)), li = Math.floor(lv);
-          buf[i] = ramp[lv - li > 0.5 + (dz(X, Y) - 0.5) * 0.5 ? li + 1 : li];
-        }
-      }
-    }
-
-    // --- carved spirit runes, glowing in the realm's light colour, set into the rock face
-    {
-      const G = [
-        [0b01110, 0b10001, 0b10101, 0b10001, 0b01110],
-        [0b00100, 0b01110, 0b10101, 0b00100, 0b00100],
-        [0b10001, 0b01010, 0b00100, 0b01010, 0b10001],
-        [0b11111, 0b00100, 0b01110, 0b00100, 0b11111],
-        [0b00100, 0b01010, 0b10001, 0b01010, 0b00100],
-        [0b10101, 0b10101, 0b11111, 0b00100, 0b00100],
-      ];
-      const step = Math.max(14, Math.round(tp * 2.6));
-      for (let cx = Math.round(step * (0.6 + h1(1, 17) * 0.5)); cx < iw - 6; cx += step) {
-        const z = tp >= 16 ? 2 : 1;   // glyph pixel size: chunky at normal zoom
-        const gy0 = Math.round(shelf + 3 + h1(cx, 18) * Math.max(0, ih - shelf - 6 - 7 * z));
-        if (gy0 + 5 * z > ih - 2) continue;
-        // only where the whole glyph sits well inside the tapering face
-        if (cx < edgeL(gy0 + 5 * z) + 3 || cx + 5 * z > edgeR(gy0 + 5 * z) - 3) continue;
-        if (h1(cx, 19) < 0.3) continue;
-        const cy = gy0 + pt;
-        const gl = G[Math.floor(h1(cx, 20) * G.length)];
-        for (let gy = 0; gy < 5; gy++) for (let gx = 0; gx < 5; gx++) {
-          if (!(gl[gy] >> (4 - gx) & 1)) continue;
-          for (let oy = 0; oy < z; oy++) for (let ox = 0; ox < z; ox++) {
-            const X = cx + pl + gx * z + ox, Y = cy + gy * z + oy, i = Y * W + X;
-            if (Y < H && X < W && solid[i] === 1) buf[i] = C.rune;
-          }
-          // a carved shadow under each stroke
-          const X = cx + pl + gx * z, Y = cy + (gy + 1) * z, i = Y * W + X;
-          if (Y < H && solid[i] === 1 && buf[i] !== C.rune) for (let ox = 0; ox < z; ox++) if (buf[i + ox] !== C.rune) buf[i + ox] = ramp[ramp.length - 1];
-        }
       }
     }
 
@@ -334,16 +265,16 @@ class Island {
     const rock = rgb(realm.rock), dark = rgb(realm.rockDark), top = rgb(realm.top), topD = rgb(realm.topDark);
     const black = [8, 6, 14], white = [255, 255, 255];
     const S = {
-      verdant: { lip: 'grass', top: 'grass', hang: 'root', rune: [255, 214, 120], flower: [255, 214, 120], hangC: [58, 44, 40], hangHi: [92, 70, 58], drip: true },
+      verdant: { lip: 'grass', top: 'grass', hang: 'root', flower: [255, 214, 120], hangC: [58, 44, 40], hangHi: [92, 70, 58], drip: true },
       ember:   { lip: 'ash', top: 'ember', hang: 'drip', glow: [255, 132, 48], hangC: [255, 96, 32], hangHi: [255, 200, 110] },
       reef:    { lip: 'grass', top: 'coral', hang: 'kelp', flower: [255, 128, 150], hangC: [46, 150, 120], hangHi: [120, 220, 180], drip: true },
       frost:   { lip: 'snow', top: 'snow', hang: 'icicle', hangC: [150, 200, 240], hangHi: [235, 248, 255], drip: true, lump: 5 },
-      storm:   { lip: 'grass', top: 'grass', hang: 'root', rune: [150, 220, 255], flower: [210, 230, 255], hangC: [40, 36, 70], hangHi: [70, 64, 110] },
+      storm:   { lip: 'grass', top: 'grass', hang: 'root', flower: [210, 230, 255], hangC: [40, 36, 70], hangHi: [70, 64, 110] },
       mire:    { lip: 'grass', top: 'grass', hang: 'drip', flower: [220, 120, 255], hangC: [120, 170, 50], hangHi: [190, 240, 110], drip: true },
       void:    { lip: 'grass', top: 'shard', hang: 'tendril', glow: [210, 160, 255], hangC: [120, 72, 200], hangHi: [220, 180, 255] },
       caverns: { lip: 'grass', top: 'shard', hang: 'crystal', glow: [170, 255, 240], hangC: [80, 200, 190], hangHi: [210, 255, 250] },
       dunes:   { lip: 'sand', top: 'dune', hang: 'trickle', hangC: [220, 180, 120], hangHi: [240, 210, 150], lump: 14 },
-      citadel: { lip: 'marble', top: 'none', hang: 'none', rune: [255, 214, 120], trim: [240, 196, 90], hangC: [240, 196, 90], hangHi: [255, 230, 160] },
+      citadel: { lip: 'marble', top: 'none', hang: 'none', trim: [240, 196, 90], hangC: [240, 196, 90], hangHi: [255, 230, 160] },
     }[realm.id] || { lip: 'grass', top: 'grass', hang: 'root', hangC: dark, hangHi: rock };
     const lit = mix(rock, white, 0.16);
     const st = {
@@ -357,7 +288,6 @@ class Island {
         hi: S.lip === 'snow' ? white : mix(top, white, 0.35), lip: top, lip2: mix(top, topD, 0.45), lipDark: topD,
         flower: S.flower || white, glow: S.glow || mix(top, white, 0.5), trim: S.trim || topD,
         hang: S.hangC, hangHi: S.hangHi, outline: mix(dark, black, 0.6),
-        rune: S.rune || S.glow || mix(S.hangHi || top, white, 0.25),
       },
     };
     return (cache[realm.id] = st);

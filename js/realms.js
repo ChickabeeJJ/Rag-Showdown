@@ -91,27 +91,28 @@ const CLASSIC_STAGES = 56;
 const STAGES_PER_REALM = 8;
 const TOTAL_STAGES = REALMS.length * STAGES_PER_REALM;
 
-/* arena layouts: [x, top y, width, motion?]. Widths are multiples of the 40-unit tile.
-   The first island is where the hero spawns. A floating island sits at least ~240 above any island it
-   overhangs (and floating islands are built thinner), so there is always room to stand and fight beneath. */
+/* arena layouts: [x, top y, width, motion?, opts?]. Widths are multiples of the 40-unit tile.
+   The first island is where the hero spawns. None of them is a wide centre slab with matching pads
+   either side: no island is wider than 440, none is mirror-symmetric, and each spreads over at
+   least three heights. Every island can be reached from the spawn with a jump and a double jump
+   (gaps up to 300 across, rises up to 230), and anything overhanging another island sits at least
+   240 above it, so there is always room to stand and fight beneath. */
 const ARENAS = [
-  { name: 'Rootfall', isl: [[700, 680, 720], [1270, 770, 240, { ax: 50, ay: 0, speed: 0.5, phase: 0 }], [380, 440, 200]] },   // a root raft drifts off the low end
-  { name: 'Tiered Shrine', isl: [[520, 720, 520], [1020, 640, 360], [1360, 560, 240], [140, 580, 200]] },   // stepped heights, low to high
-  { name: 'Split Torii', isl: [[430, 700, 480], [1170, 700, 480], [800, 620, 200, { ax: 0, ay: 24, speed: 0.9, phase: 0 }]] },   // two halves and a bobbing bridge stone
-  { name: 'Spirit Spire', isl: [[800, 720, 560], [380, 600, 200], [1220, 600, 200], [800, 470, 240], [500, 360, 200]] },   // shelves stacked up the middle
-  { name: 'Halo Ring', isl: [[800, 720, 480], [300, 650, 200], [1300, 650, 200], [500, 450, 200], [1100, 450, 200], [800, 330, 200]] },   // a ring of isles round the centre
-  { name: 'Four Winds', isl: [[800, 700, 760], [240, 560, 240], [1360, 560, 240], [800, 430, 280]] },
-  { name: 'Twin Horns', isl: [[460, 690, 520], [1140, 690, 520], [800, 470, 240]] },
-  { name: 'Spirit Stair', isl: [[640, 710, 680], [1220, 590, 280], [1460, 440, 240], [190, 580, 240], [860, 450, 240]] },
-  { name: 'Lily Stones', isl: [[800, 700, 480], [300, 640, 320], [1300, 640, 320], [540, 440, 200], [1060, 440, 200]] },
-  { name: 'Drifting Lanterns', isl: [[800, 705, 640], [270, 580, 240, { ax: 0, ay: 60, speed: 0.9, phase: 0 }], [1330, 580, 240, { ax: 0, ay: 60, speed: 0.9, phase: 3 }], [800, 440, 240, { ax: 120, ay: 0, speed: 0.6, phase: 1 }]] },
-  { name: 'Totems', isl: [[800, 690, 440], [330, 610, 200], [1270, 610, 200], [800, 430, 200]] },
-  { name: 'Rice Steps', isl: [[580, 720, 560], [1080, 640, 360, null, { rows: 4 }], [1380, 520, 200], [260, 460, 200]] },
-  { name: 'Roost', isl: [[800, 700, 640], [800, 400, 240, null, { rows: 3 }], [330, 600, 200], [1270, 600, 200]] },
-  { name: 'Scattered Isles', isl: [[700, 700, 440], [1200, 700, 280], [290, 620, 200], [1010, 470, 200], [520, 440, 200]] },
+  { name: 'Cliffside Steps', isl: [[320, 720, 400], [720, 640, 280], [1060, 560, 280], [1390, 470, 240], [400, 460, 200]] },   // a stair climbing to the right, a ledge over the start
+  { name: 'Scatterfall', isl: [[620, 700, 280], [220, 640, 200], [980, 740, 240], [1330, 660, 240], [420, 440, 200], [1060, 450, 200], [780, 440, 120]] },   // seven small stones at scattered heights
+  { name: 'Twin Towers', isl: [[300, 720, 320], [1200, 690, 320], [760, 780, 240], [300, 470, 240], [1250, 440, 200], [560, 580, 160], [960, 560, 160]] },   // two stacked columns over a low valley stone
+  { name: 'Overhang', isl: [[400, 720, 320], [980, 740, 360], [700, 470, 440], [160, 560, 160], [1300, 560, 200], [1260, 320, 160]] },   // a long high shelf roofing two low stones
+  { name: 'Zigzag', isl: [[260, 700, 280], [600, 590, 240], [920, 720, 280], [1240, 600, 240], [1460, 470, 160], [860, 400, 200]] },   // a chain that dips and climbs
+  { name: 'Crescent', isl: [[480, 720, 400], [880, 740, 240], [1180, 670, 200], [1400, 560, 200], [1120, 420, 160], [1360, 310, 160], [140, 590, 160]] },   // an arc curling up the right side
+  { name: 'Offset Bridges', isl: [[480, 700, 440], [1100, 570, 440], [1440, 720, 160], [760, 440, 200], [340, 460, 200]] },   // two long thin bridges at different heights
+  { name: 'Drifting Reef', isl: [[700, 710, 360], [1180, 660, 240, { ax: 40, ay: 0, speed: 0.6, phase: 0 }], [400, 600, 200, { ax: 0, ay: 50, speed: 0.8, phase: 1 }], [860, 470, 200, { ax: 40, ay: 0, speed: 0.5, phase: 2 }], [1440, 520, 160]] },   // stones that sway and bob
+  { name: 'Lopsided Cliff', isl: [[360, 700, 440, null, { rows: 4 }], [320, 460, 200], [700, 560, 160], [940, 740, 200], [1180, 640, 200], [1420, 720, 200], [1360, 430, 160]] },   // a heavy cliff on the left, loose stones on the right
+  { name: 'Falling Roots', isl: [[620, 720, 400], [1160, 770, 240, { ax: 50, ay: 0, speed: 0.5, phase: 0 }], [240, 580, 240], [920, 500, 200], [1420, 560, 160], [600, 380, 160]] },   // a root raft drifts off the low end
+  { name: 'Descent', isl: [[1180, 720, 400], [780, 640, 280], [440, 560, 280], [160, 430, 160], [1040, 450, 200], [1460, 560, 160]] },   // steps falling away to the right
+  { name: 'Pillars', isl: [[800, 700, 320], [420, 640, 200, null, { rows: 4 }], [1180, 600, 200, null, { rows: 4 }], [1450, 700, 160], [160, 720, 160], [620, 420, 160], [980, 380, 160]] },   // stone pillars of different heights
 ];
 // arenas a twist can't use (Tight trims every island, so it skips the ones that are already small)
-const TWIST_ARENA_SKIP = { tight: ['Lily Stones', 'Scattered Isles', 'Totems', 'Halo Ring', 'Split Torii'] };
+const TWIST_ARENA_SKIP = { tight: ['Scatterfall', 'Pillars', 'Zigzag', 'Crescent', 'Twin Towers'] };
 
 /* Twists (special rules for a fight). Rift floors use them; campaign stages are
    classic fights, with their variety coming from arenas and foe mixes. */
@@ -134,12 +135,13 @@ function twistArena(a, twist) {
   if (twist === 'tight') return { name: a.name, isl: a.isl.map(d => [d[0], d[1], Math.max(200, Math.round(d[2] * 0.72 / 40) * 40), d[3]]) };
   return a;
 }
-const BOSS_ARENA = { name: 'Spirit Altar', isl: [[800, 705, 960], [230, 520, 240], [1370, 520, 240]] };
+// the boss altar: two big broken floor stones (room for a Great Spirit) with ledges off-balance above
+const BOSS_ARENA = { name: 'Broken Altar', isl: [[560, 705, 440], [1040, 720, 440], [1440, 560, 200], [190, 560, 200], [1100, 470, 160], [480, 460, 160]] };
 
 /* The Hollow Host. Every foe has one rule that changes how you fight it:
    grunt   Husk            hunts in packs and pounces; when a Husk falls, the rest near it Frenzy
    caster  Lantern Hexer   never shoots: it curses the ground under you with sigils that erupt
-   brute   Cairn Titan     stone plates stop it flinching until Broken; its slam sends a shockwave along the island
+   brute   Grave Ox        stone fists stop it flinching until Broken (then they fall off); its overhead slam sends a shockwave along the island
    stalker Veil Shade      invisible while it stalks; a red glint gives its lunge away
    warden  Mirror Bulwark  its shield throws your shots back, and it bashes you toward the edge
    shaman  Soul Binder     soul-links two packmates (it takes half their pain) and raises the fallen
@@ -149,7 +151,7 @@ const ENEMY_TYPES = {
   // the Hollow Host. Every role has one rule that changes how you fight it (see FOE_RULES).
   grunt:   { hp: 0.9, dmg: 1, cd: 1, scale: 1, weight: 1, speed: 270, label: 'Husk' },
   caster:  { hp: 0.8, dmg: 1.1, cd: 0.9, scale: 0.95, weight: 0.85, speed: 230, label: 'Lantern Hexer' },
-  brute:   { hp: 2.3, dmg: 1.5, cd: 1.3, scale: 1.3, weight: 2.4, speed: 175, label: 'Cairn Titan' },
+  brute:   { hp: 2.3, dmg: 1.5, cd: 1.3, scale: 1.3, weight: 2.4, speed: 175, label: 'Grave Ox' },
   stalker: { hp: 0.72, dmg: 1.05, cd: 0.95, scale: 0.92, weight: 0.8, speed: 330, label: 'Veil Shade' },
   warden:  { hp: 1.5, dmg: 1, cd: 1.2, scale: 1.12, weight: 1.6, speed: 190, label: 'Mirror Bulwark' },
   shaman:  { hp: 0.95, dmg: 0.8, cd: 1.1, scale: 0.98, weight: 0.85, speed: 220, label: 'Soul Binder' },
@@ -162,7 +164,7 @@ const ENEMY_TYPES = {
 const FOE_TIPS = {
   grunt: 'Hunts in packs. When one dies the rest go into a Frenzy',
   caster: 'Curses the ground under you. Move off the glowing sigil',
-  brute: 'Stone plates shrug off flinching. Jump its shockwave, Break the plates',
+  brute: 'Its stone fists shrug off flinching. Jump its shockwave, Break the fists off',
   stalker: 'Invisible until it strikes. Watch for the red glint, then Ward',
   warden: 'Its mirror shield throws shots back. Get behind it',
   shaman: 'Soul-links its pack and takes their pain. Kill it first',
@@ -171,7 +173,7 @@ const FOE_TIPS = {
 };
 // the one rule per role, as shown on the bestiary sheet
 const FOE_RULES = {
-  grunt: 'Pack Frenzy', caster: 'Hex Sigils', brute: 'Stoneplate + Shockwave', stalker: 'Veil',
+  grunt: 'Pack Frenzy', caster: 'Hex Sigils', brute: 'Stone Fists + Shockwave', stalker: 'Veil',
   warden: 'Mirror Shield + Bash', shaman: 'Soul Link + Raise', mite: 'Fuse', flyer: 'Dive',
 };
 
@@ -191,7 +193,7 @@ function stageGoal(r, s) {
   return plan[s];
 }
 const CHAMPION_NAMES = {
-  grunt: ['Gnashfang', 'the Hollow Captain'], brute: ['Gravelhide', 'the Unmoving'], caster: ['Hexwhisper', 'the Far Voice'],
+  grunt: ['Gnashfang', 'the Hollow Captain'], brute: ['Gravehorn', 'the Unmoving'], caster: ['Hexwhisper', 'the Far Voice'],
   stalker: ['Nightfang', 'the Unseen'], warden: ['Ironveil', 'the Wall'], shaman: ['Old Smoke', 'the Mender'],
   mite: ['Tick', 'the Lit Fuse'], flyer: ['Galeclaw', 'the Stooping Wind'],
 };
@@ -301,7 +303,7 @@ function buildStage(r, s) {
   }
   const twist = stageTwist(r, s);
   let ai = (g * 3 + r) % ARENAS.length;
-  while ((TWIST_ARENA_SKIP[twist] || []).includes(ARENAS[ai].name) || (twist === 'drift' && ARENAS[ai].name === 'Drifting Lanterns')) ai = (ai + 1) % ARENAS.length;
+  while ((TWIST_ARENA_SKIP[twist] || []).includes(ARENAS[ai].name) || (twist === 'drift' && ARENAS[ai].name === 'Drifting Reef')) ai = (ai + 1) % ARENAS.length;
   // the shrine needs a second island to stand on, away from where the hero lands
   if (goal === 'shrine') while (ARENAS[ai].isl.length < 2) ai = (ai + 1) % ARENAS.length;
   const arena = twistArena(ARENAS[ai], twist);

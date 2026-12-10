@@ -150,6 +150,14 @@ const Game = (() => {
 
   const arenaNamed = n => ARENAS.find(a => a.name === n) || ARENAS[0];
   function spawnPoint() { const m = islands[0]; return { x: m.x, y: m.top }; }
+  // a standing spot about dx from the spawn: on whichever island lies under that x (the one
+  // closest in height to the spawn), else pulled back onto the spawn island
+  function standNear(dx) {
+    const sp = islands[0], x = sp.x + dx;
+    const on = islands.filter(i => x >= i.left + 30 && x <= i.right - 30).sort((a, b) => Math.abs(a.top - sp.top) - Math.abs(b.top - sp.top))[0];
+    if (on) return { x, y: on.top };
+    return { x: clamp(x, sp.left + 40, sp.right - 40), y: sp.top };
+  }
 
   function makePlayer() {
     const sp = spawnPoint();
@@ -198,11 +206,11 @@ const Game = (() => {
     state = 'idle'; mode = null; paused = false; run = null; preview = null;
     setRealm(r);
     pStats = Save.playerStats();
-    buildArena(arenaNamed('Rootfall'));
+    buildArena(arenaNamed('Cliffside Steps'));
     clearField();
     player = makePlayer();
     const sp = islands[0];
-    const dummy = spawnEnemyAt({ type: 'grunt', element: realm.element, d: 0 }, sp.x + 170, sp.top, true);
+    const ds = standNear(170), dummy = spawnEnemyAt({ type: 'grunt', element: realm.element, d: 0 }, ds.x, ds.y, true);
     dummy.decor = true; dummy.facing = -1;
     idleDemo = { t: 1.5, i: 0 };
   }
@@ -239,7 +247,7 @@ const Game = (() => {
     } else {
       stageDef = null;
       setRealm(0);
-      buildArena(arenaNamed('Rootfall'));
+      buildArena(arenaNamed('Offset Bridges'));
       endlessWaveNo = 0;
     }
     clearField();
@@ -247,7 +255,7 @@ const Game = (() => {
     player.invuln = 1;
     if (mode === 'tutorial') {
       const sp = islands[0];
-      const dummy = spawnEnemyAt({ type: 'grunt', element: 'nature', d: 0 }, sp.x + 200, sp.top, true);
+      const ds = standNear(200), dummy = spawnEnemyAt({ type: 'grunt', element: 'nature', d: 0 }, ds.x, ds.y, true);
       dummy.decor = true; dummy.facing = -1;
     }
     if (mode === 'test') spawnTestDummy();
@@ -318,7 +326,7 @@ const Game = (() => {
   /* Testing ground: a passive dummy that can be killed and comes back */
   function spawnTestDummy() {
     const sp = islands[0];
-    const d = spawnEnemyAt({ type: 'grunt', element: 'none', d: 0.4, hpMul: 3 }, sp.x + 220, sp.top, true);
+    const ds = standNear(220), d = spawnEnemyAt({ type: 'grunt', element: 'none', d: 0.4, hpMul: 3 }, ds.x, ds.y, true);
     d.dummy = true; d.facing = -1;
     return d;
   }
@@ -343,7 +351,7 @@ const Game = (() => {
   // the Shade Stalker's signature: a long, low lunge through the hero (telegraphed by a line on the ground)
   const HUSK_POUNCE = { id: 'husk_pounce', name: 'Pounce', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shadowstep', cd: 3.2, windup: 0.36, active: 0.17, recover: 0.42, speed: 1100, dmg: 8, knock: 420, lift: 0.35 };
   const BULWARK_BASH = { id: 'bulwark_bash', name: 'Shield Bash', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shield', cd: 5, windup: 0.55, active: 0.24, recover: 0.6, speed: 980, dmg: 9, knock: 950, lift: 0.22, roleOnly: true };
-  const TITAN_SLAM = { id: 'titan_slam', name: 'Seismic Slam', slot: 'p1', kind: 'foe', foe: 'slam', pose: 'stomp', cd: 5.5, windup: 0.8, active: 0.1, recover: 0.65, noSigil: true, roleOnly: true };
+  const TITAN_SLAM = { id: 'titan_slam', name: 'Seismic Slam', slot: 'p1', kind: 'foe', foe: 'slam', pose: 'oxslam', cd: 5.5, windup: 0.8, active: 0.1, recover: 0.65, noSigil: true, roleOnly: true };
   const HEX_SIGIL = { id: 'hex_sigil', name: 'Hex Sigil', slot: 'main', kind: 'foe', foe: 'hex', pose: 'cast', type: 'ranged', cd: 3.0, windup: 0.45, active: 0.1, recover: 0.35, noSigil: true, roleOnly: true };
   const SHADE_LUNGE = { id: 'shade_lunge', name: 'Shade Lunge', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shadowstep', cd: 3.4, windup: 0.4, active: 0.2, recover: 0.42, speed: 1350, dmg: 11, knock: 560, lift: 0.4 };
   function enemyKit(el, type) {
@@ -572,9 +580,9 @@ const Game = (() => {
     shake = Math.max(shake, 10); hitstop = Math.max(hitstop, 0.09); Sfx.boom(1.1);
     hooks.onBreak && hooks.onBreak(t);
     if (t.plates) {
-      // the Cairn Titan's stone plates come away for good
+      // the Grave Ox's stone fists crack and fall away for good
       t.plates = false; t.armorT = 0;
-      fx.chunks(c.x, c.y - 20, '#8d8a96', 16, 520, 10);
+      for (const h of [P.FHAND, P.BHAND]) { const p = t.pts[h]; fx.chunks(p.x, p.y, '#8d8a96', 9, 420, 10); fx.chunks(p.x, p.y, '#5e5a68', 5, 300, 8); }
     }
     if (t.kind === 'flyer') groundFlyer(t, 3);
   }
@@ -4240,7 +4248,7 @@ const Game = (() => {
     }
     return false;
   }
-  // Cairn Titan: plods in and slams when the hero shares its island
+  // Grave Ox: plods in and slams when the hero shares its island
   function titanAI(e, dt) {
     const me = e.root, pr = player.root;
     if ((e.cds[TITAN_SLAM.id] || 0) <= 0 && me.grounded && pr.grounded && me.plat === pr.plat && Math.abs(pr.x - me.x) < 620 && Math.abs(pr.x - me.x) > 70) {
@@ -4344,7 +4352,7 @@ const Game = (() => {
       for (const [i, x] of spots) hexes.push({ isl: i, ox: x - i.x, t: 0, arm: 1.2, r: 80, owner: e, el: e.el, col: AURA[e.el] || '#c8a8ff', done: 0 });
       Sfx.cast(e.el);
     }
-    // the final phase adds the Titan's shockwave
+    // the final phase adds the Grave Ox's shockwave
     const me = e.root, pr = player && player.root;
     if (ai.phases >= 3 && pr && !e.action && (e.cds[TITAN_SLAM.id] || 0) <= 0 && me.grounded && pr.grounded && me.plat === pr.plat && Math.abs(pr.x - me.x) > 120 && Math.random() < dt * 0.8) {
       e.facing = pr.x >= me.x ? 1 : -1;
@@ -5173,7 +5181,7 @@ const Game = (() => {
     player.loadout = [id];
     setPlayerElement(player, id, true);
     const sp = islands[0];
-    for (const dx of [320, -230]) { const d = spawnEnemyAt({ type: 'grunt', element: realm.element, d: 0 }, sp.x + dx, sp.top, true); d.decor = true; d.previewDummy = true; d.facing = dx > 0 ? -1 : 1; }
+    for (const dx of [320, -230]) { const ds = standNear(dx), d = spawnEnemyAt({ type: 'grunt', element: realm.element, d: 0 }, ds.x, ds.y, true); d.decor = true; d.previewDummy = true; d.facing = dx > 0 ? -1 : 1; }
     preview = { el: id, i: 0, t: 0.7 };
   }
   function stopPreview() {

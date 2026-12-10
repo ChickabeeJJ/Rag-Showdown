@@ -409,6 +409,15 @@ class Fighter {
           lean += f * (phase === 0 ? -4 : phase === 1 ? 9 : 2) * s;
           break;
         }
+        case 'oxslam': {
+          // the Grave Ox heaves both stone fists high overhead, then hammers them into the ground
+          const wind = [f * 6 * s, -62 * s, -f * 4 * s, -58 * s];
+          const strike = [f * 40 * s, 46 * s, f * 24 * s, 48 * s];
+          hands = actionPose(wind, strike);
+          lean += f * (phase === 0 ? -5 : 10) * s;
+          crouch += phase === 0 ? -4 * s * u : phase === 1 ? 14 * s : 14 * s * (1 - u);
+          break;
+        }
         case 'stomp': {
           const wind = [f * 22 * s, -22 * s, -f * 22 * s, -22 * s];
           const strike = [f * 32 * s, 24 * s, -f * 30 * s, 24 * s];
@@ -681,10 +690,12 @@ class Fighter {
     }
     const px = gx + lean * 0.35, py = gy - 52 * s + bob + crouch;
     if (kickFoot) ff = [px + kickFoot[0], py + kickFoot[1]];
-    const nx = px + lean, ny = py - 45 * s;
+    // the Grave Ox stands hunched: shoulders rolled forward, head carried low and out front
+    const ox = this.kind === 'brute' && !this.isPlayer;
+    const nx = px + lean + (ox ? f * 9 * s : 0), ny = py - 45 * s + (ox ? 7 * s : 0);
     T[P.PELVIS].x = px; T[P.PELVIS].y = py;
     T[P.NECK].x = nx; T[P.NECK].y = ny;
-    T[P.HEAD].x = nx + f * 2 * s + lean * 0.3; T[P.HEAD].y = ny - 17 * s;
+    T[P.HEAD].x = nx + f * (ox ? 12 : 2) * s + lean * 0.3; T[P.HEAD].y = ny - (ox ? 10 : 17) * s;
     T[P.FFOOT].x = ff[0]; T[P.FFOOT].y = ff[1];
     T[P.BFOOT].x = bf[0]; T[P.BFOOT].y = bf[1];
     T[P.FKNEE].x = (px + ff[0]) / 2 + f * 9 * s; T[P.FKNEE].y = (py + ff[1]) / 2;
@@ -919,7 +930,7 @@ class Fighter {
     // as part of the arm rather than a separate flat stroke laid over it
     const bandColor = gold ? '#f6d77a' : stopped ? '#b8b8c0' : this.el === 'none' ? '#aeb8c8' : this.accent;
     const cuff = (e, h, w) => {
-      if (tamer) return;
+      if (tamer || (this.kind === 'brute' && this.plates)) return;
       const brute = this.kind === 'brute', E = pts[e], Hh = pts[h];
       const a0 = brute ? 0.43 : 0.56;
       segs([[{ x: lerp(E.x, Hh.x, a0), y: lerp(E.y, Hh.y, a0) }, { x: lerp(E.x, Hh.x, 0.83), y: lerp(E.y, Hh.y, 0.83) }, w + (brute ? 4.5 : 1.5), fl > 0 ? mixHex(bandColor, '#ffffff', fl) : bandColor]]);
@@ -928,6 +939,8 @@ class Fighter {
     // Small rounded hand endpoints clarify where the rear arms finish.
     ctx.fillStyle = shade;
     ctx.beginPath(); ctx.arc(pts[P.BHAND].x, pts[P.BHAND].y, 5.3 * s, 0, TAU); ctx.fill();
+    const stoneFists = this.kind === 'brute' && this.plates && !this.isPlayer;
+    if (stoneFists) this.drawStoneFist(ctx, P.BELB, P.BHAND, true, lx, ly);
     // torso and front leg, lit as one piece
     segs([[1, 2, 22, body, 'torso'], [2, 7, 13.5, body, 'upper'], [7, 8, 11.5, body, 'lower']], 'front');
     // ambient occlusion on the torso: a soft contact shadow under the chin, clipped to the torso
@@ -963,6 +976,7 @@ class Fighter {
     // Keep the leading hand visibly attached to the forearm during fast attacks.
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.arc(pts[P.FHAND].x, pts[P.FHAND].y, 5.8 * s, 0, TAU); ctx.fill();
+    if (stoneFists) this.drawStoneFist(ctx, P.FELB, P.FHAND, false, lx, ly);
     if (this.kind === 'warden' && !this.isPlayer && this.alive) this.drawMirror(ctx, time);
     if ((this.isPlayer || (this.kind === 'rival' && this.ai)) && this.alive && this.el !== 'none' && !(this.stopT > 0)) this.drawFamiliar(ctx, time);
     if (this.isPlayer && this.alive && this.el !== 'none') {
@@ -1364,7 +1378,14 @@ class Fighter {
       }
       ctx.globalCompositeOperation = 'source-over';
     }
-    if (this.kind === 'brute' || this.kind === 'boss' || this.kind === 'warden') {
+    if (this.kind === 'brute' && !grey) {
+      // the Grave Ox: a soft rune glowing through the fur of its chest
+      const rx = lerp(n.x, pv.x, 0.3), ry = lerp(n.y, pv.y, 0.3);
+      ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, eye, rx, ry, 16 * s, 0.4 + Math.sin(time * 3) * 0.1); ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = mixHex(eye, '#ffffff', 0.3); ctx.lineWidth = 2 * s;
+      ctx.beginPath(); ctx.moveTo(rx, ry - 6 * s); ctx.lineTo(rx, ry + 6 * s); ctx.moveTo(rx - 5 * s, ry - 2 * s); ctx.lineTo(rx, ry + 2 * s); ctx.lineTo(rx + 5 * s, ry - 2 * s); ctx.stroke();
+    }
+    if (this.kind === 'boss' || this.kind === 'warden') {
       // rune-carved stone plate over the chest
       ctx.strokeStyle = grey ? '#8c8c92' : mixHex(this.shade, '#3a3448', 0.5); ctx.lineWidth = 22 * s;
       ctx.beginPath(); ctx.moveTo(n.x, n.y + 4 * s); ctx.lineTo(lerp(n.x, pv.x, 0.42), lerp(n.y, pv.y, 0.42)); ctx.stroke();
@@ -1421,11 +1442,7 @@ class Fighter {
       ctx.beginPath(); ctx.moveTo(hd.x - hr * 1.05, hd.y - hr * 0.55); ctx.lineTo(hd.x - hr * 0.7, hd.y - hr * 1.35); ctx.lineTo(hd.x + hr * 0.7, hd.y - hr * 1.35); ctx.lineTo(hd.x + hr * 1.05, hd.y - hr * 0.55); ctx.closePath(); ctx.fill();
       ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(hd.x, hd.y - hr * 1.35); ctx.lineTo(hd.x, hd.y - hr * 1.9); ctx.stroke();
     } else if (this.kind === 'brute') {
-      ctx.lineWidth = 6 * s;
-      for (const sd of [-1, 1]) {
-        ctx.beginPath(); ctx.moveTo(hd.x + sd * hr * 0.6, hd.y - hr * 0.7);
-        ctx.bezierCurveTo(hd.x + sd * hr * 2.1, hd.y - hr * 1.9, hd.x + sd * hr * 2.4, hd.y + hr * 0.2, hd.x + sd * hr * 1.4, hd.y + hr * 0.4); ctx.stroke();
-      }
+      // (the Grave Ox's horns grow from its skull mask)
     } else if (this.kind === 'boss') {
       ctx.lineWidth = 4 * s;
       for (const sd of [-1, 1]) {
@@ -1462,6 +1479,26 @@ class Fighter {
 
   /* The Hollow Host, one silhouette per role (the Great Spirit and rivals keep their own look).
      Back layer: wings, cloaks, spines and stone slabs drawn before the body. */
+  // the Grave Ox's stone fists: a stone bracer over the forearm and a boulder gauntlet round the
+  // hand, lit on top, cracked. They are what keeps it from flinching, and they fall off on Break.
+  drawStoneFist(ctx, e, h, back, lx, ly) {
+    const s = this.s, E = this.pts[e], Hh = this.pts[h], grey = this.stopT > 0;
+    const stone = grey ? '#9a9aa2' : back ? '#5e5a68' : '#757080', lit = grey ? '#c0c0c8' : back ? '#8a8696' : '#aaa5b6', deep = grey ? '#6a6a72' : back ? '#3e3a48' : '#4e4a5a';
+    const bx = lerp(E.x, Hh.x, 0.4), byy = lerp(E.y, Hh.y, 0.4);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = deep; ctx.lineWidth = 15 * s; ctx.beginPath(); ctx.moveTo(bx, byy); ctx.lineTo(Hh.x, Hh.y); ctx.stroke();
+    ctx.strokeStyle = stone; ctx.lineWidth = 11 * s; ctx.beginPath(); ctx.moveTo(bx + lx * 2 * s, byy + ly * 2 * s); ctx.lineTo(Hh.x + lx * 2 * s, Hh.y + ly * 2 * s); ctx.stroke();
+    // the boulder: an irregular octagon, a dark base, a mid face and a lit facet toward the light
+    const R = 12.5 * s, rot = (this.t * 0.0 + (back ? 0.4 : 0));
+    const ring = k => { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = rot + i / 8 * TAU, rr = R * k * (1 + Math.sin(i * 2.7 + (back ? 1 : 0)) * 0.12); ctx[i ? 'lineTo' : 'moveTo'](Hh.x + Math.cos(a) * rr, Hh.y + Math.sin(a) * rr); } ctx.closePath(); };
+    ctx.fillStyle = deep; ring(1); ctx.fill();
+    ctx.save(); ring(1); ctx.clip();
+    ctx.fillStyle = stone; ctx.beginPath(); ctx.arc(Hh.x + lx * R * 0.25, Hh.y + ly * R * 0.25, R * 0.85, 0, TAU); ctx.fill();
+    ctx.fillStyle = lit; ctx.beginPath(); ctx.arc(Hh.x + lx * R * 0.6, Hh.y + ly * R * 0.6, R * 0.45, 0, TAU); ctx.fill();
+    ctx.strokeStyle = deep; ctx.lineWidth = 1.4 * s;
+    ctx.beginPath(); ctx.moveTo(Hh.x - R * 0.5, Hh.y - R * 0.6); ctx.lineTo(Hh.x - R * 0.1, Hh.y - R * 0.05); ctx.lineTo(Hh.x + R * 0.45, Hh.y + R * 0.2); ctx.stroke();
+    ctx.restore();
+  }
   drawHostBack(ctx, time) {
     const s = this.s, f = this.facing, pts = this.pts, n = pts[P.NECK], pv = pts[P.PELVIS], k = this.kind;
     const grey = this.stopT > 0, dark = grey ? '#8a8a92' : mixHex(this.shade, '#0c0a14', 0.35), acc = grey ? '#c8c8d0' : this.accent;
@@ -1495,21 +1532,29 @@ class Fighter {
         const u = 0.15 + i * 0.28, x = lerp(n.x, pv.x, u) + back * 9 * s, y = lerp(n.y, pv.y, u);
         ctx.beginPath(); ctx.moveTo(x, y - 5 * s); ctx.lineTo(x + back * (14 - i * 3) * s, y - (9 - i * 2) * s); ctx.lineTo(x, y + 5 * s); ctx.closePath(); ctx.fill();
       }
-    } else if (k === 'brute' && this.plates) {
-      // compact stacked stone plates hugging each shoulder and a narrow back-slab, each slab lit
-      // along its top edge with a notch cut in it (they shatter for good on Break)
-      const stone = grey ? '#9a9aa2' : '#6e6a78', lit = grey ? '#b8b8c0' : '#a29eae', deep = grey ? '#7a7a82' : '#524e5e';
-      const slab = (cx, cy, w, h) => {
-        ctx.fillStyle = deep; ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 2.5 * s); ctx.fill();
-        ctx.fillStyle = stone; ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h * 0.72, 2.5 * s); ctx.fill();
-        ctx.fillStyle = lit; ctx.fillRect(cx - w / 2 + 2 * s, cy - h / 2, w - 4 * s, 2 * s);
-        ctx.fillStyle = deep; ctx.fillRect(cx + w * 0.12, cy - h / 2, 2 * s, h * 0.45);
+    } else if (k === 'brute') {
+      // a shaggy mane of layered fur tufts over the neck, shoulders and back, swaying as it moves
+      const fur = grey ? '#7a7a82' : mixHex(this.shade, '#1a1210', 0.55), furHi = grey ? '#9a9aa2' : mixHex(fur, '#8a6a4a', 0.35), furD = grey ? '#5a5a62' : mixHex(fur, '#000000', 0.35);
+      const sway = Math.sin(time * 3 + this.t) * 3 * s - this.root.vx * 0.012 * s;
+      const tuft = (x, y, len, ang, w, c) => {
+        const tx = x + Math.cos(ang) * len + sway, ty = y + Math.sin(ang) * len;
+        ctx.fillStyle = c; ctx.beginPath();
+        ctx.moveTo(x - Math.sin(ang) * w, y + Math.cos(ang) * w);
+        ctx.quadraticCurveTo(x + Math.cos(ang) * len * 0.6 - Math.sin(ang) * w * 0.6, y + Math.sin(ang) * len * 0.6 + Math.cos(ang) * w * 0.6, tx, ty);
+        ctx.quadraticCurveTo(x + Math.cos(ang) * len * 0.5 + Math.sin(ang) * w * 0.8, y + Math.sin(ang) * len * 0.5 - Math.cos(ang) * w * 0.8, x + Math.sin(ang) * w, y - Math.cos(ang) * w);
+        ctx.closePath(); ctx.fill();
       };
-      const by = n.y + (pv.y - n.y) * 0.1;
-      ctx.fillStyle = stone;
-      ctx.beginPath(); ctx.roundRect(n.x + back * 10 * s - 9 * s, by, 18 * s, (pv.y - n.y) * 0.45, 5 * s); ctx.fill();
-      ctx.fillStyle = lit; ctx.fillRect(n.x + back * 10 * s - 6 * s, by, 12 * s, 2 * s);
-      for (const sd of [-1, 1]) { const sx = n.x + sd * 13 * s; slab(sx, n.y + 3 * s, 20 * s, 9 * s); slab(sx + sd * 1.5 * s, n.y - 3.5 * s, 15 * s, 7 * s); }
+      // three layers, back to front: dark under-fur, mid, lit tips on top
+      for (let layer = 0; layer < 3; layer++) {
+        const c = layer === 0 ? furD : layer === 1 ? fur : furHi;
+        for (let i = 0; i < 6; i++) {
+          const u = i / 5, x = lerp(n.x + f * 2 * s, lerp(n.x, pv.x, 0.65), u) + back * (13 + layer * 2) * s, y = lerp(n.y - 14 * s, lerp(n.y, pv.y, 0.65), u) - layer * 2 * s;
+          const ang = Math.atan2(1, back * 0.9) + (i % 2 ? 0.18 : -0.12) + layer * 0.08;
+          tuft(x, y, (36 - u * 12 - layer * 7) * s, ang, (12 - layer * 2.5) * s, c);
+        }
+      }
+      // a ruff of fur over the shoulders, under the head
+      for (let i = 0; i < 6; i++) tuft(n.x + back * 4 * s + (i - 2.5) * 7 * s, n.y - 10 * s, (22 - Math.abs(i - 2.5) * 3) * s, Math.PI / 2 + (i - 2.5) * 0.28, 8 * s, i % 2 ? fur : furD);
     } else if (k === 'shaman') {
       // a hanging chain of soul-beads behind it
       ctx.fillStyle = grey ? '#c0c0c8' : mixHex(acc, '#ffffff', 0.3);
@@ -1567,16 +1612,53 @@ class Fighter {
       ctx.fillStyle = grey ? '#c8c8cc' : '#e9dcbf';
       for (const u of [-0.4, 0.15]) { const sw = Math.sin(time * 3 + u * 5) * 3 * s; ctx.save(); ctx.translate(lx + u * hr * 2, ly + hr * 1.4); ctx.rotate(sw * 0.02); ctx.fillRect(-2.5 * s, 0, 5 * s, 16 * s); ctx.restore(); }
     } else if (k === 'brute') {
-      // Cairn Titan: a flat stone face under a stack of cairn stones, two slit eyes, a glowing rune
-      const stone = grey ? '#9a9aa2' : '#7a7686', stoneLit = grey ? '#b8b8c0' : '#a6a2b2';
-      for (let i = 0; i < 3; i++) { const w = hr * (0.95 - i * 0.25), y = hd.y - hr * (1.25 + i * 0.6), x = hd.x - f * i * 2 * s; ctx.fillStyle = stone; ctx.beginPath(); ctx.ellipse(x, y, w, hr * 0.33, 0, 0, TAU); ctx.fill(); ctx.fillStyle = stoneLit; ctx.beginPath(); ctx.ellipse(x, y - hr * 0.1, w * 0.7, hr * 0.14, 0, 0, TAU); ctx.fill(); }
-      ctx.fillStyle = stone; ctx.beginPath(); ctx.roundRect(mx - hr * 1.15, my - hr * 1.0, hr * 2.3, hr * 2.0, hr * 0.35); ctx.fill();
-      ctx.fillStyle = stoneLit; ctx.fillRect(mx - hr * 1.0, my - hr * 0.95, hr * 2.0, hr * 0.25);
-      if (!this.plates) { ctx.strokeStyle = ink; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.moveTo(mx - hr * 0.6, my - hr); ctx.lineTo(mx - hr * 0.2, my); ctx.lineTo(mx - hr * 0.5, my + hr * 0.8); ctx.stroke(); }
-      const n = pts[P.NECK], pv = pts[P.PELVIS], rx = lerp(n.x, pv.x, 0.3), ry = lerp(n.y, pv.y, 0.3);
-      glowEye(rx, ry, 12 * s, 0.5);
-      ctx.strokeStyle = lit ? eye : '#3a3448'; ctx.lineWidth = 2.4 * s;
-      ctx.beginPath(); ctx.moveTo(rx, ry - 7 * s); ctx.lineTo(rx, ry + 7 * s); ctx.moveTo(rx - 6 * s, ry - 3 * s); ctx.lineTo(rx, ry + 2 * s); ctx.lineTo(rx + 6 * s, ry - 3 * s); ctx.stroke();
+      // Grave Ox: a great horned ox skull worn as a mask, its long snout thrust forward and
+      // cracked, nostril pits dark, horns sweeping out and curling forward. No eyes.
+      const bn = bone, bd = boneDark, bdd = grey ? '#7a7a82' : '#9a8668';
+      const sx = hd.x - f * hr * 0.1, sy = hd.y - hr * 0.1;
+      // horns first, behind the skull: a thick base tapering to a forward-curling tip
+      for (const sd of [-1, 1]) {
+        const far = sd === -f;   // the horn on the far side sits a touch higher and darker
+        const bx = sx + sd * hr * 0.55, byy = sy - hr * 0.7 - (far ? 2 * s : 0);
+        const c1x = sx + sd * hr * 2.4, c1y = sy - hr * 1.5, tx = sx + f * hr * 1.2 + sd * hr * 1.4, ty = sy - hr * 2.5;
+        for (let q = 0; q < 8; q++) {
+          const t0 = q / 8, t1 = (q + 1) / 8;
+          const P0 = [(1 - t0) ** 2 * bx + 2 * (1 - t0) * t0 * c1x + t0 * t0 * tx, (1 - t0) ** 2 * byy + 2 * (1 - t0) * t0 * c1y + t0 * t0 * ty];
+          const P1 = [(1 - t1) ** 2 * bx + 2 * (1 - t1) * t1 * c1x + t1 * t1 * tx, (1 - t1) ** 2 * byy + 2 * (1 - t1) * t1 * c1y + t1 * t1 * ty];
+          ctx.strokeStyle = far ? bdd : q > 5 ? bn : bd; ctx.lineWidth = (11 - q * 1.2) * s; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(P0[0], P0[1]); ctx.lineTo(P1[0], P1[1]); ctx.stroke();
+          if (!far && q < 6 && q % 2 === 0) { ctx.strokeStyle = bdd; ctx.lineWidth = 1.2 * s; const mx2 = (P0[0] + P1[0]) / 2, my2 = (P0[1] + P1[1]) / 2; ctx.beginPath(); ctx.moveTo(mx2 - 3 * s, my2 - 2 * s); ctx.lineTo(mx2 + 3 * s, my2 + 2 * s); ctx.stroke(); }   // ridges
+        }
+      }
+      // the skull: a broad brow, the face narrowing into a long snout that points ahead and down
+      ctx.fillStyle = bd;
+      ctx.beginPath();
+      ctx.moveTo(sx - f * hr * 1.0, sy - hr * 0.95);
+      ctx.quadraticCurveTo(sx + f * hr * 0.2, sy - hr * 1.35, sx + f * hr * 1.05, sy - hr * 0.8);
+      ctx.quadraticCurveTo(sx + f * hr * 1.9, sy - hr * 0.1, sx + f * hr * 2.05, sy + hr * 0.75);
+      ctx.quadraticCurveTo(sx + f * hr * 1.95, sy + hr * 1.25, sx + f * hr * 1.35, sy + hr * 1.2);
+      ctx.quadraticCurveTo(sx + f * hr * 0.4, sy + hr * 0.9, sx - f * hr * 0.3, sy + hr * 0.6);
+      ctx.quadraticCurveTo(sx - f * hr * 1.1, sy + hr * 0.2, sx - f * hr * 1.0, sy - hr * 0.95);
+      ctx.closePath(); ctx.fill();
+      // lit upper planes: the brow and the bridge of the snout catch the light
+      ctx.fillStyle = bn;
+      ctx.beginPath();
+      ctx.moveTo(sx - f * hr * 0.8, sy - hr * 0.88);
+      ctx.quadraticCurveTo(sx + f * hr * 0.2, sy - hr * 1.22, sx + f * hr * 0.95, sy - hr * 0.72);
+      ctx.quadraticCurveTo(sx + f * hr * 1.7, sy - hr * 0.05, sx + f * hr * 1.85, sy + hr * 0.6);
+      ctx.quadraticCurveTo(sx + f * hr * 1.2, sy + hr * 0.25, sx + f * hr * 0.4, sy - hr * 0.05);
+      ctx.quadraticCurveTo(sx - f * hr * 0.4, sy - hr * 0.2, sx - f * hr * 0.8, sy - hr * 0.88);
+      ctx.closePath(); ctx.fill();
+      // brow ridge shadow where an eye would be: a shallow hollow, no eye in it
+      ctx.fillStyle = bdd; ctx.beginPath(); ctx.ellipse(sx + f * hr * 0.55, sy - hr * 0.05, hr * 0.32, hr * 0.16, f * 0.5, 0, TAU); ctx.fill();
+      // nostril pits at the snout tip
+      ctx.fillStyle = ink;
+      for (const o of [0, 0.22]) { ctx.beginPath(); ctx.ellipse(sx + f * hr * (1.75 - o), sy + hr * (0.9 + o * 0.2), hr * 0.12, hr * 0.2, f * 0.4, 0, TAU); ctx.fill(); }
+      // a crack running down the snout, wider once it has been Broken
+      ctx.strokeStyle = ink; ctx.lineWidth = (this.plates ? 1.2 : 2) * s; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(sx + f * hr * 0.15, sy - hr * 1.15); ctx.lineTo(sx + f * hr * 0.45, sy - hr * 0.6); ctx.lineTo(sx + f * hr * 0.35, sy - hr * 0.25); ctx.lineTo(sx + f * hr * 0.9, sy + hr * 0.3);
+      if (!this.plates) { ctx.moveTo(sx + f * hr * 0.45, sy - hr * 0.6); ctx.lineTo(sx + f * hr * 1.0, sy - hr * 0.55); }
+      ctx.stroke();
     } else if (k === 'stalker') {
       // Veil Shade: a narrow blank mask split by a seam, horns swept straight back, smoke off its crown
       ctx.fillStyle = rgba(this.shade, 0.55);

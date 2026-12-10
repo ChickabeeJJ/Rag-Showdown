@@ -92,7 +92,7 @@ function riftFloor(floor, seed) {
   }
   const twist = floor < 3 ? 'none' : RIFT_TWISTS[Math.floor(rng() * RIFT_TWISTS.length)];
   let ai = Math.floor(rng() * ARENAS.length);
-  while ((TWIST_ARENA_SKIP[twist] || []).includes(ARENAS[ai].name) || (twist === 'drift' && ARENAS[ai].name === 'Drifting Lanterns')) ai = (ai + 1) % ARENAS.length;
+  while ((TWIST_ARENA_SKIP[twist] || []).includes(ARENAS[ai].name) || (twist === 'drift' && ARENAS[ai].name === 'Drifting Reef')) ai = (ai + 1) % ARENAS.length;
   const total = Math.min(10, 3 + Math.floor(floor * 0.55));
   const nW = Math.min(3, 1 + Math.floor(floor / 3));
   for (let w = 0; w < nW; w++) {
