@@ -56,59 +56,117 @@ const Looks = (() => {
     ctx.closePath();
   }
 
-  // one segment's markings. role: 'torso' | 'upper' | 'lower'. u: one art pixel in world units.
-  function mark(ctx, A, B, W, role, el, u, back) {
+  // a polyline (shoulder→elbow→hand, hip→knee→foot, neck→pelvis) as one bendable strip:
+  // P(s, c) is the point at arc length s, c across it. Near a joint the across-direction blends
+  // between the two bones, so a pattern bends around the knee or elbow instead of breaking.
+  function strip(chain, W) {
+    const segs = [];
+    let L = 0;
+    for (let i = 1; i < chain.length; i++) {
+      const A = chain[i - 1], B = chain[i], dx = B.x - A.x, dy = B.y - A.y, l = Math.hypot(dx, dy) || 0.001;
+      segs.push({ A, s0: L, l, ax: dx / l, ay: dy / l });
+      L += l;
+    }
+    const blend = W * 0.6;
+    const P = (s, c) => {
+      s = Math.max(0, Math.min(L, s));
+      let k = 0; while (k < segs.length - 1 && s > segs[k].s0 + segs[k].l) k++;
+      const g = segs[k], t = s - g.s0;
+      let ax = g.ax, ay = g.ay;
+      const nb = t < blend && k > 0 ? segs[k - 1] : t > g.l - blend && k < segs.length - 1 ? segs[k + 1] : null;
+      if (nb) { const w = 0.5 * (1 - (t < blend ? t : g.l - t) / blend); ax = ax * (1 - w) + nb.ax * w; ay = ay * (1 - w) + nb.ay * w; const n = Math.hypot(ax, ay) || 1; ax /= n; ay /= n; }
+      return [g.A.x + g.ax * t - ay * c, g.A.y + g.ay * t + ax * c];
+    };
+    const ang = s => { const a = P(s - 1, 0), b = P(s + 1, 0); return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+    return { L, P, ang };
+  }
+
+  // a spirit's markings along one body chain. role: 'torso' | 'limb'. u: one art pixel in world
+  // units. Lines and shapes are traced through the strip, so stripes, veins, vines and flames run
+  // unbroken across the elbow and knee and meet the torso's at the shoulder and hip.
+  function mark(ctx, chain, W, role, el, u, back) {
     const look = get(el);
-    if (!look.mark) return;
+    if (!look.mark || chain.length < 2) return;
     const C = colours(el);
     const col = back ? C.markDark : C.mark, hi = mixHex(C.mark, '#ffffff', 0.45);
-    const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy) || 1, ax = dx / L, ay = dy / L, nx = -ay, ny = ax;
-    const P = (s, c) => [A.x + ax * s + nx * c, A.y + ay * s + ny * c];
-    const h = W / 2, torso = role === 'torso', lower = role === 'lower';
-    const lw = Math.max(u, W * 0.13);
-    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
-    const line = (pts, w) => { ctx.lineWidth = w || lw; ctx.beginPath(); ctx.moveTo(...P(pts[0][0], pts[0][1])); for (let i = 1; i < pts.length; i++) ctx.lineTo(...P(pts[i][0], pts[i][1])); ctx.stroke(); };
-    const poly = pts => { ctx.beginPath(); ctx.moveTo(...P(pts[0][0], pts[0][1])); for (let i = 1; i < pts.length; i++) ctx.lineTo(...P(pts[i][0], pts[i][1])); ctx.closePath(); ctx.fill(); };
+    const S = strip(chain, W), L = S.L, P = S.P;
+    const h = W / 2, torso = role === 'torso';
+    const lw = Math.max(u, W * 0.13), step = Math.max(u * 2, W * 0.3);
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // trace a polyline in (s, c) through the strip, subdividing so it follows the bends
+    const trace = pts => {
+      ctx.moveTo(...P(pts[0][0], pts[0][1]));
+      for (let i = 1; i < pts.length; i++) {
+        const [s0, c0] = pts[i - 1], [s1, c1] = pts[i], n = Math.max(1, Math.ceil(Math.abs(s1 - s0) / step));
+        for (let k = 1; k <= n; k++) ctx.lineTo(...P(s0 + (s1 - s0) * k / n, c0 + (c1 - c0) * k / n));
+      }
+    };
+    const line = (pts, w) => { ctx.lineWidth = w || lw; ctx.beginPath(); trace(pts); ctx.stroke(); };
+    const poly = pts => { ctx.beginPath(); trace(pts); ctx.closePath(); ctx.fill(); };
     const dot = (s, c, r) => { const [x, y] = P(s, c); ctx.beginPath(); ctx.arc(x, y, Math.max(u * 0.75, r), 0, Math.PI * 2); ctx.fill(); };
-    const n = torso ? 4 : 2;
+    const at = (n, a = 0.12, b = 0.88) => Array.from({ length: n }, (_, i) => L * (n === 1 ? (a + b) / 2 : a + (b - a) * i / (n - 1)));
+    // a licking flame tongue: base across the strip at s0, tip at s1, waving edges
+    const tongue = (s0, s1, c, wf, wave) => {
+      const pts = [[s0, c - h * wf]], n = 5;
+      for (let i = 1; i < n; i++) { const t = i / n, sw = Math.sin(t * Math.PI * 1.5 + wave) * h * 0.18; pts.push([s0 + (s1 - s0) * t, c - h * wf * (1 - t) * (1 - t * 0.3) + sw]); }
+      pts.push([s1, c + Math.sin(wave) * h * 0.15]);
+      for (let i = n - 1; i >= 1; i--) { const t = i / n, sw = Math.sin(t * Math.PI * 1.5 + wave) * h * 0.18; pts.push([s0 + (s1 - s0) * t, c + h * wf * (1 - t) * (1 - t * 0.3) + sw]); }
+      pts.push([s0, c + h * wf]);
+      poly(pts);
+    };
     switch (look.mark) {
-      case 'stripes': for (let i = 0; i < n + 1; i++) { const s = L * (i + 0.6) / (n + 1.2); line([[s - W * 0.2, -h], [s + W * 0.05, 0], [s - W * 0.12, h * 0.6]], lw * 1.4); } break;
-      case 'scars': if (!lower) for (let i = 0; i < (torso ? 3 : 1); i++) { const s = L * (0.3 + i * 0.18); line([[s - W * 0.35, -h * 0.8], [s + W * 0.35, h * 0.8]], lw * 1.3); } break;
-      case 'plates': for (let i = 1; i <= (torso ? 4 : 3); i++) line([[L * i / ((torso ? 4 : 3) + 1), -h], [L * i / ((torso ? 4 : 3) + 1), h]], lw); if (torso) line([[0, 0], [L, 0]], lw); break;
-      case 'rays': if (torso) { for (let i = -2; i <= 2; i++) line([[L * 0.3, 0], [L * 0.3 + Math.cos(i * 0.6) * W * 0.6, Math.sin(i * 0.6) * h]], lw); dot(L * 0.3, 0, W * 0.12); } else line([[L * 0.25, 0], [L * 0.85, 0]], lw * 1.2); break;
-      case 'chevrons': for (let i = 0; i < n; i++) { const s = L * (i + 0.7) / (n + 0.4); line([[s - W * 0.35, -h], [s, 0], [s - W * 0.35, h]], lw * 1.2); } break;
-      case 'flames':
-        if (torso) { poly([[L, -h * 0.8], [L * 0.45, -h * 0.25], [L * 0.7, 0], [L * 0.35, h * 0.3], [L, h * 0.8]]); ctx.fillStyle = hi; poly([[L, -h * 0.3], [L * 0.7, 0], [L, h * 0.3]]); }
-        else if (lower) { poly([[L, -h], [L * 0.3, 0], [L, h]]); ctx.fillStyle = hi; poly([[L, -h * 0.4], [L * 0.65, 0], [L, h * 0.4]]); }
+      case 'stripes': for (const s of at(torso ? 5 : 6, 0.1, 0.9)) line([[s - W * 0.2, -h], [s + W * 0.05, 0], [s - W * 0.12, h * 0.6]], lw * 1.4); break;
+      case 'scars': for (const s of torso ? [L * 0.3, L * 0.48, L * 0.66] : [L * 0.22]) line([[s - W * 0.35, -h * 0.8], [s + W * 0.35, h * 0.8]], lw * 1.3); break;
+      case 'plates': for (const s of at(torso ? 4 : 6, 0.12, 0.9)) line([[s, -h], [s, h]], lw); if (torso) line([[0, 0], [L, 0]], lw); break;
+      case 'rays': if (torso) { for (let i = -2; i <= 2; i++) line([[L * 0.3, 0], [L * 0.3 + Math.cos(i * 0.6) * W * 0.6, Math.sin(i * 0.6) * h]], lw); dot(L * 0.3, 0, W * 0.12); } else line([[L * 0.04, 0], [L * 0.94, 0]], lw * 1.2); break;
+      case 'chevrons': for (const s of at(torso ? 4 : 5, 0.15, 0.92)) line([[s - W * 0.35, -h], [s, 0], [s - W * 0.35, h]], lw * 1.2); break;
+      case 'flames': {
+        // fire licks up from the hands and feet to the shoulders and hips, and from the hips up the
+        // chest, so the flames on each part meet the next
+        const base = L + W * 0.2;
+        if (torso) {
+          tongue(base, L * 0.12, 0, 0.75, 0.4); tongue(base, L * 0.42, -h * 0.5, 0.42, 1.6); tongue(base, L * 0.5, h * 0.5, 0.4, 2.4);
+          ctx.fillStyle = hi; tongue(base, L * 0.5, 0, 0.32, 1.1);
+        } else {
+          tongue(base, -W * 0.1, 0, 0.8, 0.8); tongue(base, L * 0.38, -h * 0.45, 0.45, 2.2); tongue(base, L * 0.5, h * 0.5, 0.42, 0.2);
+          ctx.fillStyle = hi; tongue(base, L * 0.58, 0, 0.34, 1.4);
+        }
         break;
-      case 'rings': for (const t of lower ? [0.4, 0.62] : torso ? [0.7] : [0.5]) line([[L * t, -h], [L * t, h]], lw * 1.8); if (torso) dot(L * 0.3, 0, W * 0.13); break;
-      case 'orbits': if (torso) { ctx.beginPath(); const [x, y] = P(L * 0.35, 0); ctx.arc(x, y, W * 0.3, 0, Math.PI * 2); ctx.stroke(); dot(L * 0.35, 0, W * 0.08); dot(L * 0.35 + W * 0.3, -W * 0.15, W * 0.06); } else line([[L * 0.5, -h], [L * 0.5, h]], lw * 1.4); break;
+      }
+      case 'rings': for (const s of torso ? [L * 0.7] : at(3, 0.3, 0.85)) line([[s, -h], [s, h]], lw * 1.8); if (torso) dot(L * 0.3, 0, W * 0.13); break;
+      case 'orbits': if (torso) { ctx.beginPath(); const [x, y] = P(L * 0.35, 0); ctx.arc(x, y, W * 0.3, 0, Math.PI * 2); ctx.stroke(); dot(L * 0.35, 0, W * 0.08); dot(L * 0.35 + W * 0.3, -W * 0.15, W * 0.06); } else for (const s of at(2, 0.3, 0.75)) line([[s, -h], [s, h]], lw * 1.4); break;
       case 'spots': case 'bubbles': {
         const big = look.mark === 'bubbles';
-        const at = torso ? [[0.25, -0.4], [0.45, 0.3], [0.7, -0.2], [0.85, 0.45]] : [[0.3, 0.3], [0.7, -0.35]];
-        for (const [t, c] of at) { dot(L * t, c * h, W * (big ? 0.17 : 0.1)); if (big) { ctx.fillStyle = hi; dot(L * t - W * 0.05, c * h - W * 0.05, W * 0.05); ctx.fillStyle = col; } }
+        const sp = torso ? [[0.25, -0.4], [0.45, 0.3], [0.7, -0.2], [0.85, 0.45]] : [[0.15, 0.3], [0.38, -0.35], [0.62, 0.3], [0.85, -0.35]];
+        for (const [t, c] of sp) { dot(L * t, c * h, W * (big ? 0.17 : 0.1)); if (big) { ctx.fillStyle = hi; dot(L * t - W * 0.05, c * h - W * 0.05, W * 0.05); ctx.fillStyle = col; } }
         break;
       }
-      case 'eyespots': if (torso) { for (const c of [-0.45, 0.45]) { dot(L * 0.4, c * h, W * 0.16); ctx.fillStyle = hi; dot(L * 0.4, c * h, W * 0.07); ctx.fillStyle = col; } } else dot(L * 0.5, 0, W * 0.12); break;
+      case 'eyespots': if (torso) { for (const c of [-0.45, 0.45]) { dot(L * 0.4, c * h, W * 0.16); ctx.fillStyle = hi; dot(L * 0.4, c * h, W * 0.07); ctx.fillStyle = col; } } else for (const s of at(2, 0.25, 0.75)) dot(s, 0, W * 0.12); break;
       case 'cracks': case 'veins': {
+        // one jagged line along the whole chain, with a branch or two
         const vein = look.mark === 'veins';
-        const j = vein ? 0.18 : 0.3, pts = [];
-        for (let i = 0; i <= 4; i++) pts.push([L * (0.05 + i * 0.22), (i % 2 ? 1 : -1) * h * j * (1 + (i % 3) * 0.3)]);
-        line(pts, lw); if (torso) line([[L * 0.5, pts[2][1]], [L * 0.7, h * 0.75]], lw);
-        if (vein) { ctx.strokeStyle = hi; line(pts.slice(1, 3), lw * 0.7); }
+        const j = vein ? 0.18 : 0.3, n = torso ? 4 : 8, pts = [];
+        for (let i = 0; i <= n; i++) pts.push([L * (0.02 + i * 0.96 / n), (i % 2 ? 1 : -1) * h * j * (1 + (i % 3) * 0.3)]);
+        line(pts, lw);
+        line([[pts[2][0], pts[2][1]], [pts[2][0] + W * 0.6, h * 0.75]], lw);
+        if (!torso) line([[pts[6][0], pts[6][1]], [pts[6][0] + W * 0.5, -h * 0.7]], lw);
+        if (vein) { ctx.strokeStyle = hi; line(pts.slice(1, torso ? 3 : 5), lw * 0.7); }
         break;
       }
-      case 'zigzag': line([[L * 0.08, -h * 0.5], [L * 0.38, h * 0.45], [L * 0.55, -h * 0.25], [L * 0.92, h * 0.5]], lw * 1.5); break;
-      case 'shards': for (const t of torso ? [0.3, 0.65] : [0.55]) poly([[L * t - W * 0.25, -h * 0.5], [L * t + W * 0.35, 0], [L * t - W * 0.25, h * 0.5]]); break;
-      case 'leaves': line([[0, 0], [L, 0]], lw * 0.8); for (const t of torso ? [0.3, 0.6] : [0.5]) for (const sd of [-1, 1]) poly([[L * t, 0], [L * t + W * 0.15, sd * h * 0.45], [L * t + W * 0.4, sd * h * 0.55], [L * t + W * 0.3, sd * h * 0.15]]); break;
-      case 'wisps': for (const t of torso ? [0.25, 0.6] : [0.45]) { ctx.beginPath(); const [x, y] = P(L * t, -h * 0.1); ctx.arc(x, y, W * 0.22, 0.3, 3.6); ctx.lineWidth = lw; ctx.stroke(); } break;
-      case 'diamonds': for (const t of torso ? [0.2, 0.45, 0.7] : [0.35, 0.7]) { const s = L * t, r = W * 0.2; poly([[s - r, 0], [s, -r], [s + r, 0], [s, r]]); } break;
-      case 'scales': for (let i = 0; i < (torso ? 4 : 2); i++) for (let k = -1; k <= 1; k++) { const s = L * (0.2 + i * (torso ? 0.2 : 0.35)) + (k & 1) * W * 0.12, c = k * h * 0.55; ctx.beginPath(); const [x, y] = P(s, c); ctx.arc(x, y, W * 0.16, Math.atan2(ay, ax) - 1.4, Math.atan2(ay, ax) + 1.4); ctx.lineWidth = lw; ctx.stroke(); } break;
-      case 'facets': for (const t of torso ? [0.3, 0.7] : [0.5]) { const s = L * t, r = W * 0.32; line([[s - r, 0], [s, -r * 0.9], [s + r, 0], [s, r * 0.9], [s - r, 0]], lw); line([[s, -r * 0.9], [s, r * 0.9]], lw * 0.7); } break;
-      case 'runes': case 'glyphs': for (const t of torso ? [0.3, 0.68] : [0.5]) { const s = L * t, r = W * 0.22; line([[s - r, -r], [s + r, -r], [s + r, r], [s - r, r], [s - r, -r]], lw); if (look.mark === 'glyphs') dot(s, 0, W * 0.07); else line([[s - r, 0], [s + r * 0.4, 0]], lw); } break;
-      case 'crescents': if (torso) { const [x, y] = P(L * 0.38, 0); ctx.beginPath(); ctx.arc(x, y, W * 0.26, 0, Math.PI * 2); ctx.fill(); ctx.globalCompositeOperation = 'destination-out'; } else line([[L * 0.5, -h * 0.7], [L * 0.62, 0], [L * 0.5, h * 0.7]], lw * 1.3); if (torso) { ctx.globalCompositeOperation = 'source-over'; const [x2, y2] = P(L * 0.38 - W * 0.1, -W * 0.12); ctx.fillStyle = mixHex(col, '#ffffff', 0.7); ctx.beginPath(); ctx.arc(x2, y2, W * 0.08, 0, Math.PI * 2); ctx.fill(); } break;
-      case 'waves': for (let i = 0; i < (torso ? 3 : 2); i++) { const [x, y] = P(L * 0.2, 0); ctx.beginPath(); ctx.arc(x, y, W * (0.3 + i * 0.25), Math.atan2(ay, ax) - 0.7, Math.atan2(ay, ax) + 0.7); ctx.lineWidth = lw; ctx.stroke(); } break;
-      case 'ticks': for (let i = 1; i < (torso ? 6 : 4); i++) line([[L * i / (torso ? 6 : 4), h * 0.25], [L * i / (torso ? 6 : 4), h]], lw); if (torso) { const [x, y] = P(L * 0.35, -h * 0.15); ctx.beginPath(); ctx.arc(x, y, W * 0.18, 0, Math.PI * 2); ctx.lineWidth = lw; ctx.stroke(); line([[L * 0.35, -h * 0.15], [L * 0.27, -h * 0.15]], lw); } break;
+      case 'zigzag': { const n = torso ? 4 : 7, pts = []; for (let i = 0; i < n; i++) pts.push([L * (0.04 + i * 0.92 / (n - 1)), (i % 2 ? 0.45 : -0.45) * h]); line(pts, lw * 1.5); break; }
+      case 'shards': for (const s of torso ? [L * 0.3, L * 0.65] : at(2, 0.28, 0.72)) poly([[s - W * 0.25, -h * 0.5], [s + W * 0.35, 0], [s - W * 0.25, h * 0.5]]); break;
+      case 'leaves': line([[0, 0], [L, 0]], lw * 0.8); for (const s of torso ? [L * 0.3, L * 0.6] : at(3, 0.22, 0.8)) for (const sd of [-1, 1]) poly([[s, 0], [s + W * 0.15, sd * h * 0.45], [s + W * 0.4, sd * h * 0.55], [s + W * 0.3, sd * h * 0.15]]); break;
+      case 'wisps': for (const s of torso ? [L * 0.25, L * 0.6] : at(2, 0.25, 0.7)) { ctx.beginPath(); const [x, y] = P(s, -h * 0.1); ctx.arc(x, y, W * 0.22, 0.3, 3.6); ctx.lineWidth = lw; ctx.stroke(); } break;
+      case 'diamonds': for (const s of torso ? at(3, 0.2, 0.7) : at(4, 0.18, 0.84)) { const r = W * 0.2; poly([[s - r, 0], [s, -r], [s + r, 0], [s, r]]); } break;
+      case 'scales': for (const s0 of at(torso ? 4 : 5, 0.15, 0.85)) for (let k = -1; k <= 1; k++) { const s = s0 + (k & 1) * W * 0.12, c = k * h * 0.55, a = S.ang(s); ctx.beginPath(); const [x, y] = P(s, c); ctx.arc(x, y, W * 0.16, a - 1.4, a + 1.4); ctx.lineWidth = lw; ctx.stroke(); } break;
+      case 'facets': for (const s of torso ? [L * 0.3, L * 0.7] : at(2, 0.25, 0.75)) { const r = W * 0.32; line([[s - r, 0], [s, -r * 0.9], [s + r, 0], [s, r * 0.9], [s - r, 0]], lw); line([[s, -r * 0.9], [s, r * 0.9]], lw * 0.7); } break;
+      case 'runes': case 'glyphs': for (const s of torso ? [L * 0.3, L * 0.68] : at(2, 0.25, 0.75)) { const r = W * 0.22; line([[s - r, -r], [s + r, -r], [s + r, r], [s - r, r], [s - r, -r]], lw); if (look.mark === 'glyphs') dot(s, 0, W * 0.07); else line([[s - r, 0], [s + r * 0.4, 0]], lw); } break;
+      case 'crescents':
+        if (torso) { const [x, y] = P(L * 0.38, 0); ctx.beginPath(); ctx.arc(x, y, W * 0.26, 0, Math.PI * 2); ctx.fill(); const [x2, y2] = P(L * 0.38 - W * 0.1, -W * 0.12); ctx.fillStyle = mixHex(col, '#ffffff', 0.7); ctx.beginPath(); ctx.arc(x2, y2, W * 0.08, 0, Math.PI * 2); ctx.fill(); }
+        else for (const s of at(2, 0.25, 0.75)) line([[s, -h * 0.7], [s + W * 0.12 * 1.2, 0], [s, h * 0.7]], lw * 1.3);
+        break;
+      case 'waves': for (const s0 of torso ? [L * 0.2] : at(2, 0.12, 0.6)) for (let i = 0; i < (torso ? 3 : 2); i++) { const a = S.ang(s0); const [x, y] = P(s0, 0); ctx.beginPath(); ctx.arc(x, y, W * (0.3 + i * 0.25), a - 0.7, a + 0.7); ctx.lineWidth = lw; ctx.stroke(); } break;
+      case 'ticks': for (const s of at(torso ? 5 : 8, 0.12, 0.92)) line([[s, h * 0.25], [s, h]], lw); if (torso) { const [x, y] = P(L * 0.35, -h * 0.15); ctx.beginPath(); ctx.arc(x, y, W * 0.18, 0, Math.PI * 2); ctx.lineWidth = lw; ctx.stroke(); line([[L * 0.35, -h * 0.15], [L * 0.27, -h * 0.15]], lw); } break;
       default: break;
     }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';

@@ -526,6 +526,34 @@ const Game = (() => {
   }
   function initSpirit(f) {
     f.energy = 40; f.bond = f.isPlayer ? 0 : 20; f.weaveT = 0; f.ward = null; f.wardLock = 0;
+    f.spiritFrenzyT = 0; f.frenzyArmed = true;
+  }
+  // Spirit Frenzy: a full spirit bar burns down from 100 to 40 over 5 s for +25% damage,
+  // +15% speed and half-cost powers; it re-arms only once the bar has fallen and refilled
+  const FRENZY_DUR = 5, FRENZY_FLOOR = 40;
+  function startSpiritFrenzy(f) {
+    f.spiritFrenzyT = FRENZY_DUR; f.frenzyArmed = false; f.baseSpeed = f.baseSpeed || f.speed;
+    if (!(f.speedBuffT > 0) && !(f.haste > 0)) f.speed = f.baseSpeed * 1.15;
+    const c = f.center();
+    fx.ring(c.x, c.y, AURA[f.el] || '#ffd27a', 70, 0.35, 5);
+    fx.text(c.x, c.y - 92 * (f.s || 1), 'FRENZY', AURA[f.el] || '#ffd27a', 16, { dur: 0.9 });
+    if (f.isPlayer) { Sfx.frenzy(); hooks.onFrenzy && hooks.onFrenzy(true); }
+  }
+  function endSpiritFrenzy(f) {
+    f.spiritFrenzyT = 0;
+    if (!(f.speedBuffT > 0) && !(f.haste > 0)) f.speed = f.baseSpeed;
+    if (f.isPlayer) hooks.onFrenzy && hooks.onFrenzy(false);
+  }
+  function spiritFrenzyTick(f, dt) {
+    if (!usesEnergy(f) || !f.alive) { if (f.spiritFrenzyT > 0) endSpiritFrenzy(f); return; }
+    if (f.spiritFrenzyT > 0) {
+      f.spiritFrenzyT -= dt;
+      if (f.energy > FRENZY_FLOOR) f.energy = Math.max(FRENZY_FLOOR, f.energy - (ENERGY_MAX - FRENZY_FLOOR) / FRENZY_DUR * dt);
+      if (f.spiritFrenzyT <= 0) endSpiritFrenzy(f);
+      return;
+    }
+    if (f.energy < ENERGY_MAX - 0.5) f.frenzyArmed = true;
+    else if (f.frenzyArmed) startSpiritFrenzy(f);
   }
   function initBreak(e) {
     const base = BRK_BASE[e.kind] || 50;
@@ -595,7 +623,7 @@ const Game = (() => {
         if (att.brkMax) { att.brk = Math.min(att.brkMax, att.brk + att.brkMax * 0.45); att.brkT = 2.5; if (att.brk >= att.brkMax) breakFoe(att); }
         att.status.shock = Math.max(att.status.shock, 0.6);
       }
-      gainEnergy(t, 22); gainBond(t, 14);
+      gainEnergy(t, 20); gainBond(t, 14);
       fx.ring(c.x, c.y, '#fff3c4', 110, 0.35, 10); fx.sigil(c.x, c.y, '#fff3c4', 64, 0.45); fx.stars(o.px, o.py, '#fff3c4', 8, 380);
       fx.text(c.x, c.y - 110, 'PERFECT WARD', '#fff3c4', 24, { dur: 0.9 });
       slowmo = Math.max(slowmo, 0.22); hitstop = Math.max(hitstop, 0.06); Sfx.shield(); Sfx.zap();
@@ -665,7 +693,7 @@ const Game = (() => {
       if (dist(c.x, c.y, ec.x, ec.y) < 600 || e === att) e.timeSlow = Math.max(e.timeSlow || 0, dur * (e.kind === 'boss' ? 0.55 : 1));
     }
     if (f.steps < stepMax(f)) f.steps++;
-    gainEnergy(f, 15); gainBond(f, 8);
+    gainEnergy(f, 13.5); gainBond(f, 8);
     f.counterT = 1.6;
     fx.ring(c.x, c.y, '#c9f3ff', 180, 0.45, 8); fx.sigil(c.x, c.y, '#c9f3ff', 80, 0.5);
     fx.text(c.x, c.y - 120, 'PERFECT STEP', '#c9f3ff', 26, { dur: 1 });
@@ -800,7 +828,7 @@ const Game = (() => {
     f.maxHp = Math.round(R.baseHp * R.mods.hpMul);
     f.hp = Math.max(1, Math.min(f.maxHp, frac * f.maxHp));
     f.baseSpeed = R.baseSpeed * R.mods.speedMul;
-    if (!(f.haste > 0) && !(f.speedBuffT > 0)) f.speed = f.baseSpeed;
+    if (!(f.haste > 0) && !(f.speedBuffT > 0)) f.speed = f.baseSpeed * (f.spiritFrenzyT > 0 ? 1.15 : 1);
     f.steps = Math.min(stepMax(f), (f.steps || 0) + R.mods.steps);
   }
   function riftFloorCleared() {
@@ -888,7 +916,7 @@ const Game = (() => {
         if (f.bond < BOND_MAX) { if (f.isPlayer) Sfx.denied(); return false; }
       } else if (mv.cost) {
         woven = f.weaveT > 0;
-        const cost = mv.cost * (woven ? 0.5 : 1) * (f.isPlayer ? RM().costMul : 1);
+        const cost = mv.cost * (woven ? 0.5 : 1) * (f.spiritFrenzyT > 0 ? 0.5 : 1) * (f.isPlayer ? RM().costMul : 1);
         if (f.energy < cost) { if (f.isPlayer) { Sfx.denied(); hooks.onNoEnergy && hooks.onNoEnergy(); } return false; }
         f.energy -= cost;
         if (woven) f.weaveT = 0;
@@ -1759,6 +1787,8 @@ const Game = (() => {
     if (!t.alive) { const k = o.knock * 0.9; t.impulse(o.idx, o.dirX * k, (o.dirY - o.lift) * k, 0.6); return; }
     if (t.stepIT > 0 && att !== t && !o.linked) { if (!o.quiet) perfectStep(t, att); return; }
     if (t.invuln > 0) return;
+    // a flying Skyfang barely lifts: a combo must never punt it up out of reach
+    if (t.kind === 'flyer' && t.flying) o = Object.assign({}, o, { lift: (o.lift || 0) * 0.35, dirY: Math.max(o.dirY || 0, -0.25) });
     if (t.ward) { o = Object.assign({}, o); if (wardHit(att, t, o) === 'blocked') return; }
     if (t.counter && att && att !== t && t.counter(att, o)) return;   // counter stances (the Mantis)
     const enemyTarget = t.team === 'enemy';
@@ -1766,6 +1796,7 @@ const Game = (() => {
     let dmg = o.dmg;
     if (att) dmg *= att.isPlayer ? pStats.dmgMul : att.ai && att.ai.rv ? att.ai.rv.dmgMul : att.ai ? att.ai.stats.dmgMul * (att.kind === 'boss' ? 0.5 : 0.66) : 1;   // enemy hit scaling (bosses much gentler)
     if (att && att.pact > 0) dmg *= att.pactMul;
+    if (att && att.spiritFrenzyT > 0) dmg *= 1.25;   // Spirit Frenzy
     if (o.el === 'tempo') dmg *= 1.25;   // Tempo hits 25% harder across its whole kit (incl. the rhythm finale)
     if (o.crit) dmg *= 2;
     let counter = false;
@@ -1867,7 +1898,7 @@ const Game = (() => {
     }
     // charge: basic hits feed spirit energy, every hit feeds the bond
     if (att && att !== t && att.energy != null && dmg > 0 && !o.noGain) {
-      if (o.slot === 'main') gainEnergy(att, ((o.mv && o.mv.gain) || 7) * (att.isPlayer ? RM().energyGain : 1));
+      if (o.slot === 'main') gainEnergy(att, ((o.mv && o.mv.gain) || 7) * 0.85 * (att.isPlayer ? RM().energyGain : 1));
       if (o.slot !== 'ult') gainBond(att, Math.min(12, dmg * (att.isPlayer ? 0.32 : 0.22)));
     }
     if (t.isPlayer && dmg > 0) gainBond(t, Math.min(6, dmg * 0.15));   // taking hits builds a little bond too
@@ -2065,7 +2096,7 @@ const Game = (() => {
       // finishing a Broken foe purifies it: the soul goes free and rewards the tamer
       fx.text(c.x, c.y - 130, 'PURIFIED', '#bff7ff', 26, { dur: 1.1 });
       fx.soul(c.x - 20, c.y - 30, '#ffffff', 14); fx.soul(c.x + 20, c.y - 20, '#ffffff', 10);
-      gainEnergy(att, 20); gainBond(att, 12); flowGain(25);
+      gainEnergy(att, 18); gainBond(att, 12); flowGain(25);
       if (RM().purifyHeal) heal(att, att.maxHp * RM().purifyHeal);
       if (run) { run.purified = (run.purified || 0) + 1; grantEssence(1, clamp(c.x, 60, W - 60), clamp(c.y - 120, 60, H - 60)); }
       hooks.onPurify && hooks.onPurify();
@@ -3652,10 +3683,11 @@ const Game = (() => {
         c.fillStyle = rgba('#ff5a3a', 0.08); c.fill(); c.restore();
       }
       if (e.kind === 'stalker' && e.alive && e.veil < 0.5) {
-        // the faint shimmer of a veiled Shade: a pair of red eyes
+        // the faint tell of a veiled Shade: its mask's seam smoulders red, flickering
         const hd = e.head();
         c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = rgba('#ff4d5e', 0.35 + Math.sin(time * 3 + e.root.x) * 0.15);
-        c.fillRect(hd.x - 6, hd.y - 2, 3, 3); c.fillRect(hd.x + 3, hd.y - 2, 3, 3); c.restore();
+        const fl = Math.sin(time * 11 + e.root.x) > 0 ? 1 : 0;
+        c.fillRect(hd.x - 1 + fl, hd.y - 9, 3, 7); c.fillRect(hd.x + fl, hd.y - 2, 3, 9); c.restore();
       }
       const A = e.action;
       if (A && !A.fired && A.move.id === 'shade_lunge') {
@@ -3789,6 +3821,7 @@ const Game = (() => {
 
   /* --------------------------------------------------------------- AI */
   function groundAt(x, y, tol) { return islands.find(i => x >= i.left && x <= i.right && Math.abs(i.top - y) < tol); }
+  function islandsTop() { let t = H; for (const i of islands) t = Math.min(t, i.top); return t; }
   function platformBelow(x, y, maxDrop, except) { return islands.filter(i => i !== except && x >= i.left && x <= i.right && i.top > y + 8 && i.top - y < maxDrop).sort((a, b) => a.top - b.top)[0]; }
   function nearestIsland(x) { return islands.slice().sort((a, b) => Math.abs(clamp(x, a.left, a.right) - x) - Math.abs(clamp(x, b.left, b.right) - x))[0]; }
 
@@ -4060,6 +4093,12 @@ const Game = (() => {
         const A = e.action, show = !e.alive || e.revealT > 0 || e.brokenT > 0 || (A && A.move.id === 'shade_lunge') || (player && Math.abs(player.root.x - e.root.x) < 120 && Math.abs(player.root.y - e.root.y) < 100);
         e.veil += ((show ? 1 : 0.1) - e.veil) * Math.min(1, dt * (show ? 12 : 3));
       }
+      // safety net: nothing may hang far above the arena out of reach for long
+      if (e.alive && e.kind !== 'boss' && !(e.kind === 'flyer' && e.flying)) {
+        const top = islandsTop();
+        if (e.root.y < top - 420 && e.root.vy > -200) { e.highT = (e.highT || 0) + dt; if (e.highT > 1.5) e.root.vy = Math.max(e.root.vy, 520); }
+        else e.highT = 0;
+      }
       if (e.kind === 'flyer' && e.alive) {
         const r = e.root;
         if (e.mode !== 'active') { if (e.groundT <= 0) groundFlyer(e, 2.2); }
@@ -4239,6 +4278,9 @@ const Game = (() => {
     if (e.alive) kill(e, null, 0, -300, P.PELVIS);
   }
   // Skyfang: hover above and to the side, telegraph a dive along a line, strike through, climb back up
+  // a Skyfang's body (root) floats between these heights above the ground under the hero:
+  // the hero's single jump lifts its chest ~290 px, so a jump-swing always connects
+  const FLY_BAND_HI = 170, FLY_BAND_LO = 110;
   function flyerAI(e, dt) {
     const ai = e.ai, me = e.root, F = ai.fly;
     ai.nav = null;
@@ -4253,9 +4295,17 @@ const Game = (() => {
       me.vx += (dx / L * v - me.vx) * Math.min(1, dt * 5); me.vy += (dy / L * v - me.vy) * Math.min(1, dt * 5);
       e.input.x = clamp(me.vx / e.speed, -1, 1);
     };
+    // the hover band hangs off the GROUND under the hero, never off the hero's live height, so a
+    // jump no longer drags it upward: its body always sits where one jump plus a swing reaches
+    const pr = player.root;
+    const gIsl = (pr.grounded && pr.plat) || platformBelow(pr.x, pr.y - 10, 1400);
+    const gy = gIsl ? gIsl.top : Math.min(pr.y, H - 120);
+    const bandTop = gy - FLY_BAND_HI, bandLow = gy - FLY_BAND_LO;
+    if (me.y < bandTop - 20) F.highT = (F.highT || 0) + dt; else F.highT = 0;
+    if (F.highT > 1.2) { me.vy = Math.max(me.vy, 260); }   // drifted out of reach: sink back into the band
     if (F.mode === 'rise' || F.mode === 'down') { F.mode = 'hover'; F.t = 0; F.hold = rand(1.8, 2.8) * lerp(1.2, 0.8, Math.min(ai.d, 1)); }
     if (F.mode === 'hover') {
-      const tx = clamp(pc.x + F.side * 200, 80, W - 80), ty = Math.max(110, pc.y - 220 + Math.sin(F.t * 3) * 18);
+      const tx = clamp(pc.x + F.side * 200, 80, W - 80), ty = clamp(lerp(bandTop, bandLow, 0.5) + Math.sin(F.t * 3) * 14, Math.max(110, bandTop), bandLow);
       steer(tx, ty, e.speed);
       e.facing = pc.x >= me.x ? 1 : -1;
       if (F.t > F.hold && !e.action && Math.hypot(pc.x - me.x, pc.y - me.y) < 520) { F.mode = 'tele'; F.t = 0; F.tx = pc.x + player.root.vx * 0.2; F.ty = pc.y; Sfx.denied(); }
@@ -4274,10 +4324,11 @@ const Game = (() => {
       }
       if (!e.dash || F.t > 1) { F.mode = 'climb'; F.t = 0; F.side = -F.side; }
     } else if (F.mode === 'climb') {
-      steer(me.x + F.side * 120, pc.y - 260, e.speed * 1.2);
+      steer(me.x + F.side * 120, Math.max(110, bandTop), e.speed * 1.2);
       if (F.t > 0.7) { F.mode = 'hover'; F.t = 0; F.hold = rand(1.6, 2.6) * lerp(1.2, 0.8, Math.min(ai.d, 1)); }
     }
     me.x = clamp(me.x, 40, W - 40);
+    if (F.mode !== 'dive' && me.y < bandTop - 40) me.y = lerp(me.y, bandTop - 40, Math.min(1, dt * 6));   // hard ceiling
     return true;
   }
   // Great Spirit, phase two on: rift sigils open under the hero and across the altar
@@ -5182,7 +5233,7 @@ const Game = (() => {
       if (f.gone) continue;
       if (f.tagCd > 0) f.tagCd -= dt;
       if (!f.isPlayer) f.comboT = Math.max(0, (f.comboT || 0) - dt);
-      if (f.energy != null) { wardTick(f, dt); if (state === 'play' && !f.ward) gainEnergy(f, (f.energyRegen || 3) * dt); }
+      if (f.energy != null) { wardTick(f, dt); spiritFrenzyTick(f, dt); if (state === 'play' && !f.ward && !(f.spiritFrenzyT > 0)) gainEnergy(f, (f.energyRegen || 2.4) * dt); }
       stepTick(f, dt);
       if (f.guardT > 0) f.guardT -= dt;
       if (f.timeSlow > 0) { f.timeSlow -= dt; if (Math.random() < dt * 10) { const q = f.center(); fx.add({ kind: 'ring', x: q.x, y: q.y, color: '#c9f3ff', size: 50, life: 0.3, width: 2 }); } }
@@ -5191,7 +5242,7 @@ const Game = (() => {
       if (f.slowT > 0) f.slowT -= dt;
       if (f.markT > 0) f.markT -= dt;
       if (f.exposed > 0) f.exposed -= dt;
-      if (f.speedBuffT > 0) { f.speedBuffT -= dt; if (f.speedBuffT <= 0) f.speed = f.baseSpeed; }
+      if (f.speedBuffT > 0) { f.speedBuffT -= dt; if (f.speedBuffT <= 0) f.speed = f.baseSpeed * (f.spiritFrenzyT > 0 ? 1.15 : 1); }
       if (f.brkMax) {
         f.brkImmune = Math.max(0, f.brkImmune - dt);
         if (f.brokenT > 0) {
@@ -5206,7 +5257,7 @@ const Game = (() => {
         f.haste -= dt;
         for (const k in f.cds) if (f.cds[k] > 0 && f.cds[k] < 900) f.cds[k] -= dt;   // cooldowns run twice as fast
         if (Math.random() < dt * 25) { const q = f.center(); fx.add({ x: q.x - f.facing * rand(10, 30), y: q.y + rand(-40, 40), vx: -f.facing * rand(80, 200), color: pick(['#ffe9a8', '#ffffff']), size: rand(3, 6), life: 0.3 }); }
-        if (f.haste <= 0) f.speed = f.baseSpeed;
+        if (f.haste <= 0) f.speed = f.baseSpeed * (f.spiritFrenzyT > 0 ? 1.15 : 1);
       }
       if (f.stopT > 0) {
         f.stopT -= dt;
@@ -6773,8 +6824,8 @@ const Game = (() => {
       hp: Math.max(0, player.hp), maxHp: player.maxHp, shield: player.shield, el: player.el, elIdx: player.elIdx, loadout: player.loadout,
       swap: player.swapT / SWAP_CD,
       moves: kit.map(mv => ({ mv, left: player.cds[mv.id] || 0, full: mv.cd * (mv.slot !== 'main' && mv.slot !== 'ult' ? pStats.cdMul : 1),
-        cost: mv.slot === 'ult' ? 0 : (mv.cost || 0) * (player.weaveT > 0 ? 0.5 : 1) * RM().costMul })),
-      energy: player.energy || 0, energyMax: ENERGY_MAX, bond: player.bond || 0, bondMax: BOND_MAX, weave: player.weaveT > 0,
+        cost: mv.slot === 'ult' ? 0 : (mv.cost || 0) * (player.weaveT > 0 ? 0.5 : 1) * (player.spiritFrenzyT > 0 ? 0.5 : 1) * RM().costMul })),
+      energy: player.energy || 0, energyMax: ENERGY_MAX, bond: player.bond || 0, bondMax: BOND_MAX, weave: player.weaveT > 0, frenzy: player.spiritFrenzyT > 0,
       ward: player.ward ? (player.ward.t <= PERFECT_WINDOW * RM().parryWin ? 2 : 1) : player.wardLock > 0 ? -1 : 0,
       steps: player.steps || 0, stepMax: stepMax(player), stepCharge: player.steps < stepMax(player) ? 1 - player.stepCd / (STEP_RECHARGE * RM().stepCd) : 1, counter: player.counterT > 0,
       flow: { rank: flowRank(), frac: flow.pts > 0 ? (flow.pts % 100) / 100 : 0, pts: flow.pts, idle: flow.idle },

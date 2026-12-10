@@ -127,6 +127,7 @@ const Sfx = (() => {
   function win() { if (!ensure()) return; [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 'triangle', 0.15, 1, i * 0.1)); }
   function lose() { if (!ensure()) return; [392, 330, 262, 196].forEach((f, i) => tone(f, 0.4, 'triangle', 0.14, 0.98, i * 0.14)); }
   function unlock() { if (!ensure()) return; [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.5, 'sine', 0.12, 1, i * 0.07)); }
+  function frenzy() { if (!ensure()) return; noise(0.5, 0.3, 1800, 'bandpass', 0.6, 0, 0.5); tone(110, 0.5, 'sawtooth', 0.08, 2.2); [440, 660, 880].forEach((f, i) => tone(f, 0.25, 'triangle', 0.07, 1.25, 0.05 + i * 0.05)); }
   function denied() { if (!ensure()) return; tone(160, 0.12, 'square', 0.05, 0.8); }
 
   /* ------------------------------------------------------------- music */
@@ -246,7 +247,7 @@ const Sfx = (() => {
   return {
     beat, note, chord, ensure, swing, cast, impact, dash, count, whoosh, splash, rumble, shield, heal, blink, charge, rift, thorns, freeze,
     telegraph, portal, ringout, swap, thud, zap, boom, hurt, kill, jump, pickup, beam, thunder, click,
-    win, lose, unlock, denied, setRealm, setSfx, setMusic, setMusicPaused, suspend,
+    win, lose, unlock, frenzy, denied, setRealm, setSfx, setMusic, setMusicPaused, suspend,
     get state() { return { ctx: ac ? ac.state : 'none', music: !!(soundtrack && !soundtrack.paused), failed: soundtrackFailed, musicOn, sfxOn, musicPaused }; },
   };
 })();

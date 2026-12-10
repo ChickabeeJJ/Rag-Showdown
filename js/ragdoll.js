@@ -41,11 +41,32 @@ class Fighter {
     const key = col + Fighter.SUN.rim;
     let R = Fighter._ramps.get(key);
     if (!R) {
-      R = { dark: mixHex(col, '#2a2450', 0.36), hi: mixHex(col, '#fff6e0', 0.45), rim: mixHex(col, Fighter.SUN.rim, 0.7) };
+      // a hue-shifted ramp: shadows cool toward violet, lights warm toward cream, and a reflected
+      // bounce that picks up the realm's rim light on the shadow side
+      const dark = mixHex(col, '#2a2450', 0.36);
+      R = { dark, core: mixHex(col, '#1d1838', 0.5), half: mixHex(col, '#4a4072', 0.16), hi: mixHex(col, '#fff6e0', 0.45),
+        rim: mixHex(col, Fighter.SUN.rim, 0.7), bounce: mixHex(dark, Fighter.SUN.rim, 0.32) };
       if (Fighter._ramps.size > 400) Fighter._ramps.clear();
       Fighter._ramps.set(key, R);
     }
     return R;
+  }
+  // one lit pass over a limb bone (A→B, width W0, light direction lx,ly), shared by the in-game
+  // fighters and the shop mannequin. Across the limb, from the lit side: a short soft highlight,
+  // the base tone, a halftone, the core shadow, then a thin reflected light at the shadow edge.
+  static limbPass(ctx, ax, ay, bx, by, W0, col, lx, ly, pass) {
+    let nx = -(by - ay), ny = bx - ax; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    if (nx * lx + ny * ly < 0) { nx = -nx; ny = -ny; }
+    const R = Fighter.ramp(col);
+    let c, wd, o, t0 = 0, t1 = 1;
+    if (pass === 1) { c = R.half; wd = W0 * 0.72; o = W0 * 0.14; }
+    else if (pass === 2) { c = col; wd = W0 * 0.5; o = W0 * 0.25; }
+    else if (pass === 3) { if (W0 <= 7) return; c = R.core; wd = W0 * 0.17; o = -W0 * 0.29; }
+    else if (pass === 4) { if (W0 <= 8 || nl < W0 * 0.6) return; c = R.bounce; wd = W0 * 0.11; o = -W0 * 0.45; }
+    else { if (W0 <= 7 || nl < W0 * 0.9) return; c = R.hi; wd = W0 * 0.16; o = W0 * 0.3; t0 = 0.2; t1 = 0.55; }
+    ctx.strokeStyle = c; ctx.lineWidth = wd;
+    const dx = bx - ax, dy = by - ay;
+    ctx.beginPath(); ctx.moveTo(ax + dx * t0 + nx * o, ay + dy * t0 + ny * o); ctx.lineTo(ax + dx * t1 + nx * o, ay + dy * t1 + ny * o); ctx.stroke();
   }
   constructor(o) {
     this.s = o.scale || 1;
@@ -834,6 +855,8 @@ class Fighter {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     if (this.cape) this.drawCape(ctx);
     if (!this.isPlayer && HOST_KINDS.has(this.kind)) this.drawHostBack(ctx, time);
+    const frz = this.spiritFrenzyT > 0 && this.alive && this.el !== 'none' && !(this.stopT > 0);
+    if (frz) this.drawFrenzyBack(ctx, time, fade);
 
     const fl = this.flash;
     const stopped = this.stopT > 0;   // Chrono's Time Stop: drained of all colour
@@ -842,7 +865,9 @@ class Fighter {
     // an open foe (it whiffed) flickers dim: the punish window, readable at a glance
     const open = this.whiffT > 0 && Math.floor(time * 12) % 2 === 0;
     const wl = Math.max(fl, shimmer);
-    const body = wl > 0 ? mixHex(baseBody, '#ffffff', wl) : open ? mixHex(baseBody, '#3a3656', 0.4) : baseBody;
+    const body0 = wl > 0 ? mixHex(baseBody, '#ffffff', wl) : open ? mixHex(baseBody, '#3a3656', 0.4) : baseBody;
+    // Spirit Frenzy: the skin warms toward the spirit's light, pulsing
+    const body = frz && wl <= 0 ? mixHex(body0, AURA[this.el], 0.14 + Math.sin(time * 9) * 0.05) : body0;
     const shade = wl > 0 ? mixHex(baseShade, '#ffffff', wl) : baseShade;
     // key light from the realm's sun, a realm-tinted rim on the far side
     const ch = pts[P.NECK], SUN = Fighter.SUN;
@@ -866,20 +891,22 @@ class Fighter {
       ctx.beginPath();
       for (const [a, b, w] of list) Looks.capsule(ctx, pt(a), pt(b), w * s / 2);
       ctx.clip();
-      for (let pass = 1; pass < 4; pass++) {
-        for (const [a, b, w, col] of list) {
-          const A = pt(a), B = pt(b), W0 = w * s, R = Fighter.ramp(col);
-          let nx = -(B.y - A.y), ny = B.x - A.x; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-          if (nx * lx + ny * ly < 0) { nx = -nx; ny = -ny; }
-          let c, wd, o;
-          if (pass === 1) { c = col; wd = W0 * 0.7; o = W0 * 0.14; }
-          else if (pass === 2) { if (W0 <= 7 || nl < W0 * 0.6) continue; c = R.hi; wd = W0 * 0.24; o = W0 * 0.3; }
-          else { if (W0 <= 8 || nl < W0 * 0.6) continue; c = R.rim; wd = W0 * 0.16; o = -W0 * 0.4; }
-          ctx.strokeStyle = c; ctx.lineWidth = wd;
-          ctx.beginPath(); ctx.moveTo(A.x + nx * o, A.y + ny * o); ctx.lineTo(B.x + nx * o, B.y + ny * o); ctx.stroke();
+      for (let pass = 1; pass < 6; pass++) {
+        for (const [a, b, w, col] of list) { const A = pt(a), B = pt(b); Fighter.limbPass(ctx, A.x, A.y, B.x, B.y, w * s, col, lx, ly, pass); }
+        // the spirit's markings sit on the skin, under the form shadow and highlight;
+        // marked per body chain (torso; shoulder-elbow-hand; hip-knee-foot), so patterns run
+        // unbroken across the joints
+        if (pass === 2 && marked && role) {
+          let ch = null;
+          const flush = () => { if (ch) Looks.mark(ctx, ch.pts, ch.w * s, 'limb', this.el, u, role === 'back'); ch = null; };
+          for (const it of list) {
+            if (!it[4]) { flush(); continue; }
+            if (it[4] === 'torso') { flush(); Looks.mark(ctx, [pt(it[0]), pt(it[1])], it[2] * s, 'torso', this.el, u, role === 'back'); continue; }
+            if (ch && ch.last === it[0]) { ch.pts.push(pt(it[1])); ch.w = Math.min(ch.w, it[2]); ch.last = it[1]; }
+            else { flush(); ch = { pts: [pt(it[0]), pt(it[1])], w: it[2], last: it[1] }; }
+          }
+          flush();
         }
-        // the spirit's markings sit on the skin, under the highlight and rim
-        if (pass === 1 && marked && role) for (const it of list) if (it[4]) Looks.mark(ctx, pt(it[0]), pt(it[1]), it[2] * s, it[4], this.el, u, role === 'back');
       }
       ctx.restore();
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -903,6 +930,13 @@ class Fighter {
     ctx.beginPath(); ctx.arc(pts[P.BHAND].x, pts[P.BHAND].y, 5.3 * s, 0, TAU); ctx.fill();
     // torso and front leg, lit as one piece
     segs([[1, 2, 22, body, 'torso'], [2, 7, 13.5, body, 'upper'], [7, 8, 11.5, body, 'lower']], 'front');
+    // ambient occlusion on the torso: a soft contact shadow under the chin, clipped to the torso
+    const aoTorso = draw => {
+      if (!shaded || this.kind === 'mite') return;
+      ctx.save(); ctx.beginPath(); Looks.capsule(ctx, pts[1], pts[2], 11 * s); ctx.clip();
+      ctx.globalAlpha = fade * 0.24; ctx.fillStyle = Fighter.ramp(body).core; draw(); ctx.restore();
+    };
+    aoTorso(() => { const n = pts[P.NECK], h = pts[P.HEAD]; ctx.beginPath(); ctx.ellipse(n.x + (n.x - h.x) * 0.1, n.y + 1 * s, 8 * s, 3.5 * s, 0, 0, TAU); ctx.fill(); });
     // head: rounded block
     const hd = pts[P.HEAD];
     ctx.fillStyle = body;
@@ -913,15 +947,15 @@ class Fighter {
         const R = Fighter.ramp(body);
         ctx.save();
         ctx.beginPath(); ctx.roundRect(hd.x - hr, hd.y - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fillStyle = R.dark; ctx.fill(); ctx.clip();
-        ctx.fillStyle = body; ctx.beginPath(); ctx.roundRect(hd.x - hr * 0.86 + lx * hr * 0.2, hd.y - hr * 0.9 + ly * hr * 0.2, hr * 1.72, hr * 1.8, hr * 0.7); ctx.fill();
-        ctx.fillStyle = R.hi; ctx.beginPath(); ctx.arc(hd.x + lx * hr * 0.62, hd.y + ly * hr * 0.62, hr * 0.3, 0, TAU); ctx.fill();
-        ctx.strokeStyle = R.rim; ctx.lineWidth = hr * 0.22;
+        ctx.fillStyle = R.half; ctx.beginPath(); ctx.roundRect(hd.x - hr * 0.92 + lx * hr * 0.12, hd.y - hr * 0.96 + ly * hr * 0.12, hr * 1.84, hr * 1.92, hr * 0.75); ctx.fill();
+        ctx.fillStyle = body; ctx.beginPath(); ctx.roundRect(hd.x - hr * 0.74 + lx * hr * 0.3, hd.y - hr * 0.78 + ly * hr * 0.3, hr * 1.48, hr * 1.56, hr * 0.62); ctx.fill();
+        ctx.fillStyle = R.hi; ctx.beginPath(); ctx.arc(hd.x + lx * hr * 0.6, hd.y + ly * hr * 0.6, hr * 0.2, 0, TAU); ctx.fill();
+        ctx.strokeStyle = R.bounce; ctx.lineWidth = hr * 0.16;
         const ra = Math.atan2(-ly, -lx);
         ctx.beginPath(); ctx.arc(hd.x, hd.y, hr * 0.98, ra - 0.7, ra + 0.7); ctx.stroke();
         ctx.restore();
       } else { ctx.beginPath(); ctx.roundRect(hd.x - hr, hd.y - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fill(); }
     }
-    if (tamer) this.drawFace(ctx, hd, hr, time);
     this.drawHeadgear(ctx, hd, time);
     // front arm on top
     segs([[1, 3, 11, body, 'upper'], [3, 4, 9.5, body, 'lower']], 'front');
@@ -937,39 +971,104 @@ class Fighter {
       ctx.globalCompositeOperation = 'source-over';
     }
 
+    if (frz) this.drawFrenzyFront(ctx, time, fade);
     this.drawStatus(ctx, time, fade, seg, hd, hr);
     ctx.globalAlpha = 1;
   }
 
-  // a pixel face for spirit tamers: eyes built from whole buffer pixels (u = one pixel in world
-  // units), with a highlight, a blink, and expressions for attacking, hurt and knocked out
-  drawFace(ctx, hd, hr, time) {
-    const T = ctx.getTransform(), u = 1 / (Math.hypot(T.a, T.b) || 1), f = this.facing;
-    const q = v => Math.round(v / u) * u;
-    const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(q(x), q(y), w * u, h * u); };
-    const ink = '#1a1426', ey = hd.y + hr * 0.02;
-    // each spirit gives its tamer a different eye shape; fierce spirits light the eyes up
-    const look = typeof Looks !== 'undefined' ? Looks.get(this.el) : { eyes: 'round' };
-    const iris = look.glow && !(this.stopT > 0) ? (ELEMENT_BY_ID[this.el] ? ELEMENT_BY_ID[this.el].color : ink) : ink;
-    const eyes = [hd.x + f * hr * 0.12, hd.x + f * hr * 0.62];
-    const st = this.mode === 'dead' ? 'ko' : (this.mode === 'tumble' || this.flash > 0.35) ? 'hurt' : this.action ? 'fight' : 'idle';
-    const blink = st === 'idle' && ((time + (this.seedT || (this.seedT = Math.random() * 5))) % 3.6) < 0.12;
-    for (let k = 0; k < 2; k++) {
-      const ex = eyes[k] - u;
-      if (st === 'ko') { px(ex - u, ey - u, 1, 1, ink); px(ex + u, ey - u, 1, 1, ink); px(ex, ey, 1, 1, ink); px(ex - u, ey + u, 1, 1, ink); px(ex + u, ey + u, 1, 1, ink); }
-      else if (st === 'hurt') { const d = (k ? 1 : -1) * f; px(ex - u, ey, 3, 1, ink); px(ex + d * u, ey - u, 1, 1, ink); px(ex + d * u, ey + u, 1, 1, ink); }
-      else if (blink) px(ex - u, ey + u, 3, 1, ink);
-      else if (st === 'fight') {
-        px(ex, ey, 2, 2, ink); px(ex + (f > 0 ? u : 0), ey, 1, 1, '#ffffff');
-        const inner = k === 0 ? f : -f;   // brows slope down toward the nose
-        px(ex - u, ey - 2 * u - (inner < 0 ? u : 0), 2, 1, ink); px(ex + u, ey - 2 * u - (inner > 0 ? u : 0), 2, 1, ink);
-      } else if (look.eyes === 'slit') { px(ex, ey - u, 2, 3, iris); px(ex + (f > 0 ? u : 0), ey - u, 1, 3, ink); }
-      else if (look.eyes === 'sharp') { px(ex, ey, 2, 2, iris); px(ex + (f > 0 ? u : 0), ey, 1, 1, '#ffffff'); const inn = k === 0 ? f : -f; px(ex - u, ey - u - (inn > 0 ? u : 0), 2, 1, ink); px(ex + u, ey - u - (inn < 0 ? u : 0), 2, 1, ink); }
-      else if (look.eyes === 'sleepy') { px(ex - u, ey - u, 4, 1, ink); px(ex, ey, 2, 1, iris); }
-      else { px(ex, ey - u, 2, 3, iris); px(ex + (f > 0 ? u : 0), ey - u, 1, 1, '#ffffff'); }
+  // Spirit Frenzy, behind the body: a pulsing halo, after-images trailing the motion and pixel
+  // flames licking up off the shoulders, back and head. Light goes through the additive glow
+  // layer; the flame tongues are solid so the pixel pass gives them a lit outline.
+  drawFrenzyBack(ctx, time, fade) {
+    const s = this.s, pts = this.pts, col = AURA[this.el] || '#ffb347';
+    const ramp = Fighter.ramp ? Fighter.ramp(col) : null;
+    const deep = ramp ? ramp.dark : mixHex(col, '#200818', 0.55), core = mixHex(col, '#fff6d8', 0.6);
+    const nk = pts[P.NECK], pv = pts[P.PELVIS], hd = pts[P.HEAD];
+    const cx = (nk.x + pv.x) / 2, cy = (nk.y + pv.y) / 2;
+    const pulse = 0.5 + Math.sin(time * 7) * 0.5, end = Math.min(1, this.spiritFrenzyT / 0.6);
+    const bones = [[0, 1], [1, 2], [1, 3], [3, 4], [1, 5], [5, 6], [2, 7], [7, 8], [2, 9], [9, 10]];
+    // after-images: the last few poses, kept while moving
+    const tr = this._frzTrail || (this._frzTrail = []);
+    const sp = Math.hypot(this.root.vx || 0, this.root.vy || 0);
+    if (!this._frzLast || time - this._frzLast > 0.045) {
+      this._frzLast = time;
+      if (sp > 160) tr.unshift(pts.map(p => ({ x: p.x, y: p.y })));
+      else tr.pop();
+      if (tr.length > 4) tr.length = 4;
     }
-    if (st === 'fight') px(hd.x + f * hr * 0.38 - u, ey + hr * 0.5, 3, 1, ink);
-    else if (st === 'hurt' || st === 'ko') px(hd.x + f * hr * 0.38 - u, ey + hr * 0.45, 2, 2, ink);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = fade * end;
+    Glow.draw(ctx, col, cx, cy, (96 + pulse * 16) * s, 0.12 + pulse * 0.06);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    tr.forEach((q, i) => {
+      ctx.globalAlpha = fade * end * (0.16 - i * 0.035);
+      ctx.strokeStyle = col; ctx.lineWidth = 9 * s;
+      ctx.beginPath();
+      for (const [a, b] of bones) { ctx.moveTo(q[a].x, q[a].y); ctx.lineTo(q[b].x, q[b].y); }
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(q[0].x, q[0].y, 10 * s, 0, TAU); ctx.fillStyle = col; ctx.fill();
+    });
+    ctx.restore();
+    // a soft aura hugging the silhouette (pure light: it lands on the additive layer)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.globalAlpha = fade * end * (0.16 + pulse * 0.08);
+    ctx.strokeStyle = col; ctx.lineWidth = 30 * s;
+    ctx.beginPath();
+    for (const [a, b] of bones) { ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); }
+    ctx.stroke();
+    ctx.restore();
+    // flame tongues: narrow, separate, leaning outward from the shoulders, back and crown and
+    // flickering in height, so they read as fire rather than a cloak
+    ctx.save();
+    ctx.globalAlpha = fade * end;
+    const roots = [[hd, 0, 0, 1.25], [hd, -9, -0.45, 0.95], [hd, 9, 0.45, 1], [nk, -13, -0.8, 0.85], [nk, 13, 0.8, 0.9], [nk, -6, -0.25, 0.7], [nk, 7, 0.3, 0.75]];
+    roots.forEach(([p, ox, lean, k], i) => {
+      const ph = time * (6 + i * 0.9) + i * 2.1;
+      const h = (30 + Math.sin(ph) * 10 + Math.sin(ph * 2.7) * 6) * k * s;
+      const w = (5.5 + Math.sin(ph * 1.9) * 1.2) * k * s;
+      const a = -Math.PI / 2 + lean * 0.6 + Math.sin(ph * 0.7) * 0.12 - (this.root.vx || 0) * 0.0004;
+      const dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx;
+      const bx = p.x + ox * s, by = p.y - (p === hd ? 4 : -2) * s;
+      const bend = Math.sin(ph * 1.3) * 0.3;
+      const tongue = (hh, ww, c) => {
+        const tx = bx + dx * hh + nx * hh * bend * 0.3, ty = by + dy * hh + ny * hh * bend * 0.3;
+        ctx.fillStyle = c; ctx.beginPath();
+        ctx.moveTo(bx - nx * ww, by - ny * ww);
+        ctx.quadraticCurveTo(bx - nx * ww * 1.1 + dx * hh * 0.5, by - ny * ww * 1.1 + dy * hh * 0.5, tx, ty);
+        ctx.quadraticCurveTo(bx + nx * ww * 0.9 + dx * hh * 0.45, by + ny * ww * 0.9 + dy * hh * 0.45, bx + nx * ww, by + ny * ww);
+        ctx.closePath(); ctx.fill();
+      };
+      tongue(h, w, deep);
+      tongue(h * 0.7, w * 0.62, col);
+      tongue(h * 0.38, w * 0.3, core);
+    });
+    ctx.restore();
+  }
+
+  // Spirit Frenzy, in front: glowing hands and crown, and embers drifting up off the body
+  drawFrenzyFront(ctx, time, fade) {
+    const s = this.s, pts = this.pts, col = AURA[this.el] || '#ffb347', core = mixHex(col, '#ffffff', 0.55);
+    const end = Math.min(1, this.spiritFrenzyT / 0.6);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = fade * end;
+    for (const i of [P.FHAND, P.BHAND]) Glow.draw(ctx, col, pts[i].x, pts[i].y, 20 * s, 0.3);
+    const T = ctx.getTransform(), u = 1 / (Math.hypot(T.a, T.b) || 1);
+    const nk = pts[P.NECK], pv = pts[P.PELVIS];
+    for (let i = 0; i < 9; i++) {
+      const life = (time * (0.9 + (i % 3) * 0.25) + i * 0.137) % 1;
+      const seed = Math.sin(i * 91.7) * 0.5 + 0.5;
+      const bx = lerp(pv.x, nk.x, seed) + (seed - 0.5) * 40 * s + Math.sin(time * 3 + i) * 6 * s;
+      const by = lerp(pv.y, nk.y, seed) - life * 80 * s;
+      ctx.globalAlpha = fade * end * (1 - life) * 0.9;
+      ctx.fillStyle = i % 3 ? col : core;
+      const z = (i % 2 ? 2 : 3) * u;
+      ctx.fillRect(Math.round(bx / u) * u, Math.round(by / u) * u, z, z);
+    }
+    ctx.restore();
   }
 
   /* status visuals: each effect reads at a glance and differs in shape, not just colour */
@@ -1251,7 +1350,7 @@ class Fighter {
     if (HOST_KINDS.has(this.kind)) { this.drawHost(ctx, hd, time); if (this.hat) Cosmetics.drawHat(ctx, this.hat, hd.x, hd.y, hr, f, time, s); return; }
     // Hollows: corrupted spirits behind cracked bone masks. Each rank reads by silhouette:
     // Hollow = horn nubs, Wisp Caller = hood + floating wisp, Golem = ram horns + rune plate,
-    // Great Spirit = antler crown + spectral mane + three eyes.
+    // Great Spirit = antler crown + spectral mane + an eyeless bone mask.
     const grey = this.stopT > 0, eye = grey ? '#d0d0d8' : this.accent;
     const bone = grey ? '#bdbdc4' : '#efe6d6', boneDark = grey ? '#9a9aa2' : '#c9b89a';
     const n = this.pts[P.NECK], pv = this.pts[P.PELVIS];
@@ -1339,7 +1438,7 @@ class Fighter {
       }
     }
     if (this.kind !== 'rival') {
-      // bone mask over the face, shifted toward where it looks, with a crack and glowing eyes
+      // bone mask over the face, shifted toward where it looks, with a crack (no eyes)
       const mx = hd.x + f * hr * 0.28, my = hd.y + hr * 0.05, mw = hr * 1.25, mh = hr * 1.4;
       ctx.fillStyle = bone;
       ctx.beginPath();
@@ -1350,22 +1449,6 @@ class Fighter {
       ctx.fill();
       ctx.strokeStyle = boneDark; ctx.lineWidth = 1.6 * s;
       ctx.beginPath(); ctx.moveTo(mx - f * mw * 0.2, my - mh * 0.9); ctx.lineTo(mx - f * mw * 0.05, my - mh * 0.45); ctx.lineTo(mx - f * mw * 0.3, my - mh * 0.1); ctx.stroke();
-      const glow = !grey && this.alive;
-      if (glow) { ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, eye, mx, my - mh * 0.15, 13 * s, 0.5); ctx.globalCompositeOperation = 'source-over'; }
-      ctx.fillStyle = this.alive ? eye : '#3a3448';
-      const ey = my - mh * 0.18;
-      if (this.kind === 'caster' || this.kind === 'shaman') {
-        ctx.beginPath(); ctx.arc(mx + f * mw * 0.15, ey, 3.4 * s, 0, TAU); ctx.fill();
-      } else if (this.kind === 'stalker') {
-        // one long slit
-        ctx.beginPath(); ctx.moveTo(mx - mw * 0.55, ey - f * 1.5 * s); ctx.lineTo(mx + mw * 0.65, ey + f * 1.5 * s - 2 * s); ctx.lineTo(mx + mw * 0.55, ey + 2 * s); ctx.lineTo(mx - mw * 0.5, ey + 1.5 * s); ctx.closePath(); ctx.fill();
-      } else {
-        for (const sd of [-1, 1]) {
-          const ex = mx + sd * mw * 0.42;
-          ctx.beginPath(); ctx.moveTo(ex - 3.6 * s, ey - sd * f * 1.6 * s - 1.4 * s); ctx.lineTo(ex + 3.6 * s, ey + sd * f * 1.6 * s - 1.4 * s); ctx.lineTo(ex + 2.6 * s, ey + 2.2 * s); ctx.lineTo(ex - 2.6 * s, ey + 2.2 * s); ctx.closePath(); ctx.fill();
-        }
-        if (this.kind === 'boss') { ctx.beginPath(); ctx.arc(mx, ey - 7 * s, 2.6 * s, 0, TAU); ctx.fill(); }
-      }
       if (this.kind === 'brute' || this.kind === 'boss') {
         // jagged mouth slit
         ctx.strokeStyle = '#3a3448'; ctx.lineWidth = 1.8 * s;
@@ -1461,20 +1544,16 @@ class Fighter {
     const glowEye = (x, y, r, a) => { if (!lit) return; ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, eye, x, y, r, a); ctx.globalCompositeOperation = 'source-over'; };
     const mx = hd.x + f * hr * 0.28, my = hd.y + hr * 0.05;
     if (k === 'grunt') {
-      // Husk: a cracked skull-mask with an open, fanged jaw and one huge eye
+      // Husk: a cracked, eyeless skull-mask with an open, fanged jaw
       ctx.fillStyle = bone;
       ctx.beginPath(); ctx.ellipse(mx, my - hr * 0.2, hr * 1.2, hr * 1.05, 0, Math.PI * 0.95, Math.PI * 2.05); ctx.lineTo(mx + f * hr * 1.15, my + hr * 0.2); ctx.lineTo(mx - f * hr * 1.1, my + hr * 0.2); ctx.closePath(); ctx.fill();
       ctx.fillStyle = boneDark;   // the lower jaw hangs open
       ctx.beginPath(); ctx.moveTo(mx - f * hr * 0.9, my + hr * 0.45); ctx.lineTo(mx + f * hr * 1.25, my + hr * 0.55); ctx.lineTo(mx + f * hr * 0.9, my + hr * 1.15); ctx.lineTo(mx - f * hr * 0.6, my + hr * 1.05); ctx.closePath(); ctx.fill();
       ctx.fillStyle = bone;
       for (let i = 0; i < 4; i++) { const x = mx - f * hr * 0.6 + f * i * hr * 0.5; ctx.beginPath(); ctx.moveTo(x - 3 * s, my + hr * 0.2); ctx.lineTo(x, my + hr * 0.5); ctx.lineTo(x + 3 * s, my + hr * 0.2); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 3 * s, my + hr * 0.62); ctx.lineTo(x + f * 1 * s, my + hr * 0.38); ctx.lineTo(x + 3 * s, my + hr * 0.62); ctx.fill(); }
-      ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(mx + f * hr * 0.35, my - hr * 0.3, hr * 0.42, 0, TAU); ctx.fill();
-      glowEye(mx + f * hr * 0.35, my - hr * 0.3, 14 * s, this.rageT > 0 ? 0.9 : 0.55);
-      ctx.fillStyle = lit ? eye : '#3a3448'; ctx.beginPath(); ctx.arc(mx + f * hr * 0.4, my - hr * 0.3, hr * 0.2, 0, TAU); ctx.fill();
-      ctx.fillStyle = lit ? eye : '#3a3448'; ctx.beginPath(); ctx.arc(mx - f * hr * 0.45, my - hr * 0.2, hr * 0.1, 0, TAU); ctx.fill();
       ctx.strokeStyle = boneDark; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.moveTo(mx - f * hr * 0.1, my - hr * 1.2); ctx.lineTo(mx - f * hr * 0.2, my - hr * 0.6); ctx.lineTo(mx, my - hr * 0.4); ctx.stroke();
     } else if (k === 'caster') {
-      // Lantern Hexer: its head is a paper lantern hung from a crook, one eye burning inside
+      // Lantern Hexer: its head is a paper lantern hung from a crook, a candle flame burning inside
       const lx = hd.x, ly = hd.y + Math.sin(time * 2.5 + this.t) * 1.5 * s;
       ctx.strokeStyle = ink; ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(lx - f * hr * 0.2, ly - hr * 1.3); ctx.quadraticCurveTo(lx - f * hr * 0.2, ly - hr * 2.1, lx + f * hr * 0.6, ly - hr * 2.1); ctx.stroke();
       if (lit) { ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, eye, lx, ly, 34 * s, 0.6); ctx.globalCompositeOperation = 'source-over'; }
@@ -1483,8 +1562,7 @@ class Fighter {
       ctx.strokeStyle = grey ? '#9a9aa2' : mixHex(eye, '#3a2a20', 0.55); ctx.lineWidth = 1.4 * s;
       for (const u of [-0.5, 0, 0.5]) { ctx.beginPath(); ctx.ellipse(lx, ly + u * hr * 1.4, hr * 1.02, hr * 0.12, 0, 0, Math.PI); ctx.stroke(); }
       ctx.fillStyle = ink; ctx.fillRect(lx - hr * 0.7, ly - hr * 1.38, hr * 1.4, hr * 0.28); ctx.fillRect(lx - hr * 0.7, ly + hr * 1.12, hr * 1.4, hr * 0.28);
-      ctx.fillStyle = ink; ctx.beginPath(); ctx.ellipse(lx + f * hr * 0.2, ly - hr * 0.1, hr * 0.38, hr * 0.5, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = lit ? '#fff6d0' : '#3a3448'; ctx.beginPath(); ctx.arc(lx + f * hr * 0.3, ly - hr * 0.1, hr * 0.17, 0, TAU); ctx.fill();
+      if (lit) { const fh = hr * (0.75 + Math.sin(time * 13 + this.t) * 0.12); ctx.fillStyle = mixHex(eye, '#ffe9a8', 0.35); ctx.beginPath(); ctx.moveTo(lx - hr * 0.26, ly + hr * 0.35); ctx.quadraticCurveTo(lx - hr * 0.3, ly - fh * 0.2, lx + Math.sin(time * 9) * hr * 0.08, ly - fh); ctx.quadraticCurveTo(lx + hr * 0.3, ly - fh * 0.2, lx + hr * 0.26, ly + hr * 0.35); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fff6d0'; ctx.beginPath(); ctx.ellipse(lx, ly + hr * 0.1, hr * 0.12, hr * 0.26, 0, 0, TAU); ctx.fill(); }
       // talisman strips hanging under it
       ctx.fillStyle = grey ? '#c8c8cc' : '#e9dcbf';
       for (const u of [-0.4, 0.15]) { const sw = Math.sin(time * 3 + u * 5) * 3 * s; ctx.save(); ctx.translate(lx + u * hr * 2, ly + hr * 1.4); ctx.rotate(sw * 0.02); ctx.fillRect(-2.5 * s, 0, 5 * s, 16 * s); ctx.restore(); }
@@ -1494,26 +1572,19 @@ class Fighter {
       for (let i = 0; i < 3; i++) { const w = hr * (0.95 - i * 0.25), y = hd.y - hr * (1.25 + i * 0.6), x = hd.x - f * i * 2 * s; ctx.fillStyle = stone; ctx.beginPath(); ctx.ellipse(x, y, w, hr * 0.33, 0, 0, TAU); ctx.fill(); ctx.fillStyle = stoneLit; ctx.beginPath(); ctx.ellipse(x, y - hr * 0.1, w * 0.7, hr * 0.14, 0, 0, TAU); ctx.fill(); }
       ctx.fillStyle = stone; ctx.beginPath(); ctx.roundRect(mx - hr * 1.15, my - hr * 1.0, hr * 2.3, hr * 2.0, hr * 0.35); ctx.fill();
       ctx.fillStyle = stoneLit; ctx.fillRect(mx - hr * 1.0, my - hr * 0.95, hr * 2.0, hr * 0.25);
-      ctx.fillStyle = ink;
-      for (const sd of [-1, 1]) ctx.fillRect(mx + sd * hr * 0.42 - hr * 0.3, my - hr * 0.3, hr * 0.6, hr * 0.18);
-      glowEye(mx, my - hr * 0.2, 16 * s, 0.6);
-      ctx.fillStyle = lit ? eye : '#3a3448';
-      for (const sd of [-1, 1]) ctx.fillRect(mx + sd * hr * 0.42 - hr * 0.24, my - hr * 0.27, hr * 0.48, hr * 0.1);
       if (!this.plates) { ctx.strokeStyle = ink; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.moveTo(mx - hr * 0.6, my - hr); ctx.lineTo(mx - hr * 0.2, my); ctx.lineTo(mx - hr * 0.5, my + hr * 0.8); ctx.stroke(); }
       const n = pts[P.NECK], pv = pts[P.PELVIS], rx = lerp(n.x, pv.x, 0.3), ry = lerp(n.y, pv.y, 0.3);
       glowEye(rx, ry, 12 * s, 0.5);
       ctx.strokeStyle = lit ? eye : '#3a3448'; ctx.lineWidth = 2.4 * s;
       ctx.beginPath(); ctx.moveTo(rx, ry - 7 * s); ctx.lineTo(rx, ry + 7 * s); ctx.moveTo(rx - 6 * s, ry - 3 * s); ctx.lineTo(rx, ry + 2 * s); ctx.lineTo(rx + 6 * s, ry - 3 * s); ctx.stroke();
     } else if (k === 'stalker') {
-      // Veil Shade: a narrow mask with one slit, horns swept straight back, smoke off its crown
+      // Veil Shade: a narrow blank mask split by a seam, horns swept straight back, smoke off its crown
       ctx.fillStyle = rgba(this.shade, 0.55);
       for (let i = 0; i < 4; i++) { const u = ((time * 1.6 + i * 0.25) % 1); ctx.beginPath(); ctx.arc(hd.x - f * (10 + u * 34) * s, hd.y - hr * 0.6 - u * 14 * s, (6 - u * 4) * s, 0, TAU); ctx.fill(); }
       ctx.strokeStyle = bone; ctx.lineWidth = 3.6 * s; ctx.lineCap = 'round';
       for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(hd.x + sd * hr * 0.35, hd.y - hr * 0.8); ctx.quadraticCurveTo(hd.x - f * hr * 0.6, hd.y - hr * 1.6, hd.x - f * hr * 2.6 + sd * hr * 0.2, hd.y - hr * 1.4); ctx.stroke(); }
       ctx.fillStyle = bone; ctx.beginPath(); ctx.moveTo(mx - hr * 0.8, my - hr * 1.05); ctx.lineTo(mx + hr * 0.8, my - hr * 1.05); ctx.lineTo(mx + f * hr * 0.4, my + hr * 1.35); ctx.lineTo(mx - f * hr * 0.1, my + hr * 1.35); ctx.closePath(); ctx.fill();
-      glowEye(mx, my - hr * 0.2, 14 * s, 0.6);
-      ctx.fillStyle = lit ? '#ff4d5e' : '#3a3448';
-      ctx.beginPath(); ctx.moveTo(mx - hr * 0.6, my - hr * 0.25); ctx.lineTo(mx + hr * 0.7, my - hr * 0.35); ctx.lineTo(mx + hr * 0.6, my - hr * 0.12); ctx.lineTo(mx - hr * 0.55, my - hr * 0.08); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = boneDark; ctx.lineWidth = 1.4 * s; ctx.beginPath(); ctx.moveTo(mx + f * hr * 0.1, my - hr * 0.95); ctx.lineTo(mx + f * hr * 0.2, my + hr * 1.2); ctx.stroke();
     } else if (k === 'warden') {
       // Mirror Bulwark: a great-helm with a cross visor and a crest of silvered plates
       ctx.fillStyle = grey ? '#a8a8b0' : '#8d9ab4';
@@ -1521,8 +1592,6 @@ class Fighter {
       ctx.fillStyle = grey ? '#c8c8d0' : '#d6e2f6'; ctx.fillRect(hd.x - hr * 1.15, hd.y - hr * 0.95, hr * 2.3, hr * 0.22);
       for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#e8f1ff' : '#b8c8e4'; ctx.beginPath(); ctx.moveTo(hd.x - f * (i * 6 - 6) * s, hd.y - hr * 1.2); ctx.lineTo(hd.x - f * (i * 6 + 8) * s, hd.y - hr * (2.1 - i * 0.12)); ctx.lineTo(hd.x - f * (i * 6 + 2) * s, hd.y - hr * 1.2); ctx.fill(); }
       ctx.fillStyle = ink; ctx.fillRect(mx - hr * 0.85, my - hr * 0.3, hr * 1.7, hr * 0.26); ctx.fillRect(mx + f * hr * 0.05 - hr * 0.13, my - hr * 0.3, hr * 0.26, hr * 1.05);
-      glowEye(mx, my - hr * 0.17, 12 * s, 0.5);
-      ctx.fillStyle = lit ? eye : '#3a3448'; ctx.fillRect(mx - hr * 0.7, my - hr * 0.24, hr * 1.4, hr * 0.12);
     } else if (k === 'shaman') {
       // Soul Binder: a stag skull with branching antlers, motes of the souls it holds circling it
       ctx.strokeStyle = bone; ctx.lineCap = 'round'; ctx.lineWidth = 3.4 * s;
@@ -1533,11 +1602,9 @@ class Fighter {
       }
       ctx.fillStyle = bone; ctx.beginPath(); ctx.moveTo(mx - hr * 0.95, my - hr * 0.9); ctx.quadraticCurveTo(mx, my - hr * 1.3, mx + hr * 0.95, my - hr * 0.9); ctx.lineTo(mx + f * hr * 0.55, my + hr * 1.3); ctx.lineTo(mx - f * hr * 0.15, my + hr * 1.3); ctx.closePath(); ctx.fill();
       ctx.fillStyle = ink;
-      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(mx + sd * hr * 0.42, my - hr * 0.25, hr * 0.26, hr * 0.34, 0, 0, TAU); ctx.fill(); }
       ctx.fillRect(mx + f * hr * 0.12 - 1.5 * s, my + hr * 0.4, 3 * s, hr * 0.5);
       if (lit) {
         ctx.globalCompositeOperation = 'lighter';
-        for (const sd of [-1, 1]) Glow.draw(ctx, eye, mx + sd * hr * 0.42, my - hr * 0.25, 8 * s, 0.7);
         for (let i = 0; i < 3; i++) { const a = time * 2.2 + i * TAU / 3; Glow.draw(ctx, eye, hd.x + Math.cos(a) * hr * 1.8, hd.y - hr * 2.4 + Math.sin(a) * hr * 0.5, 9 * s, 0.75); }
         ctx.globalCompositeOperation = 'source-over';
       }
@@ -1554,7 +1621,6 @@ class Fighter {
       if (lit) { ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, core, hd.x, hd.y, (fuse ? 30 : 18) * s, fuse ? 0.5 + pulse * 0.5 : 0.5); ctx.globalCompositeOperation = 'source-over'; }
       ctx.strokeStyle = core; ctx.lineWidth = 2.4 * s;
       ctx.beginPath(); ctx.moveTo(hd.x - hr * 0.8, hd.y - hr * 0.5); ctx.lineTo(hd.x - hr * 0.1, hd.y); ctx.lineTo(hd.x - hr * 0.4, hd.y + hr * 0.7); ctx.moveTo(hd.x - hr * 0.1, hd.y); ctx.lineTo(hd.x + hr * 0.8, hd.y - hr * 0.2); ctx.stroke();
-      ctx.fillStyle = core; ctx.beginPath(); ctx.arc(hd.x + f * hr * 0.5, hd.y - hr * 0.35, hr * 0.22, 0, TAU); ctx.fill();
       }
     } else if (k === 'flyer') {
       // Skyfang: a long beaked skull with a feathered crest
@@ -1563,9 +1629,6 @@ class Fighter {
       ctx.fillStyle = bone; ctx.beginPath(); ctx.ellipse(hd.x, hd.y - hr * 0.1, hr * 1.0, hr * 0.95, 0, 0, TAU); ctx.fill();
       ctx.beginPath(); ctx.moveTo(hd.x + f * hr * 0.6, hd.y - hr * 0.5); ctx.lineTo(hd.x + f * hr * 2.4, hd.y + hr * 0.25); ctx.lineTo(hd.x + f * hr * 0.6, hd.y + hr * 0.55); ctx.closePath(); ctx.fill();
       ctx.fillStyle = boneDark; ctx.beginPath(); ctx.moveTo(hd.x + f * hr * 0.6, hd.y + hr * 0.2); ctx.lineTo(hd.x + f * hr * 2.0, hd.y + hr * 0.35); ctx.lineTo(hd.x + f * hr * 0.6, hd.y + hr * 0.55); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(hd.x + f * hr * 0.3, hd.y - hr * 0.3, hr * 0.3, 0, TAU); ctx.fill();
-      glowEye(hd.x + f * hr * 0.3, hd.y - hr * 0.3, 10 * s, 0.6);
-      ctx.fillStyle = lit ? eye : '#3a3448'; ctx.beginPath(); ctx.arc(hd.x + f * hr * 0.35, hd.y - hr * 0.3, hr * 0.14, 0, TAU); ctx.fill();
     }
   }
 

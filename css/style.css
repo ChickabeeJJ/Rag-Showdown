@@ -868,6 +868,11 @@ body.touch .skillbar { display: none; }
 .en-track i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(8, 6, 14, 0.8); }
 .en-ghost { display: none; }
 .spirit-meter.woven .en-fill { background: linear-gradient(90deg, var(--ec, #fff), #fff); }
+.spirit-meter.frenzy { --olc: #ffd27a; --b: 2px; }
+.spirit-meter.frenzy .en-fill { background: linear-gradient(90deg, var(--ed, #a33), var(--ec, #f80), #fff4c8, var(--ec, #f80)); background-size: 220% 100%; animation: frenzyFill 0.6s linear infinite; box-shadow: 0 0 10px var(--ec, #f80); }
+.spirit-meter.frenzy #enNum { color: #ffe9a8; text-shadow: 0 0 8px var(--ec, #f80); }
+@keyframes frenzyFill { from { background-position: 0 0; } to { background-position: -220% 0; } }
+@media (prefers-reduced-motion: reduce) { .spirit-meter.frenzy .en-fill { animation: none; } }
 
 .bond-dial { --b: 0; position: relative; width: 74px; height: 74px; flex: none; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, rgba(18, 15, 30, 0.96) 55%, rgba(8, 6, 14, 0.92) 56%); box-shadow: 0 0 0 1.5px var(--line); }
 .bond-ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from -90deg, var(--ec, #fff) calc(var(--b) * 360deg), rgba(255, 255, 255, 0.08) 0); -webkit-mask: radial-gradient(circle, transparent 62%, #000 64%); mask: radial-gradient(circle, transparent 62%, #000 64%); }

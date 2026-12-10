@@ -261,16 +261,11 @@ const Cosmetics = (() => {
       ctx.save(); ctx.beginPath();
       for (let i = 1; i < P.length; i++) Looks.capsule(ctx, { x: P[i - 1][0], y: P[i - 1][1] }, { x: P[i][0], y: P[i][1] }, W0 / 2);
       ctx.clip();
-      for (let pass = 1; pass < 3; pass++) {
+      for (let pass = 1; pass < 6; pass++) {
         for (let i = 1; i < P.length; i++) {
-          const [ax, ay] = P[i - 1], [bx, by] = P[i];
-          let nx = -(by - ay), ny = bx - ax; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-          if (nx * lx + ny * ly < 0) { nx = -nx; ny = -ny; }
-          const [c, wd, o] = pass === 1 ? [col, W0 * 0.7, W0 * 0.14] : [R.hi, W0 * 0.24, W0 * 0.3];
-          ctx.strokeStyle = c; ctx.lineWidth = wd;
-          ctx.beginPath(); ctx.moveTo(ax + nx * o, ay + ny * o); ctx.lineTo(bx + nx * o, by + ny * o); ctx.stroke();
+          if (typeof Fighter !== 'undefined') Fighter.limbPass(ctx, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], W0, col, lx, ly, pass);
         }
-        if (pass === 1 && hasLooks) for (let i = 1; i < P.length; i++) if (q.roles[i - 1]) Looks.mark(ctx, { x: P[i - 1][0], y: P[i - 1][1] }, { x: P[i][0], y: P[i][1] }, W0, q.roles[i - 1], el, u, q.back);
+        if (pass === 2 && hasLooks && q.roles.length) Looks.mark(ctx, P.map(v => ({ x: v[0], y: v[1] })), W0, q.roles[0] === 'torso' ? 'torso' : 'limb', el, u, q.back);
       }
       ctx.restore();
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -305,19 +300,6 @@ const Cosmetics = (() => {
     ctx.restore();
     if (hasLooks) Looks.hairFront(ctx, { x: hx, y: hy }, hr, 1, el, time, accent);
     else { ctx.fillStyle = accent; ctx.fillRect(hx - hr, hy - hr * 0.55, hr * 2, hr * 0.38); }
-    const look = hasLooks ? Looks.get(el) : { eyes: 'round' };
-    const iris = look.glow && typeof ELEMENT_BY_ID !== 'undefined' && ELEMENT_BY_ID[el] ? ELEMENT_BY_ID[el].color : ink;
-    const E = Math.max(u, Math.round(hr * 0.09 / u) * u), blink = (time % 3.6) < 0.12;
-    let k = 0;
-    for (const ex of [hx + hr * 0.12, hx + hr * 0.62]) {
-      const x = Math.round(ex / u) * u, y = Math.round((hy + hr * 0.02) / u) * u;
-      if (blink) { ctx.fillStyle = ink; ctx.fillRect(x - E, y + E, E * 3, E); k++; continue; }
-      if (look.eyes === 'slit') { ctx.fillStyle = iris === ink ? '#e8c860' : iris; ctx.fillRect(x, y - E, E * 2, E * 3); ctx.fillStyle = ink; ctx.fillRect(x + E, y - E, E, E * 3); }
-      else if (look.eyes === 'sharp') { ctx.fillStyle = iris; ctx.fillRect(x, y, E * 2, E * 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + E, y, E, E); ctx.fillStyle = ink; ctx.fillRect(x - E, y - E - (k === 0 ? E : 0), E * 2, E); ctx.fillRect(x + E, y - E - (k === 0 ? 0 : E), E * 2, E); }
-      else if (look.eyes === 'sleepy') { ctx.fillStyle = ink; ctx.fillRect(x - E, y - E, E * 4, E); ctx.fillStyle = iris; ctx.fillRect(x, y, E * 2, E); }
-      else { ctx.fillStyle = iris; ctx.fillRect(x, y - E, E * 2, E * 3); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + E, y - E, E, E); }
-      k++;
-    }
     drawHat(ctx, hatId, hx, hy, hr, 1, time, sc);
     parts.slice(pre).forEach(shadeLimb);
     const [hx2, hy2] = p(30, fy, 1.3);
