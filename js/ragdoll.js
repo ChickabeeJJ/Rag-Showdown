@@ -1340,11 +1340,20 @@ class Fighter {
         ctx.beginPath(); ctx.moveTo(x, y - 5 * s); ctx.lineTo(x + back * (14 - i * 3) * s, y - (9 - i * 2) * s); ctx.lineTo(x, y + 5 * s); ctx.closePath(); ctx.fill();
       }
     } else if (k === 'brute' && this.plates) {
-      // boulder pauldrons and a stone back-slab, each lit on top
-      const stone = grey ? '#9a9aa2' : '#6e6a78', lit = grey ? '#b8b8c0' : '#9a96a6';
+      // compact stacked stone plates hugging each shoulder and a narrow back-slab, each slab lit
+      // along its top edge with a notch cut in it (they shatter for good on Break)
+      const stone = grey ? '#9a9aa2' : '#6e6a78', lit = grey ? '#b8b8c0' : '#a29eae', deep = grey ? '#7a7a82' : '#524e5e';
+      const slab = (cx, cy, w, h) => {
+        ctx.fillStyle = deep; ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 2.5 * s); ctx.fill();
+        ctx.fillStyle = stone; ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h * 0.72, 2.5 * s); ctx.fill();
+        ctx.fillStyle = lit; ctx.fillRect(cx - w / 2 + 2 * s, cy - h / 2, w - 4 * s, 2 * s);
+        ctx.fillStyle = deep; ctx.fillRect(cx + w * 0.12, cy - h / 2, 2 * s, h * 0.45);
+      };
+      const by = n.y + (pv.y - n.y) * 0.1;
       ctx.fillStyle = stone;
-      ctx.beginPath(); ctx.roundRect(n.x + back * 26 * s - 18 * s, n.y - 6 * s, 36 * s, (pv.y - n.y) * 0.8, 10 * s); ctx.fill();
-      for (const sd of [-1, 1]) { ctx.fillStyle = stone; ctx.beginPath(); ctx.ellipse(n.x + sd * 20 * s, n.y + 2 * s, 17 * s, 13 * s, 0, 0, TAU); ctx.fill(); ctx.fillStyle = lit; ctx.beginPath(); ctx.ellipse(n.x + sd * 20 * s, n.y - 4 * s, 12 * s, 5 * s, 0, 0, TAU); ctx.fill(); }
+      ctx.beginPath(); ctx.roundRect(n.x + back * 10 * s - 9 * s, by, 18 * s, (pv.y - n.y) * 0.45, 5 * s); ctx.fill();
+      ctx.fillStyle = lit; ctx.fillRect(n.x + back * 10 * s - 6 * s, by, 12 * s, 2 * s);
+      for (const sd of [-1, 1]) { const sx = n.x + sd * 13 * s; slab(sx, n.y + 3 * s, 20 * s, 9 * s); slab(sx + sd * 1.5 * s, n.y - 3.5 * s, 15 * s, 7 * s); }
     } else if (k === 'shaman') {
       // a hanging chain of soul-beads behind it
       ctx.fillStyle = grey ? '#c0c0c8' : mixHex(acc, '#ffffff', 0.3);

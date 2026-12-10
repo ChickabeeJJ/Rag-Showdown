@@ -74,6 +74,8 @@ const UI = (() => {
 
   function refreshHome() {
     applyAccentTheme();
+    const cos = Save.data.cos;
+    if (cos.refunded) { toast(`NEW SHOP: OLD LOOKS REFUNDED +${cos.refunded} GEMS`); delete cos.refunded; Save.save(); }
     const [r, s] = Save.nextStage();
     const all = Object.keys(Save.data.stars).length >= TOTAL_STAGES;
     $('playSub').textContent = all ? 'ALL STAGES CLEAR' : `STAGE ${stageLabel(r, s)} · ${REALMS[r].name.toUpperCase()}`;
@@ -418,11 +420,11 @@ const UI = (() => {
       grid.className = 'shop-grid ' + shopTab;
       grid.innerHTML = (kind === 'hat' ? [`<button type="button" class="sh-card none${!Cosmetics.hat() ? ' worn-c' : ''}${shopSel.hats === null ? ' on' : ''}" data-id=""><canvas class="sh-thumb" data-thumb="hat:"></canvas><b>NONE</b>${!Cosmetics.hat() ? `<span class="sh-st worn">${ic('check')}WORN</span>` : '<span class="sh-st owned">TAKE OFF</span>'}</button>`] : []).concat(list.map(d => `<button type="button" class="sh-card${(shopTab === 'hats' ? shopSel.hats : shopSel.colours) === d.id ? ' on' : ''}" data-id="${d.id}">
         <canvas class="sh-thumb" data-thumb="${kind}:${d.id}"></canvas><b>${d.name.toUpperCase()}</b>${shopStatus(kind, d)}</button>`)).join('');
-      // static thumbnails: the hero wearing it (hats on the current colour, colours with the current hat)
+      // static thumbnails: charms close up on the hero's head, skins on the whole body
       grid.querySelectorAll('canvas[data-thumb]').forEach(cv => {
         const [k, id] = cv.dataset.thumb.split(':');
         const w = 76, h = 76, g = PixelPipe.pixCanvas(cv, w, h);
-        if (k === 'hat') Cosmetics.drawMannequin(g, w / 2 - 2, h * 1.55, 0.78, Cosmetics.colour().id, id || null, 0, (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color, Save.loadout()[0]);
+        if (k === 'hat') Cosmetics.drawMannequin(g, w / 2 - 2, h * 2.2, 1.25, Cosmetics.colour().id, id || null, 0.6, (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color, Save.loadout()[0]);
         else Cosmetics.drawMannequin(g, w / 2 - 2, h * 0.98, 0.5, id, Cosmetics.hat(), 0, (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color, Save.loadout()[0]);
       });
     }
@@ -470,14 +472,14 @@ const UI = (() => {
     const owned = !def || (kind === 'hat' ? Cosmetics.ownsHat(id) : Cosmetics.ownsColour(id));
     const worn = kind === 'hat' ? Cosmetics.hat() === id : Cosmetics.colour().id === id;
     let btns = '';
-    if (!def) btns = `<button class="btn${Cosmetics.hat() ? ' primary' : ''}" id="sdEquip" ${Cosmetics.hat() ? '' : 'disabled'}><b>${Cosmetics.hat() ? 'TAKE OFF YOUR HAT' : 'NOTHING WORN'}</b></button>`;
-    else if (owned) btns = worn ? (kind === 'hat' ? '<button class="btn" id="sdUnequip"><b>TAKE OFF</b></button>' : '<button class="btn" disabled><b>WORN</b></button>') : '<button class="btn primary" id="sdEquip"><b>WEAR IT</b></button>';
+    if (!def) btns = `<button class="btn${Cosmetics.hat() ? ' primary' : ''}" id="sdEquip" ${Cosmetics.hat() ? '' : 'disabled'}><b>${Cosmetics.hat() ? 'REMOVE YOUR CHARM' : 'NO CHARM SET'}</b></button>`;
+    else if (owned) btns = worn ? (kind === 'hat' ? '<button class="btn" id="sdUnequip"><b>REMOVE</b></button>' : '<button class="btn" disabled><b>WORN</b></button>') : '<button class="btn primary" id="sdEquip"><b>WEAR IT</b></button>';
     else btns = `<button class="btn${Save.data.essence >= def.price ? ' primary' : ''}" id="sdBuy">${ic('gem')}<b>BUY · ${def.price}</b></button>`;
     det.innerHTML = `<div class="sd-preview"><canvas id="sdCanvas"></canvas></div>
       <div class="sd-body">
-        <small class="kicker">${kind === 'hat' ? 'ACCESSORY' : 'CHARACTER COLOUR'}</small>
-        <h3>${def ? def.name.toUpperCase() : 'NO HAT'}</h3>
-        <p>${kind === 'hat' ? (def ? 'Worn on your hero in every fight.' : 'Go bare-headed: just your spirit band.') : 'Your hero\'s body colour in every fight.'}</p>
+        <small class="kicker">${kind === 'hat' ? 'CHARM' : 'SKIN'}</small>
+        <h3>${def ? def.name.toUpperCase() : 'NO CHARM'}</h3>
+        <p>${kind === 'hat' ? (def ? 'Floats with your hero in every fight.' : 'No charm: just your spirit\'s hair and band.') : 'Your hero\'s skin in every fight. Your spirit paints its markings on top.'}</p>
         <div class="sd-btns">${btns}</div>
       </div>`;
     Icons.hydrate(det);

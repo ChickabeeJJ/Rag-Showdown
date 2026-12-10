@@ -31,7 +31,7 @@ const Save = (() => {
     // the Rift (roguelite runs): deepest floor, runs, and how many times each relic was taken
     rift: { best: 0, runs: 0, relics: {} },
     // the Shop: owned / worn cosmetics, and one-run items (counts + the ones armed for the next run)
-    cos: { colours: ['snow'], hats: [], colour: 'snow', hat: null },
+    cos: { colours: ['snow'], hats: [], colour: 'snow', hat: null, refund2: true },
     items: { n: {}, armed: [] },
   });
   let data = fresh();
@@ -48,12 +48,30 @@ const Save = (() => {
         data.rift = Object.assign(fresh().rift, d.rift || {});
         // older saves carried Arena, event, quest and ad data: none of it is used any more
         for (const k of ['arena', 'ads', 'streak', 'intros', 'event', 'winter', 'trial', 'daily', 'missions']) delete data[k];
-        data.cos = Object.assign(fresh().cos, d.cos || {});
+        data.cos = Object.assign(fresh().cos, { refund2: false }, d.cos || {});
+        refundRetired();
         data.items = Object.assign(fresh().items, d.items || {});
         if (!Array.isArray(data.owned)) data.owned = ['wind'];
       }
     } catch (e) { data = fresh(); }
     reportProgress();
+  }
+  // the old colours and hats were retired for spirit skins and charms: anything a save bought is
+  // given back once as gems (at its old price), and anything worn falls back to the defaults
+  function refundRetired() {
+    const c = data.cos;
+    if (c.refund2 || typeof RETIRED_COSMETICS === 'undefined') return;
+    let back = 0;
+    const keep = (list, old) => (Array.isArray(list) ? list : []).filter(id => { if (old[id] != null) { back += old[id]; return false; } return true; });
+    c.colours = keep(c.colours, RETIRED_COSMETICS.colours);
+    if (!c.colours.includes('snow')) c.colours.unshift('snow');
+    c.hats = keep(c.hats, RETIRED_COSMETICS.hats);
+    if (typeof COLOUR_BY_ID !== 'undefined' && !COLOUR_BY_ID[c.colour]) c.colour = 'snow';
+    if (c.hat && typeof HAT_BY_ID !== 'undefined' && !HAT_BY_ID[c.hat]) c.hat = null;
+    data.essence = (data.essence || 0) + back;
+    c.refund2 = true;
+    if (back > 0) c.refunded = back;   // the home screen says so once
+    save();
   }
   function save() { try { Platform.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ } }
   function reportProgress() {

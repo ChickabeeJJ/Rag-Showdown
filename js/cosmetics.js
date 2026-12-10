@@ -1,48 +1,55 @@
 'use strict';
 /* =========================================================================
    Cosmetics and items (the Shop)
-   - COLOURS: the hero's body colour (shade is derived)
-   - HATS:    accessories worn on the head, drawn on the ragdoll in play
+   - COLOURS: skins, the hero's bare body colour (shade is derived)
+   - HATS:    charms that float around the hero's head, drawn on the ragdoll in play
    - ITEMS:   one-run boosts, bought with gems and armed for the next run
    Everything is bought with gems.
    ========================================================================= */
 
+// skins: the hero's bare body in a spirit-world palette (the shade is derived). A few carry a
+// faint aura. 'snow' keeps its id (it is every save's free default) but is now Moonpale.
 const COLOURS = [
-  { id: 'snow', name: 'Snow', body: '#f4f4f4', price: 0 },
-  { id: 'ash', name: 'Ash', body: '#9aa1ad', price: 120 },
-  { id: 'sky', name: 'Sky', body: '#9fd4ff', price: 150 },
-  { id: 'mint', name: 'Mint', body: '#a8f0cf', price: 150 },
-  { id: 'peach', name: 'Peach', body: '#ffc6a3', price: 150 },
-  { id: 'rose', name: 'Rose', body: '#ffa8c8', price: 180 },
-  { id: 'lilac', name: 'Lilac', body: '#c9b2ff', price: 180 },
-  { id: 'sun', name: 'Sunflower', body: '#ffe27a', price: 200 },
-  { id: 'jade', name: 'Jade', body: '#5fcf97', price: 240 },
-  { id: 'cobalt', name: 'Cobalt', body: '#5b8cff', price: 260 },
-  { id: 'ember', name: 'Ember', body: '#ff7a59', price: 260 },
-  { id: 'onyx', name: 'Onyx', body: '#3b3f4a', price: 320 },
-  // deep colours
-  { id: 'holly', name: 'Ember Red', body: '#e2394b', price: 320 },
-  { id: 'evergreen', name: 'Evergreen', body: '#2f9e62', price: 320 },
-  { id: 'gingerbread', name: 'Copper', body: '#c47a43', price: 380 },
-  { id: 'frostbite', name: 'Rime', body: '#bff0ff', price: 460, glow: '#7fe0ff' },
+  { id: 'snow', name: 'Moonpale', body: '#f1eff6', price: 0 },
+  { id: 'ashveil', name: 'Ash Veil', body: '#948fa3', price: 120 },
+  { id: 'tidal', name: 'Tidal', body: '#8fcbe6', price: 150 },
+  { id: 'mossborn', name: 'Mossborn', body: '#a6d6a0', price: 150 },
+  { id: 'emberkin', name: 'Emberkin', body: '#f3b08f', price: 150 },
+  { id: 'blossom', name: 'Blossom', body: '#efb6d2', price: 180 },
+  { id: 'duskveil', name: 'Duskveil', body: '#b6a6e2', price: 180 },
+  { id: 'sunlit', name: 'Sunlit', body: '#f2d98f', price: 200 },
+  { id: 'jadeheart', name: 'Jadeheart', body: '#6cc49d', price: 240 },
+  { id: 'cinder', name: 'Cinder', body: '#d9714f', price: 260 },
+  { id: 'starlit', name: 'Starlit', body: '#6f85dc', price: 280, glow: '#a9b8ff' },
+  { id: 'bloodmoon', name: 'Blood Moon', body: '#c2394f', price: 320 },
+  { id: 'grovekeeper', name: 'Grovekeeper', body: '#3f8a5c', price: 320 },
+  { id: 'voidtouched', name: 'Void-touched', body: '#3d3553', price: 360, glow: '#9a6cff' },
+  { id: 'lantern', name: 'Lantern', body: '#d99a52', price: 400, glow: '#ffcf7a' },
+  { id: 'glacier', name: 'Glacier', body: '#c6f0fb', price: 460, glow: '#7fe0ff' },
 ];
 
+// charms: small spirit companions and marks that float around the hero's head. Nothing is
+// worn like a hat, so the bonded spirit's hair and hairband always show.
 const HATS = [
-  { id: 'party', name: 'Party Hat', price: 140 },
-  { id: 'cat', name: 'Cat Ears', price: 160 },
-  { id: 'headphones', name: 'Headphones', price: 200 },
-  { id: 'cowboy', name: 'Ranger Hat', price: 240 },
-  { id: 'viking', name: 'Horned Helm', price: 300 },
-  { id: 'wizard', name: 'Star Hat', price: 340 },
-  { id: 'crown', name: 'Crown', price: 450 },
-  { id: 'halo', name: 'Halo', price: 520 },
-  // more hats
-  { id: 'elf', name: 'Wanderer Cap', price: 260 },
-  { id: 'antlers', name: 'Stag Antlers', price: 340 },
-  { id: 'tophat', name: 'Top Hat', price: 300 },
-  { id: 'santa', name: 'Night Cap', price: 220 },
-  { id: 'beanie', name: 'Pom Beanie', price: 200 },
+  { id: 'wisp', name: 'Lantern Wisp', price: 140 },
+  { id: 'leafling', name: 'Leafling', price: 160 },
+  { id: 'moonchip', name: 'Moon Chip', price: 200 },
+  { id: 'starshard', name: 'Star Shard', price: 220 },
+  { id: 'frostmotes', name: 'Frost Motes', price: 240 },
+  { id: 'petals', name: 'Petal Drift', price: 260 },
+  { id: 'koi', name: 'Sky Koi', price: 300 },
+  { id: 'spiriteye', name: 'Third Eye', price: 300 },
+  { id: 'emberwreath', name: 'Ember Wreath', price: 340 },
+  { id: 'sigil', name: 'Rune Sigil', price: 380 },
+  { id: 'inkwings', name: 'Ink Wings', price: 420 },
+  { id: 'twinorbs', name: 'Twin Orbs', price: 480 },
+  { id: 'dawnring', name: 'Dawn Ring', price: 520 },
 ];
+// the old colour and hat ids with what they cost, so a save that bought them gets the gems back once
+const RETIRED_COSMETICS = {
+  colours: { ash: 120, sky: 150, mint: 150, peach: 150, rose: 180, lilac: 180, sun: 200, jade: 240, cobalt: 260, ember: 260, onyx: 320, holly: 320, evergreen: 320, gingerbread: 380, frostbite: 460 },
+  hats: { party: 140, cat: 160, headphones: 200, cowboy: 240, viking: 300, wizard: 340, crown: 450, halo: 520, elf: 260, antlers: 340, tophat: 300, santa: 220, beanie: 200 },
+};
 
 // one-run boosts: arm up to two, they are used up when the next stage, Endless run or
 // Rift run starts
@@ -110,230 +117,123 @@ const Cosmetics = (() => {
     return used;
   }
 
-  /* ------------------------------------------------------------ hats */
-  // The head is a rounded block: (x - hr .. x + hr) wide, its top at y - 1.05 hr, corner radius 0.8 hr.
-  // capPath traces that outline from one side, over the top, to the other, `out` px outside it,
-  // down to `depth` below the top, so hats sit ON the head instead of hovering over it.
-  function capPath(ctx, x, top, hr, depth, out = 0, lift = 0) {
-    const r = hr * 0.8 + out, L = x - hr - out, R = x + hr + out, T = top - out - lift;
-    ctx.beginPath();
-    ctx.moveTo(L, top + depth);
-    ctx.lineTo(L, T + r);
-    ctx.quadraticCurveTo(L, T, L + r, T);
-    ctx.lineTo(R - r, T);
-    ctx.quadraticCurveTo(R, T, R, T + r);
-    ctx.lineTo(R, top + depth);
-    ctx.quadraticCurveTo(x, top + depth + hr * 0.12, L, top + depth);   // the rim follows the brow, a touch lower in the middle
-    ctx.closePath();
-  }
-  function headband(ctx, x, top, hr, depth, out, w, col) {
-    const r = hr * 0.8 + out, L = x - hr - out, R = x + hr + out, T = top - out;
-    ctx.strokeStyle = col; ctx.lineWidth = w;
-    ctx.beginPath(); ctx.moveTo(L, top + depth); ctx.lineTo(L, T + r); ctx.quadraticCurveTo(L, T, L + r, T); ctx.lineTo(R - r, T); ctx.quadraticCurveTo(R, T, R, T + r); ctx.lineTo(R, top + depth); ctx.stroke();
-  }
-  const shade = (ctx, x, y0, y1, a, b) => { const g = ctx.createLinearGradient(x, y0, x, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
-  function fluff(ctx, cx, cy, r) {   // a soft round pom-pom
-    const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.75, '#f1f4f8'); g.addColorStop(1, '#d5dde8');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
-  }
-
-  // draws a hat on a head centred at (x, y) of radius hr, facing f (1 right, -1 left)
+  /* ---------------------------------------------------------- charms */
+  // draws a charm around a head centred at (x, y) of radius hr, facing f (1 right, -1 left).
+  // Charms are flat pixel shapes (the pixel pass outlines them like the fighter) in their own
+  // light colours, bobbing on their own clock so they read as alive.
   function drawHat(ctx, id, x, y, hr, f, time, s = 1) {
     if (!id) return;
-    const top = y - hr * 1.05;
     ctx.save();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const bob = Math.sin(time * 2.4) * hr * 0.12;
+    const disc = (cx, cy, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill(); };
+    const star = (cx, cy, r, c, rot = 0) => { ctx.fillStyle = c; ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = rot + i * Math.PI / 4, rr = i % 2 ? r * 0.38 : r; ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); };
+    const bx = x - f * hr * 1.45, by = y - hr * 1.2 + bob;   // the spot behind and above the head where companions hover
     switch (id) {
-      case 'santa': {
-        // one smooth cap: rises over the crown and drapes down the back to a pom-pom, fur brim on the brow
-        const b = -f, sway = Math.sin(time * 2.6) * 1.2 * s;
-        const tipX = x + b * hr * 1.22 + sway, tipY = top + hr * 0.28;
-        ctx.fillStyle = shade(ctx, x, top - hr * 0.9, top + hr * 0.5, '#ec4457', '#b51c31');
-        ctx.beginPath();
-        ctx.moveTo(x - b * hr * 1.04, top + hr * 0.4);
-        ctx.bezierCurveTo(x - b * hr * 1.08, top - hr * 0.45, x - b * hr * 0.35, top - hr * 0.88, x + b * hr * 0.3, top - hr * 0.78);
-        ctx.bezierCurveTo(x + b * hr * 0.85, top - hr * 0.7, x + b * hr * 1.2, top - hr * 0.3, tipX, tipY);
-        ctx.quadraticCurveTo(x + b * hr * 1.0, top + hr * 0.12, x + b * hr * 1.04, top + hr * 0.4);
-        ctx.closePath(); ctx.fill();
-        // soft highlight along the crown
-        ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = hr * 0.1;
-        ctx.beginPath(); ctx.moveTo(x - b * hr * 0.75, top - hr * 0.2); ctx.quadraticCurveTo(x - b * hr * 0.2, top - hr * 0.7, x + b * hr * 0.45, top - hr * 0.62); ctx.stroke();
-        // fur brim wrapping the brow
-        ctx.fillStyle = shade(ctx, x, top + hr * 0.22, top + hr * 0.66, '#ffffff', '#d9e0ea');
-        ctx.beginPath(); ctx.roundRect(x - hr * 1.1, top + hr * 0.24, hr * 2.2, hr * 0.42, hr * 0.21); ctx.fill();
-        fluff(ctx, tipX, tipY + hr * 0.04, hr * 0.24);
+      case 'wisp': {   // a little paper-lantern spirit with a flame heart, trailing a tail
+        const t = Math.sin(time * 5) * hr * 0.12;
+        ctx.fillStyle = '#ffb85c'; ctx.beginPath(); ctx.moveTo(bx - f * hr * 0.2, by + hr * 0.35); ctx.quadraticCurveTo(bx + f * hr * 0.35, by + hr * 0.75 + t, bx + f * hr * 0.75, by + hr * 0.6 - t); ctx.lineTo(bx + f * hr * 0.15, by + hr * 0.2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ffdf9a'; ctx.beginPath(); ctx.roundRect(bx - hr * 0.42, by - hr * 0.5, hr * 0.84, hr * 0.95, hr * 0.35); ctx.fill();
+        ctx.fillStyle = '#c0503a'; ctx.fillRect(bx - hr * 0.3, by - hr * 0.62, hr * 0.6, hr * 0.14); ctx.fillRect(bx - hr * 0.3, by + hr * 0.4, hr * 0.6, hr * 0.12);
+        disc(bx, by, hr * 0.2, '#ff7a3a'); disc(bx, by - hr * 0.04, hr * 0.09, '#fff2c0');
         break;
       }
-      case 'beanie': {
-        // a smooth knitted dome, faint knit ribs, a ribbed cuff and a pom-pom
-        const dome = () => { ctx.beginPath(); ctx.moveTo(x - hr * 1.06, top + hr * 0.42); ctx.bezierCurveTo(x - hr * 1.1, top - hr * 0.78, x + hr * 1.1, top - hr * 0.78, x + hr * 1.06, top + hr * 0.42); ctx.closePath(); };
-        dome(); ctx.fillStyle = shade(ctx, x, top - hr * 0.5, top + hr * 0.5, '#ea4a5c', '#bd2236'); ctx.fill();
-        ctx.save(); dome(); ctx.clip();
-        ctx.strokeStyle = 'rgba(0,0,0,0.09)'; ctx.lineWidth = Math.max(1, hr * 0.06);
-        for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(x + k * hr * 0.3, top + hr * 0.42); ctx.quadraticCurveTo(x + k * hr * 0.22, top - hr * 0.1, x + k * hr * 0.06, top - hr * 0.5); ctx.stroke(); }
-        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.ellipse(x - hr * 0.35, top - hr * 0.2, hr * 0.32, hr * 0.14, -0.4, 0, TAU); ctx.fill();
-        ctx.restore();
-        // ribbed cuff
-        ctx.fillStyle = shade(ctx, x, top + hr * 0.26, top + hr * 0.66, '#f7f7f9', '#d6dce5');
-        ctx.beginPath(); ctx.roundRect(x - hr * 1.08, top + hr * 0.28, hr * 2.16, hr * 0.38, hr * 0.17); ctx.fill();
-        ctx.strokeStyle = 'rgba(150,160,180,0.3)'; ctx.lineWidth = Math.max(1, s * 0.6);
-        for (let k = -3; k <= 3; k++) { const cx = x + k * hr * 0.28; ctx.beginPath(); ctx.moveTo(cx, top + hr * 0.35); ctx.lineTo(cx, top + hr * 0.59); ctx.stroke(); }
-        fluff(ctx, x, top - hr * 0.56, hr * 0.22);
+      case 'leafling': {   // a leaf sprite with two dot eyes, flapping its leaf-wings
+        const fl = Math.abs(Math.sin(time * 9)) * 0.6 + 0.4;
+        ctx.fillStyle = '#7fd36a';
+        for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(bx + sd * hr * 0.42, by - hr * 0.08, hr * 0.42, hr * 0.17 * fl, sd * -0.5, 0, TAU); ctx.fill(); }
+        ctx.fillStyle = '#4fa856'; ctx.beginPath(); ctx.ellipse(bx, by, hr * 0.3, hr * 0.36, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#c6f2a4'; ctx.beginPath(); ctx.ellipse(bx - hr * 0.08, by - hr * 0.12, hr * 0.1, hr * 0.12, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#1a1426'; ctx.fillRect(bx + f * hr * 0.02, by - hr * 0.02, hr * 0.08, hr * 0.12); ctx.fillRect(bx + f * hr * 0.16, by - hr * 0.02, hr * 0.08, hr * 0.12);
+        ctx.strokeStyle = '#4fa856'; ctx.lineWidth = hr * 0.08; ctx.beginPath(); ctx.moveTo(bx, by - hr * 0.34); ctx.quadraticCurveTo(bx + f * hr * 0.1, by - hr * 0.6, bx + f * hr * 0.3, by - hr * 0.6); ctx.stroke();
         break;
       }
-      case 'elf': {
-        // a green cap that hugs the head and rises into a curled point with a bell
-        const sway = Math.sin(time * 3) * 1.4 * s;
-        const tipX = x - f * hr * 0.95 + sway, tipY = top - hr * 1.5;
-        ctx.fillStyle = shade(ctx, x, tipY, top + hr * 0.5, '#3fbf6e', '#228a49');
-        ctx.beginPath();
-        ctx.moveTo(x - hr * 1.04, top + hr * 0.4);
-        ctx.bezierCurveTo(x - hr * 1.0, top - hr * 0.35, x - f * hr * 0.2, top - hr * 0.9, tipX, tipY);
-        ctx.bezierCurveTo(x + f * hr * 0.35, top - hr * 0.8, x + hr * 1.0, top - hr * 0.35, x + hr * 1.04, top + hr * 0.4);
-        ctx.closePath(); ctx.fill();
-        // striped cuff
-        ctx.save(); ctx.beginPath(); ctx.roundRect(x - hr * 1.1, top + hr * 0.18, hr * 2.2, hr * 0.42, hr * 0.14); ctx.clip();
-        ctx.fillStyle = '#d8283b'; ctx.fillRect(x - hr * 1.1, top + hr * 0.18, hr * 2.2, hr * 0.42);
-        ctx.fillStyle = '#ffffff'; for (let k = 0; k < 7; k++) { const sx = x - hr * 1.1 + k * hr * 0.36; ctx.beginPath(); ctx.moveTo(sx, top + hr * 0.6); ctx.lineTo(sx + hr * 0.14, top + hr * 0.18); ctx.lineTo(sx + hr * 0.28, top + hr * 0.18); ctx.lineTo(sx + hr * 0.14, top + hr * 0.6); ctx.closePath(); ctx.fill(); }
-        ctx.restore();
-        const bg = ctx.createRadialGradient(tipX - hr * 0.08, tipY - hr * 0.08, 1, tipX, tipY, hr * 0.24);
-        bg.addColorStop(0, '#fff3b0'); bg.addColorStop(1, '#e0a420');
-        ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(tipX, tipY, hr * 0.22, 0, TAU); ctx.fill();
+      case 'moonchip': {   // a crescent moon chip drifting over the head, a star beside it
+        const mx = x + f * hr * 0.2, my = y - hr * 1.85 + bob;
+        ctx.fillStyle = '#f2ecc8'; ctx.beginPath(); ctx.arc(mx, my, hr * 0.48, 0, TAU); ctx.arc(mx + hr * 0.22, my - hr * 0.12, hr * 0.42, 0, TAU, true); ctx.fill('evenodd');
+        ctx.fillStyle = '#cfc59a'; ctx.fillRect(mx - hr * 0.3, my + hr * 0.05, hr * 0.12, hr * 0.12);
+        star(mx + hr * 0.75, my - hr * 0.45, hr * 0.2 * (0.8 + Math.sin(time * 4) * 0.2), '#fff6cf');
         break;
       }
-      case 'antlers': {
-        // a slim headband over the crown with two branched antlers, and a red nose
-        ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = hr * 0.2;
-        for (const side of [-1, 1]) {
-          const bx = x + side * hr * 0.62, by = top + hr * 0.02;
-          ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(bx + side * hr * 0.1, by - hr * 0.9, bx + side * hr * 0.6, by - hr * 1.35); ctx.stroke();
-          ctx.lineWidth = hr * 0.16;
-          ctx.beginPath(); ctx.moveTo(bx + side * hr * 0.07, by - hr * 0.5); ctx.quadraticCurveTo(bx + side * hr * 0.45, by - hr * 0.55, bx + side * hr * 0.7, by - hr * 0.78); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(bx + side * hr * 0.3, by - hr * 1.05); ctx.quadraticCurveTo(bx + side * hr * 0.2, by - hr * 1.35, bx + side * hr * 0.25, by - hr * 1.6); ctx.stroke();
-          ctx.lineWidth = hr * 0.2;
-        }
-        headband(ctx, x, top, hr, hr * 0.42, s * 0.6, hr * 0.16, '#6b4a2e');
-        const ng = ctx.createRadialGradient(x + f * hr * 0.92, y + hr * 0.05, 1, x + f * hr * 1.0, y + hr * 0.12, hr * 0.26);
-        ng.addColorStop(0, '#ff8a96'); ng.addColorStop(1, '#e0263c');
-        ctx.fillStyle = ng; ctx.beginPath(); ctx.arc(x + f * hr * 1.0, y + hr * 0.12, hr * 0.24, 0, TAU); ctx.fill();
+      case 'starshard': {   // a spinning four-point star circling the head
+        const a = time * 1.8, ox = x + Math.cos(a) * hr * 1.5, oy = y - hr * 0.9 + Math.sin(a) * hr * 0.5;
+        star(ox, oy, hr * 0.42, '#ffe27a', time * 3);
+        star(ox, oy, hr * 0.2, '#fffbe6', time * 3);
         break;
       }
-      case 'tophat': {
-        // the brim sits on the head; a tall crown with a red band, a dusting of snow and holly
-        const by = top + hr * 0.3;
-        ctx.fillStyle = '#1d1f27';
-        ctx.beginPath(); ctx.ellipse(x, by, hr * 1.42, hr * 0.26, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = shade(ctx, x - hr * 0.8, 0, x + hr * 0.8, '#30333d', '#15161c');
-        ctx.fillStyle = (() => { const g = ctx.createLinearGradient(x - hr * 0.82, 0, x + hr * 0.82, 0); g.addColorStop(0, '#363944'); g.addColorStop(1, '#16171d'); return g; })();
-        ctx.beginPath(); ctx.moveTo(x - hr * 0.78, by); ctx.lineTo(x - hr * 0.84, by - hr * 1.45); ctx.quadraticCurveTo(x, by - hr * 1.56, x + hr * 0.84, by - hr * 1.45); ctx.lineTo(x + hr * 0.78, by); ctx.quadraticCurveTo(x, by + hr * 0.12, x - hr * 0.78, by); ctx.fill();
-        ctx.fillStyle = '#c62f3f';
-        ctx.beginPath(); ctx.moveTo(x - hr * 0.79, by - hr * 0.2); ctx.lineTo(x - hr * 0.8, by - hr * 0.48); ctx.quadraticCurveTo(x, by - hr * 0.42, x + hr * 0.8, by - hr * 0.48); ctx.lineTo(x + hr * 0.79, by - hr * 0.2); ctx.quadraticCurveTo(x, by - hr * 0.12, x - hr * 0.79, by - hr * 0.2); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
-        ctx.beginPath(); ctx.ellipse(x, by - hr * 1.47, hr * 0.8, hr * 0.12, 0, Math.PI, TAU); ctx.fill();
-        const hx = x + f * hr * 0.42, hy = by - hr * 0.36;
-        ctx.fillStyle = '#2e9e57';
-        for (const a of [-0.55, 0.45]) { ctx.save(); ctx.translate(hx, hy); ctx.rotate(a * f); ctx.beginPath(); ctx.ellipse(hr * 0.26 * f, 0, hr * 0.3, hr * 0.12, 0, 0, TAU); ctx.fill(); ctx.restore(); }
-        ctx.fillStyle = '#ff2f45';
-        for (const [dx, dy] of [[0, 0], [hr * 0.15, -hr * 0.1], [-hr * 0.08, -hr * 0.14]]) { ctx.beginPath(); ctx.arc(hx + dx * f, hy + dy, hr * 0.1, 0, TAU); ctx.fill(); }
-        break;
-      }
-      case 'party': {
-        // a cone perched on the crown, held by its curved base
-        const bx = x + f * hr * 0.1, by = top + hr * 0.22, tx = x + f * hr * 0.35, ty = top - hr * 1.5;
-        ctx.save();
-        ctx.beginPath(); ctx.moveTo(bx - hr * 0.72, by); ctx.lineTo(tx, ty); ctx.lineTo(bx + hr * 0.72, by); ctx.quadraticCurveTo(bx, by + hr * 0.2, bx - hr * 0.72, by); ctx.closePath();
-        ctx.fillStyle = '#ff5c8a'; ctx.fill(); ctx.clip();
-        ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = hr * 0.2;
-        for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.moveTo(bx - hr, by - hr * 0.1 - k * hr * 0.42); ctx.lineTo(bx + hr, by + hr * 0.35 - k * hr * 0.42); ctx.stroke(); }
-        ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(bx + f * hr * 0.15, ty, hr, hr * 2);
-        ctx.restore();
-        fluff(ctx, tx, ty, hr * 0.2);
-        break;
-      }
-      case 'cat': {
-        // a band that follows the head, with two ears on top
-        for (const side of [-1, 1]) {
-          const ax = x + side * hr * 0.66, ay = top - hr * 0.78;
-          ctx.fillStyle = '#3b3f4a';
-          ctx.beginPath(); ctx.moveTo(x + side * hr * 0.12, top + hr * 0.12); ctx.quadraticCurveTo(x + side * hr * 0.3, top - hr * 0.45, ax, ay); ctx.quadraticCurveTo(x + side * hr * 1.0, top - hr * 0.3, x + side * hr * 1.0, top + hr * 0.3); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = '#ffa8c8';
-          ctx.beginPath(); ctx.moveTo(x + side * hr * 0.36, top + hr * 0.02); ctx.quadraticCurveTo(x + side * hr * 0.46, top - hr * 0.35, ax - side * hr * 0.02, ay + hr * 0.32); ctx.quadraticCurveTo(x + side * hr * 0.82, top - hr * 0.15, x + side * hr * 0.82, top + hr * 0.12); ctx.closePath(); ctx.fill();
-        }
-        headband(ctx, x, top, hr, hr * 0.42, s * 0.6, hr * 0.16, '#3b3f4a');
-        break;
-      }
-      case 'headphones': {
-        ctx.strokeStyle = '#2b2f3a'; ctx.lineWidth = hr * 0.2;
-        ctx.beginPath(); ctx.ellipse(x, y - hr * 0.05, hr * 1.12, hr * 1.12, 0, Math.PI * 1.06, Math.PI * 1.94); ctx.stroke();
-        for (const side of [-1, 1]) {
-          ctx.fillStyle = '#2b2f3a'; ctx.beginPath(); ctx.roundRect(x + side * hr * 1.02 - hr * 0.28, y - hr * 0.4, hr * 0.56, hr * 0.9, hr * 0.26); ctx.fill();
-          ctx.fillStyle = '#7fe0ff'; ctx.beginPath(); ctx.roundRect(x + side * hr * 1.1 - hr * 0.12, y - hr * 0.24, hr * 0.24, hr * 0.58, hr * 0.12); ctx.fill();
+      case 'frostmotes': {   // three snow crystals orbiting on a tilted ring
+        for (let i = 0; i < 3; i++) {
+          const a = time * 1.4 + i * TAU / 3, ox = x + Math.cos(a) * hr * 1.45, oy = y - hr * 0.7 + Math.sin(a) * hr * 0.45;
+          ctx.strokeStyle = '#d8f6ff'; ctx.lineWidth = hr * 0.1;
+          for (let k = 0; k < 3; k++) { const b = k * Math.PI / 3 + time; ctx.beginPath(); ctx.moveTo(ox - Math.cos(b) * hr * 0.26, oy - Math.sin(b) * hr * 0.26); ctx.lineTo(ox + Math.cos(b) * hr * 0.26, oy + Math.sin(b) * hr * 0.26); ctx.stroke(); }
+          disc(ox, oy, hr * 0.08, '#8ee6ff');
         }
         break;
       }
-      case 'cowboy': {
-        // the brim rests on the head; a pinched crown on top
-        const by = top + hr * 0.32;
-        ctx.fillStyle = '#7a4e2c';
-        ctx.beginPath(); ctx.ellipse(x, by, hr * 1.75, hr * 0.3, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = shade(ctx, x, by - hr * 1.05, by, '#a8723f', '#8a5a33');
-        ctx.beginPath(); ctx.moveTo(x - hr * 0.88, by); ctx.bezierCurveTo(x - hr * 0.95, by - hr * 0.8, x - hr * 0.5, by - hr * 1.05, x, by - hr * 0.85); ctx.bezierCurveTo(x + hr * 0.5, by - hr * 1.05, x + hr * 0.95, by - hr * 0.8, x + hr * 0.88, by); ctx.quadraticCurveTo(x, by + hr * 0.15, x - hr * 0.88, by); ctx.fill();
-        ctx.fillStyle = '#4a2f1a';
-        ctx.beginPath(); ctx.moveTo(x - hr * 0.9, by - hr * 0.08); ctx.lineTo(x - hr * 0.92, by - hr * 0.3); ctx.quadraticCurveTo(x, by - hr * 0.24, x + hr * 0.92, by - hr * 0.3); ctx.lineTo(x + hr * 0.9, by - hr * 0.08); ctx.quadraticCurveTo(x, by, x - hr * 0.9, by - hr * 0.08); ctx.fill();
-        break;
-      }
-      case 'viking': {
-        // a steel cap that hugs the head, a gold rim and nose guard, and two horns
-        ctx.fillStyle = '#efe6d2';
-        for (const side of [-1, 1]) {
-          ctx.beginPath(); ctx.moveTo(x + side * hr * 0.75, top + hr * 0.3); ctx.quadraticCurveTo(x + side * hr * 1.75, top + hr * 0.2, x + side * hr * 1.5, top - hr * 0.95);
-          ctx.quadraticCurveTo(x + side * hr * 1.3, top - hr * 0.2, x + side * hr * 0.75, top - hr * 0.1); ctx.closePath(); ctx.fill();
+      case 'petals': {   // pink petals drifting down past the head, on a loop
+        for (let i = 0; i < 4; i++) {
+          const k = (time * 0.35 + i / 4) % 1, px = x - f * hr * (0.3 + i * 0.35) + Math.sin(time * 2 + i * 2) * hr * 0.4, py = y - hr * 1.6 + k * hr * 2.6;
+          ctx.globalAlpha *= 1; ctx.fillStyle = i % 2 ? '#ffb6d4' : '#ffd6e6';
+          ctx.beginPath(); ctx.ellipse(px, py, hr * 0.2, hr * 0.11, time * 2 + i, 0, TAU); ctx.fill();
         }
-        capPath(ctx, x, top, hr, hr * 0.5, s * 1.2, hr * 0.14);
-        ctx.fillStyle = shade(ctx, x, top - hr * 0.2, top + hr * 0.5, '#b7c0cc', '#7f8a99'); ctx.fill();
-        ctx.fillStyle = '#c9a85a';
-        ctx.beginPath(); ctx.roundRect(x - hr * 1.08, top + hr * 0.32, hr * 2.16, hr * 0.22, hr * 0.1); ctx.fill();
-        ctx.beginPath(); ctx.roundRect(x - hr * 0.1, top - hr * 0.12, hr * 0.2, hr * 0.5, hr * 0.08); ctx.fill();
         break;
       }
-      case 'wizard': {
-        // a wide brim on the head and a tall cone that bends back
-        const by = top + hr * 0.3;
-        ctx.fillStyle = '#4a33a8';
-        ctx.beginPath(); ctx.ellipse(x, by, hr * 1.55, hr * 0.26, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = shade(ctx, x, by - hr * 2, by, '#7a5ce0', '#5b3fc4');
-        ctx.beginPath(); ctx.moveTo(x - hr * 0.86, by); ctx.quadraticCurveTo(x - hr * 0.3, by - hr * 1.2, x - f * hr * 0.75, by - hr * 2.05); ctx.quadraticCurveTo(x + hr * 0.25, by - hr * 0.9, x + hr * 0.86, by); ctx.quadraticCurveTo(x, by + hr * 0.12, x - hr * 0.86, by); ctx.fill();
-        ctx.fillStyle = '#ffe27a';
-        const star = (sx, sy, r) => { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); };
-        star(x + hr * 0.08, by - hr * 0.55, hr * 0.24); star(x - f * hr * 0.3, by - hr * 1.2, hr * 0.15);
+      case 'koi': {   // a little sky koi swimming a loop round the head
+        const a = time * 1.3, ox = x + Math.cos(a) * hr * 1.55, oy = y - hr * 0.9 + Math.sin(a) * hr * 0.55, dir = Math.cos(a + Math.PI / 2) * 1 >= 0 ? 1 : -1;
+        const sw = Math.sin(time * 10) * hr * 0.12;
+        ctx.fillStyle = '#ff8a4a'; ctx.beginPath(); ctx.moveTo(ox - dir * hr * 0.35, oy); ctx.lineTo(ox - dir * hr * 0.75, oy - hr * 0.25 + sw); ctx.lineTo(ox - dir * hr * 0.75, oy + hr * 0.25 + sw); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fff1e6'; ctx.beginPath(); ctx.ellipse(ox, oy, hr * 0.48, hr * 0.24, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#ff6a3a'; ctx.beginPath(); ctx.ellipse(ox - dir * hr * 0.05, oy - hr * 0.06, hr * 0.2, hr * 0.12, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#1a1426'; ctx.fillRect(ox + dir * hr * 0.28 - hr * 0.04, oy - hr * 0.08, hr * 0.08, hr * 0.08);
         break;
       }
-      case 'crown': {
-        // a gold band around the crown of the head with five points
-        const by = top + hr * 0.5, ty = top - hr * 0.25;
-        ctx.fillStyle = shade(ctx, x, ty - hr * 0.4, by, '#ffe08a', '#e6a51f');
-        ctx.beginPath(); ctx.moveTo(x - hr * 1.06, by);
-        const pts = [[-1.06, -0.05], [-0.62, 0.3], [-0.3, -0.25], [0, 0.22], [0.3, -0.25], [0.62, 0.3], [1.06, -0.05]];
-        ctx.lineTo(x - hr * 1.06, ty + hr * 0.3);
-        for (const [px, py] of pts) ctx.lineTo(x + px * hr, ty + py * hr - (py < 0 ? hr * 0.2 : 0));
-        ctx.lineTo(x + hr * 1.06, by); ctx.quadraticCurveTo(x, by + hr * 0.1, x - hr * 1.06, by); ctx.fill();
-        ctx.fillStyle = '#d4931a'; ctx.beginPath(); ctx.roundRect(x - hr * 1.07, by - hr * 0.3, hr * 2.14, hr * 0.3, hr * 0.06); ctx.fill();
-        for (const [gx, col] of [[-0.55, '#ff4f6d'], [0, '#5bd1ff'], [0.55, '#7ee081']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x + gx * hr, by - hr * 0.15, hr * 0.1, 0, TAU); ctx.fill(); }
-        ctx.fillStyle = '#fff3c4'; for (const px of [-0.3, 0.3]) { ctx.beginPath(); ctx.arc(x + px * hr, ty - hr * 0.45, hr * 0.08, 0, TAU); ctx.fill(); }
+      case 'spiriteye': {   // a glowing third eye opened on the brow
+        const ex = x + f * hr * 0.38, ey = y - hr * 0.78, open = (time % 4.2) < 0.15 ? 0.2 : 1;
+        ctx.fillStyle = '#7a5cff'; ctx.beginPath(); ctx.ellipse(ex, ey, hr * 0.3, hr * 0.17 * open, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#e8dcff'; ctx.beginPath(); ctx.ellipse(ex, ey, hr * 0.2, hr * 0.1 * open, 0, 0, TAU); ctx.fill();
+        if (open > 0.5) disc(ex + f * hr * 0.03, ey, hr * 0.07, '#2a1a5a');
         break;
       }
-      case 'halo': {
-        const hy = top - hr * 0.5 + Math.sin(time * 2.5) * 1.5 * s;
-        ctx.globalCompositeOperation = 'lighter';
-        const g = ctx.createRadialGradient(x, hy, 0, x, hy, hr * 1.5);
-        g.addColorStop(0, 'rgba(255,230,140,0.3)'); g.addColorStop(1, 'rgba(255,230,140,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, hy, hr * 1.5, 0, TAU); ctx.fill();
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.strokeStyle = '#ffe48a'; ctx.lineWidth = hr * 0.18;
-        ctx.beginPath(); ctx.ellipse(x, hy, hr * 0.9, hr * 0.26, 0, 0, TAU); ctx.stroke();
+      case 'emberwreath': {   // a ring of small flames hovering above the head
+        for (let i = 0; i < 5; i++) {
+          const a = -Math.PI + (i + 0.5) * Math.PI / 5, fx = x + Math.cos(a) * hr * 0.95, fy = y - hr * 1.3 + Math.sin(a) * hr * 0.3 + bob * 0.5;
+          const k = Math.sin(time * 9 + i * 1.7) * hr * 0.08;
+          ctx.fillStyle = '#ff6a2a'; ctx.beginPath(); ctx.moveTo(fx - hr * 0.16, fy); ctx.quadraticCurveTo(fx - hr * 0.1, fy - hr * 0.3, fx + k, fy - hr * 0.5); ctx.quadraticCurveTo(fx + hr * 0.12, fy - hr * 0.25, fx + hr * 0.16, fy); ctx.closePath(); ctx.fill();
+          disc(fx, fy - hr * 0.08, hr * 0.08, '#ffd36a');
+        }
         break;
       }
+      case 'sigil': {   // a turning rune circle behind the head
+        const cx = x - f * hr * 0.15, cy = y - hr * 0.1, R = hr * 1.45;
+        ctx.strokeStyle = '#9ff2e0'; ctx.lineWidth = hr * 0.09;
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke();
+        ctx.fillStyle = '#9ff2e0';
+        for (let i = 0; i < 6; i++) { const a = time * 0.8 + i * TAU / 6; ctx.save(); ctx.translate(cx + Math.cos(a) * R, cy + Math.sin(a) * R); ctx.rotate(a); ctx.fillRect(-hr * 0.13, -hr * 0.13, hr * 0.26, hr * 0.26); ctx.restore(); }
+        break;
+      }
+      case 'inkwings': {   // small brush-ink wings at the back of the head, beating
+        const beat = Math.sin(time * 6) * 0.35;
+        for (const [k, c] of [[1, '#2a2440'], [0.7, '#4a3f6e']]) {
+          ctx.fillStyle = c; ctx.save(); ctx.translate(x - f * hr * 0.85, y - hr * 0.3); ctx.scale(-f, 1); ctx.rotate(-0.5 - beat * k);
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(hr * 0.6 * k, -hr * 1.2 * k, hr * 1.4 * k, -hr * 0.9 * k); ctx.quadraticCurveTo(hr * 1.0 * k, -hr * 0.55 * k, hr * 1.2 * k, -hr * 0.2 * k); ctx.quadraticCurveTo(hr * 0.6 * k, -hr * 0.1 * k, 0, 0); ctx.fill();
+          ctx.restore();
+        }
+        break;
+      }
+      case 'twinorbs': {   // two spirit orbs, warm and cool, orbiting opposite each other
+        for (let i = 0; i < 2; i++) {
+          const a = time * 2 + i * Math.PI, ox = x + Math.cos(a) * hr * 1.5, oy = y - hr * 0.6 + Math.sin(a) * hr * 0.5;
+          disc(ox, oy, hr * 0.3, i ? '#7fd8ff' : '#ffb15c'); disc(ox - hr * 0.08, oy - hr * 0.08, hr * 0.12, '#ffffff');
+        }
+        break;
+      }
+      case 'dawnring': {   // a floating ring of light points above the head, slowly turning
+        const cy = y - hr * 1.55 + bob * 0.5;
+        ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = hr * 0.1; ctx.beginPath(); ctx.ellipse(x, cy, hr * 0.95, hr * 0.26, 0, 0, TAU); ctx.stroke();
+        for (let i = 0; i < 6; i++) { const a = time * 1.2 + i * TAU / 6, s2 = Math.sin(a); if (s2 < -0.2) continue; star(x + Math.cos(a) * hr * 0.95, cy + s2 * hr * 0.26, hr * 0.17, '#fff6d6', time * 2); }
+        break;
+      }
+      default: break;
     }
     ctx.restore();
   }

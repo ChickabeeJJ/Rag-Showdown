@@ -11,7 +11,7 @@ const Meta = (() => {
   // upgrades a player at that depth would have.
   const ROGUE_TITLE = ['Rogue Tamer', 'Oathbreaker', 'Hollow Warden', 'Masked Duelist', 'Rift Stalker', 'Ashen Pilgrim'];
   const ROGUE_NAME = ['Vesk', 'Maru', 'Ilse', 'Doran', 'Kaito', 'Sefa', 'Orrin', 'Tamsin', 'Yuro', 'Brannoch', 'Liesl', 'Corvin', 'Nadja', 'Ebbe'];
-  const BODIES = ['#2b2d3a', '#3a2c35', '#2c3a36', '#36302a'];
+  const BODIES = ['#948fa3', '#3d3553', '#c2394f', '#3f8a5c', '#6f85dc', '#d9714f'];   // rival skins, from the shop's spirit palettes
   function statsFrom(up) {
     return {
       hp: Math.round((120 + up.vitality * 20) * 1.2), dmgMul: 1 + up.might * 0.1, armor: 1 - up.ward * 0.06, cdMul: 1 - up.focus * 0.06,
