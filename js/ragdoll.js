@@ -396,6 +396,79 @@ class Fighter {
           crouch += phase === 1 ? 12 * s * (1 - u) : phase === 2 ? 0 : 0;
           break;
         }
+        // --- poses for the reworked spirits
+        case 'maul': {
+          // both paws raised high behind the head, then raked down and through together
+          const wind = [-f * 4 * s, -50 * s, -f * 16 * s, -44 * s];
+          const strike = [...front(42 * s, 8 * s).map((v, i) => i ? v + 26 * s : v), ...front(38 * s, -8 * s).map((v, i) => i ? v + 32 * s : v)];
+          hands = actionPose(wind, strike);
+          lean += f * (phase === 0 ? -6 : phase === 1 ? 13 : 3) * s;
+          crouch += phase === 1 ? 8 * s : phase === 0 ? 2 * s : 0;
+          break;
+        }
+        case 'howl': {
+          // head thrown back, arms flung wide and low
+          const wind = [f * 12 * s, 24 * s, -f * 10 * s, 24 * s];
+          const strike = [f * 34 * s, 10 * s + Math.sin(t * 30) * 2 * s, -f * 34 * s, 12 * s];
+          hands = actionPose(wind, strike);
+          lean -= f * (phase === 1 ? 11 : phase === 0 ? 3 : 4) * s;
+          crouch += phase === 0 ? 6 * s : 0;
+          break;
+        }
+        case 'crouch_spring': {
+          // coils right down to the ground, then springs up with both arms thrown overhead
+          if (phase === 0) { hands = poseLerp(guard, [f * 18 * s, 40 * s, -f * 4 * s, 42 * s], easeInOut(u)); crouch += 26 * s * easeInOut(u); lean += f * 8 * s * u; }
+          else if (phase === 1) { hands = poseLerp([f * 18 * s, 40 * s, -f * 4 * s, 42 * s], [f * 16 * s, -54 * s, f * 4 * s, -52 * s], easeOut(clamp(u / 0.4, 0, 1))); crouch += 26 * s * (1 - easeOut(clamp(u / 0.3, 0, 1))); }
+          else hands = poseLerp([f * 16 * s, -54 * s, f * 4 * s, -52 * s], guard, easeInOut(u));
+          break;
+        }
+        case 'coin_flip': {
+          // the front hand dips to the hip and flicks up and out with the thumb; the back hand rests on the hip
+          const wind = [f * 6 * s, 22 * s, -f * 12 * s, 26 * s];
+          const strike = [f * 30 * s, -28 * s, -f * 12 * s, 26 * s];
+          hands = actionPose(wind, strike);
+          lean += f * (phase === 1 ? 4 : -2) * s;
+          break;
+        }
+        case 'raise': {
+          // both arms lift slowly overhead, palms up, as if raising something huge
+          const wind = [f * 16 * s, 16 * s, -f * 14 * s, 16 * s];
+          const strike = [f * 22 * s, -62 * s, -f * 18 * s, -60 * s];
+          hands = phase === 1 ? poseLerp(wind, strike, easeInOut(u)) : actionPose(wind, strike);
+          crouch += phase === 0 ? 10 * s * u : 0;
+          lean -= f * (phase === 1 ? 4 : 0) * s;
+          break;
+        }
+        case 'tuck_roll': {
+          // balled up tight, arms wrapped round the knees, rolling forward
+          hands = [f * 14 * s, 26 * s, f * 6 * s, 30 * s];
+          crouch += 28 * s; lean += f * 14 * s;
+          kickFoot = [f * 18 * s, 22 * s];
+          break;
+        }
+        case 'brace': {
+          // planted wide, both forearms raised in front like a shield
+          hands = [f * 30 * s, -14 * s, f * 26 * s, 2 * s];
+          crouch += 12 * s; lean -= f * 3 * s; elbowDownPose = true;
+          break;
+        }
+        case 'wingspread': {
+          // arms swept out and up like opening wings, then beaten down
+          const wind = [f * 40 * s, -40 * s, -f * 40 * s, -38 * s];
+          const strike = [f * 34 * s, 22 * s, -f * 34 * s, 24 * s];
+          hands = actionPose(wind, strike);
+          crouch += phase === 1 ? 10 * s : 0;
+          break;
+        }
+        case 'mane_flare': {
+          // hands frame the face, then burst outward as the mane flares
+          const wind = [f * 16 * s, -26 * s, f * 4 * s, -28 * s];
+          const strike = [f * 44 * s, -30 * s, -f * 40 * s, -32 * s];
+          hands = actionPose(wind, strike);
+          lean -= f * (phase === 1 ? 6 : 0) * s;
+          crouch += phase === 0 ? 6 * s : 0;
+          break;
+        }
         case 'roar': {
           const wind = [-f * 14 * s, 22 * s, -f * 26 * s, 20 * s];
           const strike = [f * 40 * s, -24 * s, -f * 34 * s, -26 * s];

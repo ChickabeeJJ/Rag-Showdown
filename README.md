@@ -61,18 +61,26 @@ It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art 
 | **Moth** | Dust Wing (ranged) | Lantern Lure | Cocoon | Soul Moon | 350 gems |
 | **Frog** | Bog Spit (ranged) | Leap Frog | Swamp Bloat | Great Toad | 360 gems |
 | **Viper** | Fang Spit (ranged) | Coil Strike | Toxic Shed | Hydra | 380 gems |
-| **Bloodhound** | Hunter's Bite (melee) | Scent Mark | Pounce | Wild Hunt | 400 gems |
+| **Bloodhound** | Rending Maul (melee, Bleed) | Blood Trail | Crimson Tether | Red Moon Frenzy | 400 gems |
 | **Raven** | Night Feathers (ranged) | Murder of Crows | Shadow Mantle | Event Horizon | 450 gems |
 | **Kitsune** | Foxfire Orbs (ranged) | Mirage Tails | Trickster Swap | Nine-Tailed Night | 520 gems |
 | **Moon Hare** | Moon Kick (melee) | Lunar Hop | Mochi Mallet | Full Moon | 580 gems |
-| **Sun Lion** | Solar Paw (melee) | Mane of Dawn | Halo Lance | High Noon | 600 gems |
-| **Panther** | Night Claw (melee) | Shadow Pounce | Shadow Pool | Eclipse Fang | 620 gems |
-| **Tortoise** | Shell Bash (melee) | Crystal Bulwark | Geode Burst | World Shell | 680 gems |
+| **Sun Lion** | Solar Paw (melee) | Solar Mane | Halo Lance | High Noon | 600 gems |
+| **Panther** | Twin Claw (melee) | Umbral Dive | Night Snare | Eclipse | 620 gems |
+| **Tortoise** | Shell Roll (melee) | Prism Ward | Geode Ladder | World Shell | 680 gems |
 | **Sky Whale** | Tidal Pulse (ranged) | Weightless Song | Breach | Whale Fall | 760 gems |
 | **Bat** | Sonar Ping (ranged) | Echo Burst | Screech | Colony | 840 gems |
-| **Scarab** | Golden Jab (melee) | Sun Disk | Gilded Cage | Pharaoh's Treasury | 900 gems |
+| **Scarab** | Coin Toss (ranged) | Sun Disk | Gilded Cage | Golden Pyramid | 900 gems |
 | **Owl** | Hour Hand (melee) | Rewind | Slow Field | Clockwork Owl | 1150 gems |
-| **Dragon** | Dragon Claw (melee) | Draconic Breath | Wing Burst | Elder Wyrm | 1500 gems |
+| **Dragon** | Dragon Talon (melee) | Draconic Breath | Sky Lift | Elder Wyrm | 1500 gems |
+
+**The reworked six** each have a mechanic no other spirit shares and their own animations (maul, howl, crouch-spring, coin-flip, raise, tuck-roll, brace, wingspread and mane-flare poses):
+- **Bloodhound:** mauls stack **Bleed**, which ticks twice as hard while the foe moves or is airborne. The third maul pops every stack with lifesteal. Red Moon Frenzy powers the mauls up for six seconds.
+- **Panther:** a shadow twin repeats every claw a beat later. Umbral Dive surfaces under the foe for a launcher, and the Eclipse blinks between up to six foes.
+- **Scarab:** flicked coins ricochet between foes and drop where you can grab them for energy. Sun Disk is a boomerang, and the Golden Pyramid seals a crowd in gold before it blows.
+- **Tortoise:** rolls through foes in its shell. Prism Ward reflects projectiles as split shards, Geode Ladder runs spikes along the ground, and the World Shell drops from the sky to trap foes.
+- **Dragon:** hooked talons trail embers. Sky Lift takes off and dive-bombs, and the Elder Wyrm coils across the sky breathing a river of fire.
+- **Sun Lion:** Solar Mane is a parry flash that reflects bolts and counters any hit. Halo Lance pierces a whole line, and in High Noon every foe's shadow erupts three times.
 
 Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deals 160% damage and resisted hits deal 55%. The battle-prep screen marks which of your spirits are **strong** against the stage. Every spirit has a **Preview** in the Shop that plays its whole kit, and its four ability cards show cost, cooldown and chain length.
 
@@ -173,8 +181,9 @@ js/elements.js    spirit roster, weaknesses, combos, beast emblems
 js/spells.js      the spell toolkit: casts, bolts, zones, dashes, statuses, the combat kernel
 js/kits_a.js      kits: Gryphon, Phoenix, Kraken, Behemoth, Frost Wolf (+ shared art helpers)
 js/kits_b.js      kits: Thunderbird, Stag, Mantis, Viper, Kitsune
-js/kits_c.js      kits: Raven, Sun Lion, Tortoise, Sky Whale, Bat, Dragon, Scorpion
-js/kits_d.js      kits: Chameleon, Moth, Bloodhound, Moon Hare, Frog, Panther, Scarab, Owl
+js/kits_c.js      kits: Raven, Sky Whale, Bat, Scorpion
+js/kits_d.js      kits: Chameleon, Moth, Moon Hare, Frog, Owl
+js/kits_e.js      kits: Bloodhound, Panther, Scarab, Tortoise, Dragon, Sun Lion (the reworked six)
 js/kits_link.js   attaches each kit to its spirit
 js/realms.js      realm themes, arenas, twists, enemy roles, stage goals, stages, endless waves
 js/rift.js        the Rift: relics, elite affixes, floor generator
