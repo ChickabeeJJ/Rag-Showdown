@@ -381,7 +381,7 @@ body:not(.ui-ready) .title .t1 i, body:not(.ui-ready) .title .t2 { opacity: 0; }
 .lead-kit .lk { width: 28px; height: 28px; padding: 5px; background: linear-gradient(155deg, color-mix(in srgb, var(--lk, var(--acc)) 85%, #fff), var(--lk, var(--acc)) 50%, color-mix(in srgb, var(--lk, var(--acc)) 55%, #000)); color: #120f1c; clip-path: polygon(0 0, 75% 0, 100% 25%, 100% 100%, 25% 100%, 0 75%); }
 .lead-kit .lk svg { width: 100%; height: 100%; }
 .lead-kit .lk.ult { background: #fff; }
-.lead-foot { display: flex; align-items: center; gap: 8px; }
+.lead-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .lead-bench { display: flex; gap: 6px; flex: 1; min-width: 0; }
 .lead-bench .hex { width: 34px; height: 34px; }
 .lead-foot .btn { flex: none; margin: 0; white-space: nowrap; }
@@ -746,6 +746,14 @@ body:not(.ui-ready) .title .t1 i, body:not(.ui-ready) .title .t2 { opacity: 0; }
 #hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
 #hud button { pointer-events: auto; }
 #hud > :not(.joy) { zoom: var(--ui); }
+/* the stage chip, energy meter and combo stack in one column, so they can never overlap at any size
+   (their own top/left rules below only matter outside the stack) */
+.hud-stack { position: absolute; top: calc(12px + var(--safe-t)); left: calc(14px + var(--safe-l)); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 46vw; }
+#hud .hud-stack > * { position: relative; top: auto; left: auto; right: auto; bottom: auto; transform: none; margin: 0; }
+body.touch .hud-stack { gap: 5px; }
+body.portrait .hud-stack { left: calc(12px + var(--safe-l)); right: calc(12px + var(--safe-r)); max-width: none; align-items: stretch; }
+body.portrait .hud-stack > .stage-chip, body.portrait .hud-stack > .combo { align-self: flex-start; }
+body.portrait #hud .hud-stack > .bossbar { width: auto; }
 .stage-chip { --cut: 12px; --fill: rgba(14, 12, 23, 0.9); --deco: linear-gradient(var(--hot), var(--hot)) left top / 4px 100% no-repeat;
   position: absolute; top: calc(12px + var(--safe-t)); left: calc(14px + var(--safe-l)); display: flex; align-items: center; gap: 12px; padding: 7px 18px 7px 10px; max-width: 44vw; }
 .chip-emblem { --c: #fff; width: 36px; height: 36px; display: grid; place-items: center; flex: none; color: var(--c);
@@ -1198,6 +1206,13 @@ body.touch .sheet.loadout .lo-slots { grid-template-columns: repeat(3, 66px); ga
 
 /* ============================================================ OVERLAYS */
 #toasts { position: fixed; top: calc(76px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; max-width: 92vw; zoom: var(--ui); }
+/* phones: smaller toasts that wrap to two lines instead of spanning the arena */
+/* landscape: a narrow column at the top centre, clear of the top-left stack and the pause button;
+   portrait: under the stack */
+body.touch #toasts { top: calc(12px + var(--safe-t)); gap: 4px; max-width: min(40vw, 360px); }
+body.touch .toast { padding: 4px 11px 5px; font-size: 10.5px; letter-spacing: 0.04em; border-left-width: 3px; white-space: normal; line-height: 1.25; }
+body.portrait #toasts { top: calc(150px + var(--safe-t)); max-width: 78vw; }
+body.touch .banner span { font-size: clamp(20px, 3.4vw, 36px); padding: 6px 34px 8px; }
 .toast { padding: 8px 20px; background: rgba(16, 13, 27, 0.97); border: 1.5px solid var(--line); border-left: 4px solid var(--hot); font-family: var(--display); font-weight: 800; font-size: 13px; letter-spacing: 0.08em; text-align: center; animation: toastIn 0.22s ease, toastOut 0.4s ease 2.2s forwards; }
 @keyframes toastIn { from { opacity: 0; transform: skewX(var(--sk)) translateY(-6px); } }
 @keyframes toastOut { to { opacity: 0; transform: skewX(var(--sk)) translateY(-6px); } }

@@ -196,6 +196,8 @@ Saves keep the storage key prefix `ragshowdown_spirits_`, so progress from earli
 
 ## Credits
 
+Ragdoll Spirits is developed and owned by **Vappy Games**. The Terms of Use, Privacy Policy and the home footer say so (`LEGAL_OWNER` in `js/legal.js`).
+
 Font: [Rubik](https://fonts.google.com/specimen/Rubik) by Hubert and Fischer, under the SIL Open Font License 1.1.
 Font: [Oxanium](https://fonts.google.com/specimen/Oxanium) by Severin Meyer, under the SIL Open Font License 1.1 (`assets/fonts/OXANIUM-OFL.txt`).
 

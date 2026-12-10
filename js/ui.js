@@ -88,7 +88,7 @@ const UI = (() => {
     $('homeLoadout').style.setProperty('--c', lead.color); $('homeLoadout').style.setProperty('--d', lead.deep);
     $('homeLoadout').innerHTML = `<span class="lbl">LEAD SPIRIT</span>
       <div class="lead">${hex(lead.id)}<div class="lead-txt"><b>${lead.name.toUpperCase()}</b><div class="lead-kit">${lead.moves.map((mv, i) => `<span class="lk${i === 3 ? ' ult' : ''}" title="${SLOT_LABEL[i]} · ${mv.name}">${Icons.svg(mv.icon)}</span>`).join('')}</div></div></div>
-      <div class="lead-foot"><span class="lead-bench">${team.slice(1).map(id => hex(id)).join('')}</span><button class="btn small ghost" id="homeGuide">${ic('book')}<b>HOW TO FIGHT</b></button><button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
+      <div class="lead-foot"><button class="btn small ghost" id="homeGuide">${ic('book')}<b>HOW TO FIGHT</b></button><button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
     Icons.hydrate($('homeLoadout'));
     $('homeChange').onclick = () => { Sfx.ensure(); Sfx.click(); openLoadout(); };
     $('homeGuide').onclick = () => { Sfx.ensure(); Sfx.click(); openGuide(); };
@@ -1286,9 +1286,6 @@ const UI = (() => {
     const c = $('combo');
     if (n < 3) { c.classList.add('hidden'); return; }
     c.classList.remove('hidden');
-    // sit just under the stage chip, whatever its size on this screen
-    const chip = $('stageChip');
-    c.style.top = (chip.offsetTop + chip.offsetHeight + 6) + 'px';
     $('comboNum').textContent = n + '×';
     c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
   }
@@ -1501,6 +1498,12 @@ const UI = (() => {
     const portrait = window.innerHeight > window.innerWidth * 1.1 && document.body.classList.contains('touch');
     const was = document.body.classList.contains('portrait');
     document.body.classList.toggle('portrait', portrait);
+    // in portrait the boss bar joins the top-left stack (under the energy meter), so nothing overlaps
+    const bb = $('bossBar'), stack = $('hudStack');
+    if (bb && stack) {
+      if (portrait && bb.parentNode !== stack) stack.insertBefore(bb, $('combo'));
+      else if (!portrait && bb.parentNode === stack) $('hud').insertBefore(bb, stack.nextSibling);
+    }
     if (was !== portrait) { Game.resize(); homeShift(); }
     let seen = rotateDismissed;
     try { seen = seen || sessionStorage.getItem('er_rotate_hint') === '1'; } catch (e) {}

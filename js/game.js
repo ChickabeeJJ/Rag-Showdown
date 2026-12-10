@@ -5120,10 +5120,20 @@ const Game = (() => {
     player.loadout = [id];
     setPlayerElement(player, id, true);
     const sp = islands[0];
-    for (const dx of [320, -230]) { const d = spawnEnemyAt({ type: 'grunt', element: realm.element, d: 0 }, sp.x + dx, sp.top, true); d.decor = true; d.facing = dx > 0 ? -1 : 1; }
+    for (const dx of [320, -230]) { const d = spawnEnemyAt({ type: 'grunt', element: realm.element, d: 0 }, sp.x + dx, sp.top, true); d.decor = true; d.previewDummy = true; d.facing = dx > 0 ? -1 : 1; }
     preview = { el: id, i: 0, t: 0.7 };
   }
-  function stopPreview() { preview = null; idleDemo.t = 0.6; }
+  function stopPreview() {
+    preview = null; idleDemo.t = 0.6;
+    // the preview's extra sparring dummies leave, and the hero goes back to the lead spirit
+    for (const e of enemies) if (e.previewDummy) { e.hp = 0; e.gone = true; }
+    enemies = enemies.filter(e => !e.previewDummy);
+    if (player && state === 'idle') {
+      const lo = Save.loadout();
+      player.loadout = lo.slice();
+      if (lo[0] && player.el !== lo[0]) setPlayerElement(player, lo[0], true);
+    }
+  }
   function previewTick(dt) {
     preview.t -= dt;
     if (preview.t > 0 || !player || !player.canAct || player.action) return;
