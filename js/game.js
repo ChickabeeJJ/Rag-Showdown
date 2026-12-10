@@ -351,7 +351,7 @@ const Game = (() => {
   // the Shade Stalker's signature: a long, low lunge through the hero (telegraphed by a line on the ground)
   const HUSK_POUNCE = { id: 'husk_pounce', name: 'Pounce', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shadowstep', cd: 3.2, windup: 0.36, active: 0.17, recover: 0.42, speed: 1100, dmg: 8, knock: 420, lift: 0.35 };
   const BULWARK_BASH = { id: 'bulwark_bash', name: 'Shield Bash', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shield', cd: 5, windup: 0.55, active: 0.24, recover: 0.6, speed: 980, dmg: 9, knock: 950, lift: 0.22, roleOnly: true };
-  const TITAN_SLAM = { id: 'titan_slam', name: 'Seismic Slam', slot: 'p1', kind: 'foe', foe: 'slam', pose: 'oxslam', cd: 5.5, windup: 0.8, active: 0.1, recover: 0.65, noSigil: true, roleOnly: true };
+  const TITAN_SLAM = { id: 'titan_slam', name: 'Seismic Slam', slot: 'p1', kind: 'foe', foe: 'slam', pose: 'oxslam', cd: 5.5, windup: 0.9, active: 0.1, recover: 0.65, noSigil: true, roleOnly: true };
   const HEX_SIGIL = { id: 'hex_sigil', name: 'Hex Sigil', slot: 'main', kind: 'foe', foe: 'hex', pose: 'cast', type: 'ranged', cd: 3.0, windup: 0.45, active: 0.1, recover: 0.35, noSigil: true, roleOnly: true };
   const SHADE_LUNGE = { id: 'shade_lunge', name: 'Shade Lunge', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shadowstep', cd: 3.4, windup: 0.4, active: 0.2, recover: 0.42, speed: 1350, dmg: 11, knock: 560, lift: 0.4 };
   function enemyKit(el, type) {
@@ -4071,6 +4071,9 @@ const Game = (() => {
     if (t.kind !== 'flyer' || !t.alive) return;
     if (t.groundT <= 0) { const c = t.center(); fx.burst(c.x, c.y - 30, '#ffe9a8', 8, 220); }
     t.flying = false; t.groundT = Math.max(t.groundT, d); t.gMul = run && run.twist === 'lowgrav' ? LOWGRAV : 1; t.dash = null; t.wingHits = 0;
+    // a juggle float started mid-flight saved the weightless flight gravity: restore the real one
+    // when it ends, or the grounded Skyfang drifts off forever on its launch speed
+    if (t.jugFloat > 0) { t.jugG = t.gMul; t.gMul *= 0.6; } else t.jugG = t.gMul;
     t.ai.fly.mode = 'down';
   }
   function hostDeath(t, att) {
@@ -4104,8 +4107,15 @@ const Game = (() => {
       // safety net: nothing may hang far above the arena out of reach for long
       if (e.alive && e.kind !== 'boss' && !(e.kind === 'flyer' && e.flying)) {
         const top = islandsTop();
-        if (e.root.y < top - 420 && e.root.vy > -200) { e.highT = (e.highT || 0) + dt; if (e.highT > 1.5) e.root.vy = Math.max(e.root.vy, 520); }
-        else e.highT = 0;
+        // (a foe still rising fast counts too: a weightless body launched upward would never come back)
+        if (e.root.y < top - 420) {
+          e.highT = (e.highT || 0) + dt;
+          if (e.highT > 1.5 || e.root.y < top - 1400) {
+            const g = run && run.twist === 'lowgrav' ? LOWGRAV : 1;
+            if (!(e.gMul >= g * 0.5)) { e.gMul = g; e.jugFloat = 0; }
+            e.root.vy = Math.max(e.root.vy, 520);
+          }
+        } else e.highT = 0;
       }
       if (e.kind === 'flyer' && e.alive) {
         const r = e.root;

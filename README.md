@@ -103,6 +103,17 @@ Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deal
   - **Great Spirit** (antler crown, spectral mane, an eyeless bone mask): the bosses. From phase two they open **Rift Sigils** across the altar; in the final phase they also use the Grave Ox's shockwave.
 
   The first time each role appears it wears a small NEW tag (no pop-up), and the pause screen lists every role on the field with its rule and how to beat it. Role states (rage, plates, raise, grounding) show on the foe itself instead of floating words. New roles join as the campaign goes on. Hurt enemies fly further when hit, and a defeated Hollow's mask cracks and its freed soul floats away.
+- **Enemy balance** (round 3, measured with a headless bot):
+  - **Method:** the bot plays basic strings and spells, with no Ward and no Spirit Step. It was run in 1v1 duels per role at d 0.2, 0.7 and 1.0, and across whole stages in every realm with no upgrades and with mid upgrades.
+  - **Targets:** each role's time-to-kill is within about 2.5× a Husk's, with the Grave Ox and Mirror Bulwark allowed more. Late realms with mid upgrades should cost roughly half your health.
+  - **Role changes:**
+    - Grave Ox: health 2.3 → 2.0, damage 1.5 → 1.4, and the Seismic Slam tell is 0.1 s longer (0.9 s). It was the slowest kill and the hardest hitter.
+    - Lantern Hexer: health 0.8 → 0.74, since it kites and dragged fights out.
+    - Mirror Bulwark: damage 1.0 → 0.92 (its reflect already punishes spell spam).
+    - Veil Shade: health 0.72 → 0.78 and damage 1.05 → 1.15. It barely threatened anyone.
+    - Skyfang: health 0.7 → 0.62, now that it stays in reach.
+  - **Curves:** the foe damage curve over a stage's difficulty eases slightly (slope 1.3 → 1.2), and so does the late-realm damage step (+7% → +6% per chapter). Every stage after the first has at least three foes.
+  - **Bug fix:** a Skyfang juggled in flight could keep its weightless flight gravity after being grounded and float off forever, which stalled the stage. Its real gravity is now restored. The off-arena safety net also catches foes still rising fast.
 - You fight as a spirit tamer marked by your lead spirit, with your bonded spirit floating beside you as a glowing orb bearing its emblem. It lunges to your hand whenever you cast. Every spell opens a rune circle (big spells also draw one on the ground), shots trail tapering spirit ribbons with a turning rune halo, and hits throw four-point spirit sparks.
 - **Stage goals.** Every stage has a goal, shown on its card (an icon and a name) and in the HUD:
   - **Purge**: defeat every wave (at most three).

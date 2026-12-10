@@ -150,13 +150,13 @@ const BOSS_ARENA = { name: 'Broken Altar', isl: [[560, 705, 440], [1040, 720, 44
 const ENEMY_TYPES = {
   // the Hollow Host. Every role has one rule that changes how you fight it (see FOE_RULES).
   grunt:   { hp: 0.9, dmg: 1, cd: 1, scale: 1, weight: 1, speed: 270, label: 'Husk' },
-  caster:  { hp: 0.8, dmg: 1.1, cd: 0.9, scale: 0.95, weight: 0.85, speed: 230, label: 'Lantern Hexer' },
-  brute:   { hp: 2.3, dmg: 1.5, cd: 1.3, scale: 1.3, weight: 2.4, speed: 175, label: 'Grave Ox' },
-  stalker: { hp: 0.72, dmg: 1.05, cd: 0.95, scale: 0.92, weight: 0.8, speed: 330, label: 'Veil Shade' },
-  warden:  { hp: 1.5, dmg: 1, cd: 1.2, scale: 1.12, weight: 1.6, speed: 190, label: 'Mirror Bulwark' },
+  caster:  { hp: 0.74, dmg: 1.1, cd: 0.9, scale: 0.95, weight: 0.85, speed: 230, label: 'Lantern Hexer' },
+  brute:   { hp: 2.0, dmg: 1.4, cd: 1.3, scale: 1.3, weight: 2.4, speed: 175, label: 'Grave Ox' },
+  stalker: { hp: 0.78, dmg: 1.15, cd: 0.95, scale: 0.92, weight: 0.8, speed: 330, label: 'Veil Shade' },
+  warden:  { hp: 1.5, dmg: 0.92, cd: 1.2, scale: 1.12, weight: 1.6, speed: 190, label: 'Mirror Bulwark' },
   shaman:  { hp: 0.95, dmg: 0.8, cd: 1.1, scale: 0.98, weight: 0.85, speed: 220, label: 'Soul Binder' },
   mite:    { hp: 0.34, dmg: 1, cd: 1, scale: 0.62, weight: 0.55, speed: 360, label: 'Rift Mite' },
-  flyer:   { hp: 0.7, dmg: 1, cd: 1, scale: 0.86, weight: 0.7, speed: 300, label: 'Skyfang' },
+  flyer:   { hp: 0.62, dmg: 1, cd: 1, scale: 0.86, weight: 0.7, speed: 300, label: 'Skyfang' },
   boss:    { hp: 1, dmg: 1, cd: 1.25, scale: 1.75, weight: 3.2, speed: 200, label: 'Great Spirit' },
   rival:   { hp: 1, dmg: 1, cd: 1, scale: 1.05, weight: 1, speed: 380, label: 'Rival Tamer' },   // Arena opponent: built like a player
 };
@@ -207,7 +207,7 @@ function enemyStats(type, d) {
     hp: Math.round(37 * (1 + d * 2.6) * t.hp * (type === 'boss' ? 1.3 : 0.8) * (regular ? 1.1 : 1)),
     // Caster and brute attacks retain their existing damage reduction; regular enemies
     // get +10% damage relative to their previous value.
-    dmgMul: (0.75 + d * 1.3) * t.dmg * (type === 'caster' || type === 'brute' ? 0.75 : 1) * (regular ? 1.1 : 1),
+    dmgMul: (0.75 + d * 1.2) * t.dmg * (type === 'caster' || type === 'brute' ? 0.75 : 1) * (regular ? 1.1 : 1),
     // Lower cooldown + decision intervals makes enemies attack more often, without
     // shortening their existing readable attack wind-ups.
     cdMul: lerp(1.3, 0.8, Math.min(d, 1.2)) * t.cd * 0.85,
@@ -308,7 +308,7 @@ function buildStage(r, s) {
   if (goal === 'shrine') while (ARENAS[ai].isl.length < 2) ai = (ai + 1) % ARENAS.length;
   const arena = twistArena(ARENAS[ai], twist);
   const tier = Math.max(0, r - 4);   // from Toxic Mire on, foes get sturdier and hit harder chapter by chapter
-  const foe = () => ({ type: ease && ease.noBrutes ? rollType(rng, r, s).replace('brute', 'grunt') : rollType(rng, r, s), element: rollElement(rng, realm, mix), d, hpMul: (1 + tier * 0.08) * (ce ? ce.hp : 1), dmgBoost: (1 + tier * 0.07) * (ce ? ce.dmg : 1) });
+  const foe = () => ({ type: ease && ease.noBrutes ? rollType(rng, r, s).replace('brute', 'grunt') : rollType(rng, r, s), element: rollElement(rng, realm, mix), d, hpMul: (1 + tier * 0.08) * (ce ? ce.hp : 1), dmgBoost: (1 + tier * 0.06) * (ce ? ce.dmg : 1) });
   const base = { realm: r, stage: s, arena, d, boss: false, twist, goal };
 
   if (goal === 'shrine' || goal === 'survive') {
@@ -322,7 +322,7 @@ function buildStage(r, s) {
   }
 
   // purge and hunt: at most three waves of at most three foes; individual foes carry the difficulty
-  const total = Math.max(2, Math.min(TOUGH_REALMS[realm.element] ? 8 : 9, 2 + Math.floor(s * 0.7) + Math.floor(Math.min(r, 5) * 0.8)) + (ce ? ce.foes : 0));
+  const total = Math.max(r || s ? 3 : 2, Math.min(TOUGH_REALMS[realm.element] ? 8 : 9, 2 + Math.floor(s * 0.7) + Math.floor(Math.min(r, 5) * 0.8)) + (ce ? ce.foes : 0));
   if (goal === 'hunt') {
     // a scouting pack, then the Champion: an Elite of a role the realm has unlocked, with an affix from realm 3 on
     const pack = Array.from({ length: Math.max(2, Math.min(3, total - 3)) }, foe);
