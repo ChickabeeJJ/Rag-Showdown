@@ -422,8 +422,8 @@ const UI = (() => {
       grid.querySelectorAll('canvas[data-thumb]').forEach(cv => {
         const [k, id] = cv.dataset.thumb.split(':');
         const w = 76, h = 76, g = PixelPipe.pixCanvas(cv, w, h);
-        if (k === 'hat') Cosmetics.drawMannequin(g, w / 2 - 2, h * 1.55, 0.78, Cosmetics.colour().id, id || null, 0);
-        else Cosmetics.drawMannequin(g, w / 2 - 2, h * 0.98, 0.5, id, Cosmetics.hat(), 0);
+        if (k === 'hat') Cosmetics.drawMannequin(g, w / 2 - 2, h * 1.55, 0.78, Cosmetics.colour().id, id || null, 0, (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color, Save.loadout()[0]);
+        else Cosmetics.drawMannequin(g, w / 2 - 2, h * 0.98, 0.5, id, Cosmetics.hat(), 0, (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color, Save.loadout()[0]);
       });
     }
     Icons.hydrate(grid); paintItems(grid);
@@ -481,7 +481,7 @@ const UI = (() => {
         <div class="sd-btns">${btns}</div>
       </div>`;
     Icons.hydrate(det);
-    const look = () => ({ colour: kind === 'colour' && def ? def.id : Cosmetics.colour().id, hat: kind === 'hat' ? id : Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color });
+    const look = () => ({ colour: kind === 'colour' && def ? def.id : Cosmetics.colour().id, hat: kind === 'hat' ? id : Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color, el: Save.loadout()[0] });
     Cosmetics.liveMannequin(det.querySelector('#sdCanvas'), look);
     const on = (sel, fn) => { const b = det.querySelector(sel); if (b) b.onclick = fn; };
     on('#sdBuy', () => {
@@ -638,7 +638,7 @@ const UI = (() => {
     const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => { b.onclick = () => fn(b); });
     on('#recRift', () => { Sfx.click(); openRift(); });
     const cv = body.querySelector('#recCanvas');
-    if (cv) Cosmetics.liveMannequin(cv, () => ({ colour: Cosmetics.colour().id, hat: Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color }));
+    if (cv) Cosmetics.liveMannequin(cv, () => ({ colour: Cosmetics.colour().id, hat: Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color, el: Save.loadout()[0] }));
   }
 
   // home: the records card in the bottom-right corner

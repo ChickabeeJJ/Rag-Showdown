@@ -86,7 +86,7 @@ class Fighter {
     this.computeTargets();
     for (let i = 0; i < 11; i++) { const p = this.pts[i]; p.x = p.px = this.T[i].x; p.y = p.py = this.T[i].y; this.Tp[i].x = this.T[i].x; this.Tp[i].y = this.T[i].y; }
     this.cape = null;
-    if (this.isPlayer || this.kind === 'boss' || this.kind === 'rival') {
+    if (this.kind === 'boss') {   // tamers go bare now: only the Great Spirit keeps its mantle
       this.cape = [];
       for (let i = 0; i < 7; i++) this.cape.push({ x: o.x, y: o.y - 90, px: o.x, py: o.y - 90 });
     }
@@ -754,7 +754,10 @@ class Fighter {
     const s = this.s, pts = this.pts, st = this.status;
     const fade = (this.mode === 'dead' ? clamp(1 - (this.deadT - 4) / 1.2, 0, 1) : 1) * (this.vanish > 0 ? 0.25 : 1) * (this.veil != null ? this.veil : 1);   // New Moon / the Shade's veil
     if (fade <= 0 || this.hidden) return;
-    ctx.globalAlpha = fade * (this.invuln > 0 && this.isPlayer && !this.dash ? 0.55 + Math.sin(time * 30) * 0.25 : 1);
+    // i-frames read as a white shimmer, not a see-through flicker: a body faded under the dither
+    // threshold would lose its outline and break up into holes
+    const shimmer = this.invuln > 0 && this.isPlayer && !this.dash ? 0.12 + (0.5 + Math.sin(time * 30) * 0.5) * 0.3 : 0;
+    ctx.globalAlpha = fade;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     if (this.cape) this.drawCape(ctx);
     if (!this.isPlayer && HOST_KINDS.has(this.kind)) this.drawHostBack(ctx, time);
@@ -765,77 +768,73 @@ class Fighter {
     const baseBody = stopped ? '#a3a3ab' : gold ? '#e2b13c' : this.body, baseShade = stopped ? '#86868e' : gold ? '#a8741c' : this.shade;
     // an open foe (it whiffed) flickers dim: the punish window, readable at a glance
     const open = this.whiffT > 0 && Math.floor(time * 12) % 2 === 0;
-    const body = fl > 0 ? mixHex(baseBody, '#ffffff', fl) : open ? mixHex(baseBody, '#3a3656', 0.4) : baseBody;
-    const shade = fl > 0 ? mixHex(baseShade, '#ffffff', fl) : baseShade;
+    const wl = Math.max(fl, shimmer);
+    const body = wl > 0 ? mixHex(baseBody, '#ffffff', wl) : open ? mixHex(baseBody, '#3a3656', 0.4) : baseBody;
+    const shade = wl > 0 ? mixHex(baseShade, '#ffffff', wl) : baseShade;
     // key light from the realm's sun, a realm-tinted rim on the far side
     const ch = pts[P.NECK], SUN = Fighter.SUN;
     let lx = SUN.x - ch.x, ly = SUN.y - ch.y; const ll = Math.hypot(lx, ly) || 1; lx /= ll; ly /= ll;
     const shaded = !stopped && fl < 0.5;
+    // spirit tamers (the hero, Arena rivals) are bare and painted with their spirit's markings
+    const tamer = this.isPlayer || this.kind === 'rival';
+    const marked = tamer && !stopped && !gold && fl < 0.5 && typeof Looks !== 'undefined';
+    const XT = ctx.getTransform(), u = 1 / (Math.hypot(XT.a, XT.b) || 1);
     // a limb as a lit capsule: cool shadow ramp underneath, base tone shifted toward the light,
-    // a warm highlight along the lit edge and a thin rim of realm light on the dark edge
-    // limbs are drawn in groups, pass by pass (all shadows, then base tones, then light), so a
-    // joint never gets a dark seam cut across it by the next segment's shadow
-    const segs = list => {
-      if (!shaded) { for (const [a, b, w, col] of list) { const A = typeof a === 'number' ? pts[a] : a, B = typeof b === 'number' ? pts[b] : b; ctx.strokeStyle = col; ctx.lineWidth = w * s; ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke(); } return; }
-      for (let pass = 0; pass < 4; pass++) for (const [a, b, w, col] of list) {
-        const A = typeof a === 'number' ? pts[a] : a, B = typeof b === 'number' ? pts[b] : b, W0 = w * s, R = Fighter.ramp(col);
-        let nx = -(B.y - A.y), ny = B.x - A.x; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-        if (nx * lx + ny * ly < 0) { nx = -nx; ny = -ny; }
-        let c, wd, o;
-        if (pass === 0) { c = R.dark; wd = W0; o = 0; }
-        else if (pass === 1) { c = col; wd = W0 * 0.7; o = W0 * 0.14; }
-        else if (pass === 2) { if (W0 <= 7) continue; c = R.hi; wd = W0 * 0.24; o = W0 * 0.3; }
-        else { if (W0 <= 8) continue; c = R.rim; wd = W0 * 0.16; o = -W0 * 0.4; }
-        ctx.strokeStyle = c; ctx.lineWidth = wd;
-        ctx.beginPath(); ctx.moveTo(A.x + nx * o, A.y + ny * o); ctx.lineTo(B.x + nx * o, B.y + ny * o); ctx.stroke();
+    // a warm highlight along the lit edge and a thin rim of realm light on the dark edge.
+    // Limbs are drawn in groups, pass by pass (all shadows, then base tones, then light), so a
+    // joint never gets a dark seam cut across it by the next segment's shadow. Everything after
+    // the shadow pass is clipped to the group's silhouette, so no highlight cap, rim sliver or
+    // marking can poke out past the body as a stray line.
+    const pt = a => typeof a === 'number' ? pts[a] : a;
+    const segs = (list, role) => {
+      if (!shaded) { for (const [a, b, w, col] of list) { const A = pt(a), B = pt(b); ctx.strokeStyle = col; ctx.lineWidth = w * s; ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke(); } return; }
+      for (const [a, b, w, col] of list) { const A = pt(a), B = pt(b); ctx.strokeStyle = Fighter.ramp(col).dark; ctx.lineWidth = w * s; ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke(); }
+      ctx.save();
+      ctx.beginPath();
+      for (const [a, b, w] of list) Looks.capsule(ctx, pt(a), pt(b), w * s / 2);
+      ctx.clip();
+      for (let pass = 1; pass < 4; pass++) {
+        for (const [a, b, w, col] of list) {
+          const A = pt(a), B = pt(b), W0 = w * s, R = Fighter.ramp(col);
+          let nx = -(B.y - A.y), ny = B.x - A.x; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+          if (nx * lx + ny * ly < 0) { nx = -nx; ny = -ny; }
+          let c, wd, o;
+          if (pass === 1) { c = col; wd = W0 * 0.7; o = W0 * 0.14; }
+          else if (pass === 2) { if (W0 <= 7 || nl < W0 * 0.6) continue; c = R.hi; wd = W0 * 0.24; o = W0 * 0.3; }
+          else { if (W0 <= 8 || nl < W0 * 0.6) continue; c = R.rim; wd = W0 * 0.16; o = -W0 * 0.4; }
+          ctx.strokeStyle = c; ctx.lineWidth = wd;
+          ctx.beginPath(); ctx.moveTo(A.x + nx * o, A.y + ny * o); ctx.lineTo(B.x + nx * o, B.y + ny * o); ctx.stroke();
+        }
+        // the spirit's markings sit on the skin, under the highlight and rim
+        if (pass === 1 && marked && role) for (const it of list) if (it[4]) Looks.mark(ctx, pt(it[0]), pt(it[1]), it[2] * s, it[4], this.el, u, role === 'back');
       }
+      ctx.restore();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     };
     const seg = (a, b, w, col) => segs([[a, b, w, col]]);
     // back limbs in the shade tone
-    segs([[2, 9, 13, shade], [9, 10, 11, shade]]);
-    // spirit tamers wear the bonded spirit's colours: a tunic, a belt and dark boots
-    const dressed = (this.isPlayer || this.kind === 'rival') && !stopped && !gold;
-    const part = (a, b, t) => ({ x: lerp(pts[a].x, pts[b].x, t), y: lerp(pts[a].y, pts[b].y, t) });
-    const cloth = dressed ? (fl > 0 ? mixHex(this.outfit || mixHex(this.capeColor || this.accent, '#241c38', 0.45), '#ffffff', fl) : this.outfit || mixHex(this.capeColor || this.accent, '#241c38', 0.45)) : null;
-    const boot = fl > 0 ? mixHex('#2c2440', '#ffffff', fl) : '#2c2440';
-    if (dressed) segs([[part(9, 10, 0.45), 10, 11.5, mixHex(boot, '#000000', 0.15)]]);
-    segs([[1, 5, 11, shade], [5, 6, 9.5, shade]]);
-    if (dressed) segs([[1, part(1, 5, 0.62), 12, mixHex(cloth, '#000000', 0.18)]]);
-    // Simple solid-colour wrist bands: use the fighter's element colour, no gradients or trim.
-    const cuff = (e, h, col) => {
-      const brute = this.kind === 'brute';
-      const E = pts[e], Hh = pts[h];
-      const x1 = lerp(E.x, Hh.x, brute ? 0.43 : 0.56), y1 = lerp(E.y, Hh.y, brute ? 0.43 : 0.56);
-      const x2 = lerp(E.x, Hh.x, 0.83), y2 = lerp(E.y, Hh.y, 0.83);
-      ctx.strokeStyle = col || '#aeb8c8';
-      ctx.lineWidth = (brute ? 15.5 : 11.5) * s;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
+    segs([[2, 9, 13, shade, 'upper'], [9, 10, 11, shade, 'lower']], 'back');
+    segs([[1, 5, 11, shade, 'upper'], [5, 6, 9.5, shade, 'lower']], 'back');
+    // Hollow wrist bands: shaded like the limb under them and only a touch wider, so they read
+    // as part of the arm rather than a separate flat stroke laid over it
+    const bandColor = gold ? '#f6d77a' : stopped ? '#b8b8c0' : this.el === 'none' ? '#aeb8c8' : this.accent;
+    const cuff = (e, h, w) => {
+      if (tamer) return;
+      const brute = this.kind === 'brute', E = pts[e], Hh = pts[h];
+      const a0 = brute ? 0.43 : 0.56;
+      segs([[{ x: lerp(E.x, Hh.x, a0), y: lerp(E.y, Hh.y, a0) }, { x: lerp(E.x, Hh.x, 0.83), y: lerp(E.y, Hh.y, 0.83) }, w + (brute ? 4.5 : 1.5), fl > 0 ? mixHex(bandColor, '#ffffff', fl) : bandColor]]);
     };
-    const bandColor = gold ? '#f6d77a' : this.stopT > 0 ? '#b8b8c0' : this.el === 'none' ? '#aeb8c8' : (this.stopT > 0 ? '#b8b8c0' : this.accent);
-    cuff(P.BELB, P.BHAND, bandColor);
+    cuff(P.BELB, P.BHAND, 9.5);
     // Small rounded hand endpoints clarify where the rear arms finish.
     ctx.fillStyle = shade;
     ctx.beginPath(); ctx.arc(pts[P.BHAND].x, pts[P.BHAND].y, 5.3 * s, 0, TAU); ctx.fill();
-    // torso: thick capsule with a slightly narrower waist
     // torso and front leg, lit as one piece
-    segs([[1, 2, 22, body], [2, 7, 13.5, body], [7, 8, 11.5, body]]);
-    if (dressed) {
-      segs([[part(1, 2, 0.12), part(1, 2, 0.92), 23, cloth], [part(2, 7, 0), part(2, 7, 0.32), 14.5, cloth]]);
-      // the belt: a flat band across the waist (perpendicular to the spine), not a round blob
-      const wb = part(1, 2, 0.84), N = pts[1], Pv = pts[2];
-      let bx = -(Pv.y - N.y), by = Pv.x - N.x; const bl = Math.hypot(bx, by) || 1; bx *= 11.5 * s / bl; by *= 11.5 * s / bl;
-      ctx.lineCap = 'butt'; segs([[{ x: wb.x - bx, y: wb.y - by }, { x: wb.x + bx, y: wb.y + by }, 4.5, bandColor]]); ctx.lineCap = 'round';
-      segs([[part(7, 8, 0.45), 8, 12.5, boot]]);
-    }
+    segs([[1, 2, 22, body, 'torso'], [2, 7, 13.5, body, 'upper'], [7, 8, 11.5, body, 'lower']], 'front');
     // head: rounded block
     const hd = pts[P.HEAD];
     ctx.fillStyle = body;
     const hr = HEAD_R * s;
+    if (tamer && marked) Looks.hairBack(ctx, hd, hr, this.facing, this.el);
     if (this.kind !== 'mite') {   // the Mite is all shell
       if (shaded) {
         const R = Fighter.ramp(body);
@@ -849,12 +848,11 @@ class Fighter {
         ctx.restore();
       } else { ctx.beginPath(); ctx.roundRect(hd.x - hr, hd.y - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fill(); }
     }
-    if (this.isPlayer || this.kind === 'rival') this.drawFace(ctx, hd, hr, time);
+    if (tamer) this.drawFace(ctx, hd, hr, time);
     this.drawHeadgear(ctx, hd, time);
     // front arm on top
-    segs([[1, 3, 11, body], [3, 4, 9.5, body]]);
-    if (dressed) segs([[1, part(1, 3, 0.62), 12, cloth]]);   // sleeve
-    cuff(P.FELB, P.FHAND, bandColor);
+    segs([[1, 3, 11, body, 'upper'], [3, 4, 9.5, body, 'lower']], 'front');
+    cuff(P.FELB, P.FHAND, 9.5);
     // Keep the leading hand visibly attached to the forearm during fast attacks.
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.arc(pts[P.FHAND].x, pts[P.FHAND].y, 5.8 * s, 0, TAU); ctx.fill();
@@ -877,6 +875,9 @@ class Fighter {
     const q = v => Math.round(v / u) * u;
     const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(q(x), q(y), w * u, h * u); };
     const ink = '#1a1426', ey = hd.y + hr * 0.02;
+    // each spirit gives its tamer a different eye shape; fierce spirits light the eyes up
+    const look = typeof Looks !== 'undefined' ? Looks.get(this.el) : { eyes: 'round' };
+    const iris = look.glow && !(this.stopT > 0) ? (ELEMENT_BY_ID[this.el] ? ELEMENT_BY_ID[this.el].color : ink) : ink;
     const eyes = [hd.x + f * hr * 0.12, hd.x + f * hr * 0.62];
     const st = this.mode === 'dead' ? 'ko' : (this.mode === 'tumble' || this.flash > 0.35) ? 'hurt' : this.action ? 'fight' : 'idle';
     const blink = st === 'idle' && ((time + (this.seedT || (this.seedT = Math.random() * 5))) % 3.6) < 0.12;
@@ -889,7 +890,10 @@ class Fighter {
         px(ex, ey, 2, 2, ink); px(ex + (f > 0 ? u : 0), ey, 1, 1, '#ffffff');
         const inner = k === 0 ? f : -f;   // brows slope down toward the nose
         px(ex - u, ey - 2 * u - (inner < 0 ? u : 0), 2, 1, ink); px(ex + u, ey - 2 * u - (inner > 0 ? u : 0), 2, 1, ink);
-      } else { px(ex, ey - u, 2, 3, ink); px(ex + (f > 0 ? u : 0), ey - u, 1, 1, '#ffffff'); }
+      } else if (look.eyes === 'slit') { px(ex, ey - u, 2, 3, iris); px(ex + (f > 0 ? u : 0), ey - u, 1, 3, ink); }
+      else if (look.eyes === 'sharp') { px(ex, ey, 2, 2, iris); px(ex + (f > 0 ? u : 0), ey, 1, 1, '#ffffff'); const inn = k === 0 ? f : -f; px(ex - u, ey - u - (inn > 0 ? u : 0), 2, 1, ink); px(ex + u, ey - u - (inn < 0 ? u : 0), 2, 1, ink); }
+      else if (look.eyes === 'sleepy') { px(ex - u, ey - u, 4, 1, ink); px(ex, ey, 2, 1, iris); }
+      else { px(ex, ey - u, 2, 3, iris); px(ex + (f > 0 ? u : 0), ey - u, 1, 1, '#ffffff'); }
     }
     if (st === 'fight') px(hd.x + f * hr * 0.38 - u, ey + hr * 0.5, 3, 1, ink);
     else if (st === 'hurt' || st === 'ko') px(hd.x + f * hr * 0.38 - u, ey + hr * 0.45, 2, 2, ink);
@@ -1163,24 +1167,11 @@ class Fighter {
 
   drawHeadgear(ctx, hd, time) {
     const s = this.s, f = this.facing, hr = HEAD_R * s;
-    if (this.isPlayer) {
-      // spirit tamer's hood: two beast ears in the bonded spirit's colour, then the trailing band
-      const ec = this.stopT > 0 ? '#b8b8c0' : this.accent;
-      if (!this.hat) {
-        ctx.fillStyle = ec;
-        for (const sd of [-1, 1]) {
-          const bx = hd.x + sd * hr * 0.55 - f * hr * 0.1;
-          ctx.beginPath(); ctx.moveTo(bx - hr * 0.42, hd.y - hr * 0.75); ctx.lineTo(bx + sd * hr * 0.12 - f * hr * 0.15, hd.y - hr * 1.75); ctx.lineTo(bx + hr * 0.42, hd.y - hr * 0.75); ctx.closePath(); ctx.fill();
-        }
-        ctx.fillStyle = mixHex(ec, '#ffffff', 0.55);
-        for (const sd of [-1, 1]) {
-          const bx = hd.x + sd * hr * 0.55 - f * hr * 0.1;
-          ctx.beginPath(); ctx.moveTo(bx - hr * 0.18, hd.y - hr * 0.9); ctx.lineTo(bx + sd * hr * 0.08 - f * hr * 0.12, hd.y - hr * 1.45); ctx.lineTo(bx + hr * 0.18, hd.y - hr * 0.9); ctx.closePath(); ctx.fill();
-        }
-      }
-      ctx.fillStyle = ec;
-      ctx.fillRect(hd.x - hr, hd.y - hr * 0.55, hr * 2, 5 * s);
-      // (the hood used to trail a second band from the head on top of the cape: one trail is enough)
+    if (this.isPlayer || this.kind === 'rival') {
+      // spirit tamers: no hood or ears, just the bonded spirit's hair and the hairband
+      const grey = this.stopT > 0, gold = this.status.gilded > 0 && this.status.freeze > 0;
+      if (typeof Looks !== 'undefined' && !grey && !gold) Looks.hairFront(ctx, hd, hr, f, this.el, time, this.accent);
+      else { ctx.fillStyle = grey ? '#b8b8c0' : gold ? '#f6d77a' : this.accent; ctx.fillRect(hd.x - hr, hd.y - hr * 0.55, hr * 2, hr * 0.38); }
       if (this.hat) Cosmetics.drawHat(ctx, this.hat, hd.x, hd.y, hr, f, time, s);   // shop accessory
       return;
     }

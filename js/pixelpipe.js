@@ -28,7 +28,8 @@ const PixelPipe = (() => {
 
   let P = 2, bw = 0, bh = 0;
   let scene, sctx, act, actx, glow, gctx, split;
-  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, ok = false;
+  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, ok = false;
+  let light = [0.45, 0.89], rim = [1, 0.85, 0.65];
   let outline = true;
 
   function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -94,6 +95,8 @@ precision mediump float;
 uniform sampler2D uScene, uAct, uGlow;
 uniform vec2 uRes;
 uniform float uOutline;
+uniform vec2 uLight;
+uniform vec3 uRim;
 float bayer(vec2 p) {
   vec2 q = mod(floor(p), 4.0);
   float x = q.x, y = q.y;
@@ -104,22 +107,46 @@ float bayer(vec2 p) {
   return (lo * 4.0 + hi + 0.5) / 16.0;
 }
 vec4 A(vec2 px) { return texture2D(uAct, px / uRes); }
+bool solid(vec4 c, vec2 q) { return c.a >= 0.55 || (c.a > 0.03 && c.a * 1.15 > bayer(q)); }
+// look at one neighbour: count it if it renders solid, and keep the strongest one (diagonals
+// weigh a little less, so an edge pixel takes its colour from the side it shares)
+void probe(vec2 px, vec2 o, float wt, inout vec4 best, inout vec2 bo, inout float bw, inout float cnt, inout vec3 sum) {
+  vec4 m = A(px + o);
+  if (solid(m, px + o)) {
+    vec3 c = m.rgb / max(m.a, 0.001);
+    cnt += 1.0; sum += c;
+    float w = m.a * wt;
+    if (w > bw) { bw = w; best = vec4(c, 1.0); bo = o; }
+  }
+}
 void main() {
   vec2 px = gl_FragCoord.xy;
   vec3 col = texture2D(uScene, px / uRes).rgb;
   vec4 a = A(px);
   float th = bayer(px);
-  if (a.a >= 0.55 || (a.a > 0.03 && a.a * 1.15 > th)) {
+  if (solid(a, px)) {
     col = a.rgb / max(a.a, 0.001);
   } else if (uOutline > 0.5) {
-    vec4 n = A(px + vec2(1.0, 0.0)), m;
-    m = A(px - vec2(1.0, 0.0)); if (m.a > n.a) n = m;
-    m = A(px + vec2(0.0, 1.0)); if (m.a > n.a) n = m;
-    m = A(px - vec2(0.0, 1.0)); if (m.a > n.a) n = m;
-    if (n.a >= 0.55) {
-      vec3 c = n.rgb / n.a;
-      // sel-out: a darker, cooler version of the neighbour, never pure black
-      col = c * vec3(0.26, 0.24, 0.34) + vec3(0.035, 0.025, 0.07);
+    vec4 best = vec4(0.0); vec2 bo = vec2(0.0); float bw = 0.0, cnt = 0.0; vec3 sum = vec3(0.0);
+    probe(px, vec2( 1.0,  0.0), 1.0,  best, bo, bw, cnt, sum);
+    probe(px, vec2(-1.0,  0.0), 1.0,  best, bo, bw, cnt, sum);
+    probe(px, vec2( 0.0,  1.0), 1.0,  best, bo, bw, cnt, sum);
+    probe(px, vec2( 0.0, -1.0), 1.0,  best, bo, bw, cnt, sum);
+    probe(px, vec2( 1.0,  1.0), 0.85, best, bo, bw, cnt, sum);
+    probe(px, vec2(-1.0,  1.0), 0.85, best, bo, bw, cnt, sum);
+    probe(px, vec2( 1.0, -1.0), 0.85, best, bo, bw, cnt, sum);
+    probe(px, vec2(-1.0, -1.0), 0.85, best, bo, bw, cnt, sum);
+    if (cnt >= 5.0) {
+      // a pinhole inside a body (a fade's dither, a thin joint): fill it, never outline it
+      col = sum / cnt;
+    } else if (cnt > 0.0) {
+      vec3 c = best.rgb;
+      // sel-out: a darker, cooler version of the neighbour on the shadow side, never pure black;
+      // on the side facing the realm's sun it catches the light and warms toward the rim colour
+      vec3 dark = c * vec3(0.26, 0.24, 0.34) + vec3(0.035, 0.025, 0.07);
+      vec3 lite = mix(dark, uRim, 0.62);
+      float lit = dot(normalize(-bo), uLight);
+      col = mix(dark, lite, smoothstep(0.1, 0.8, lit));
     }
   }
   // light: quantised into steps and dithered between them
@@ -153,6 +180,7 @@ void main() {
         tex.push(t);
       });
       uRes = gl.getUniformLocation(prog, 'uRes'); uOutline = gl.getUniformLocation(prog, 'uOutline');
+      uLight = gl.getUniformLocation(prog, 'uLight'); uRim = gl.getUniformLocation(prog, 'uRim');
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       ok = true;
@@ -177,6 +205,7 @@ void main() {
       gl.viewport(0, 0, bw, bh);
       [scene, act, glow].forEach((c, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); });
       gl.uniform2f(uRes, bw, bh); gl.uniform1f(uOutline, outline ? 1 : 0);
+      gl.uniform2f(uLight, light[0], light[1]); gl.uniform3f(uRim, rim[0], rim[1], rim[2]);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       dst.drawImage(glc, 0, 0, bw * P, bh * P);
     } else {
@@ -206,6 +235,13 @@ void main() {
     get gl() { return ok; },
     enabled: true,           // off only for A/B timing in tests
     set outline(v) { outline = v; },
+    // where the realm's light comes from (a screen direction, y down) and its colour: the lit
+    // side of every outline picks it up
+    setLight(dx, dy, hex) {
+      const l = Math.hypot(dx, dy) || 1;
+      light = [dx / l, -dy / l];   // GL's y points up
+      if (hex) { const n = parseInt(hex.slice(1, 7), 16); rim = [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+    },
   };
 })();
 

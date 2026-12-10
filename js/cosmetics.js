@@ -341,77 +341,85 @@ const Cosmetics = (() => {
   /* ---------------------------------------------------------- mannequin */
   // the hero in a relaxed stance, for the shop previews (same look as in play)
   // the shop / profile hero: a fighting stance (feet apart, both arms forward, the rear one behind the body), breathing gently
-  function drawMannequin(ctx, cx, cy, sc, colourId, hatId, time, accent = '#bdf3e4') {
-    const body = (COLOUR_BY_ID[colourId] || COLOURS[0]).body, shade = shadeOf(body);
-    const cloth = mixHex(accent, '#241c38', 0.5), clothB = mixHex(cloth, '#000000', 0.18), boot = '#2c2440', ink = '#1a1426';
+  function drawMannequin(ctx, cx, cy, sc, colourId, hatId, time, accent = '#bdf3e4', el = null) {
+    const body = (COLOUR_BY_ID[colourId] || COLOURS[0]).body, shade = shadeOf(body), ink = '#1a1426';
     const br = Math.sin(time * 2.2), sway = Math.sin(time * 1.1);
     // y < -44 (above the hips) rises and falls with the breath; arms bob a touch more
     const p = (x, y, k = 1) => [cx + x * sc, cy + (y + (y < -44 ? br * 1.4 * k : 0)) * sc];
     const lx = -0.6, ly = -0.8;                                  // key light from the upper left, like the in-game sun
     const u = 2;                                                 // one art pixel (the canvas is drawn at half scale)
-    // a part is a polyline limb in a colour; every part gets an ink outline first, then 3-step shading
+    const hasLooks = typeof Looks !== 'undefined' && el;
+    // a part is a polyline limb in a colour, with marking roles per segment (same look as in play:
+    // a bare body painted with the bonded spirit's markings, no clothes)
     const parts = [];
-    const limb = (pts, w, col, k) => parts.push({ pts: pts.map(q => p(q[0], q[1], k)), w: w * sc, col });
-    const shadeLimb = (P, W0, col) => {
+    const limb = (pts, w, col, k, roles, back) => parts.push({ pts: pts.map(q => p(q[0], q[1], k)), w: w * sc, col, roles: roles || [], back });
+    const shadeLimb = q => {
+      const P = q.pts, W0 = q.w, col = q.col;
       const R = typeof Fighter !== 'undefined' ? Fighter.ramp(col) : { dark: shadeOf(col), hi: col, rim: col };
-      for (let pass = 0; pass < 3; pass++) for (let i = 1; i < P.length; i++) {
-        const [ax, ay] = P[i - 1], [bx, by] = P[i];
-        let nx = -(by - ay), ny = bx - ax; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-        if (nx * lx + ny * ly < 0) { nx = -nx; ny = -ny; }
-        const [c, wd, o] = pass === 0 ? [R.dark, W0, 0] : pass === 1 ? [col, W0 * 0.7, W0 * 0.14] : [R.hi, W0 * 0.24, W0 * 0.3];
-        ctx.strokeStyle = c; ctx.lineWidth = wd;
-        ctx.beginPath(); ctx.moveTo(ax + nx * o, ay + ny * o); ctx.lineTo(bx + nx * o, by + ny * o); ctx.stroke();
+      ctx.strokeStyle = R.dark; ctx.lineWidth = W0; ctx.beginPath(); ctx.moveTo(...P[0]); for (let i = 1; i < P.length; i++) ctx.lineTo(...P[i]); ctx.stroke();
+      // highlight and markings stay inside the limb's silhouette (no stray caps past the outline)
+      ctx.save(); ctx.beginPath();
+      for (let i = 1; i < P.length; i++) Looks.capsule(ctx, { x: P[i - 1][0], y: P[i - 1][1] }, { x: P[i][0], y: P[i][1] }, W0 / 2);
+      ctx.clip();
+      for (let pass = 1; pass < 3; pass++) {
+        for (let i = 1; i < P.length; i++) {
+          const [ax, ay] = P[i - 1], [bx, by] = P[i];
+          let nx = -(by - ay), ny = bx - ax; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+          if (nx * lx + ny * ly < 0) { nx = -nx; ny = -ny; }
+          const [c, wd, o] = pass === 1 ? [col, W0 * 0.7, W0 * 0.14] : [R.hi, W0 * 0.24, W0 * 0.3];
+          ctx.strokeStyle = c; ctx.lineWidth = wd;
+          ctx.beginPath(); ctx.moveTo(ax + nx * o, ay + ny * o); ctx.lineTo(bx + nx * o, by + ny * o); ctx.stroke();
+        }
+        if (pass === 1 && hasLooks) for (let i = 1; i < P.length; i++) if (q.roles[i - 1]) Looks.mark(ctx, { x: P[i - 1][0], y: P[i - 1][1] }, { x: P[i][0], y: P[i][1] }, W0, q.roles[i - 1], el, u, q.back);
       }
+      ctx.restore();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     };
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const glow = (COLOUR_BY_ID[colourId] || {}).glow;
     if (glow) { const g = ctx.createRadialGradient(cx, cy - 50 * sc, 0, cx, cy - 50 * sc, 85 * sc); g.addColorStop(0, glow + '55'); g.addColorStop(1, glow + '00'); ctx.fillStyle = g; ctx.fillRect(cx - 85 * sc, cy - 135 * sc, 170 * sc, 170 * sc); }
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(cx, cy + 2 * sc, 32 * sc, 6 * sc, 0, 0, TAU); ctx.fill();
-    // back leg (boot on the shin) and back arm with its sleeve, in shade
-    limb([[-3, -47], [-12, -24], [-17, -1]], 12.5, shade);
-    limb([[-14, -13], [-17, -1]], 13, mixHex(boot, '#000000', 0.15));
-    limb([[-3, -77], [6, -64], [19, -66 + sway]], 10.5, shade, 1.3);
-    limb([[-3, -77], [3, -68]], 12, clothB, 1.3);
-    // torso in the tunic, then the front leg and its boot
-    limb([[0, -80], [-1, -50]], 23, body);
-    limb([[0, -77], [-1, -48]], 24, cloth);
-    limb([[3, -47], [12, -25], [15, -1]], 13, body);
-    limb([[3, -47], [6, -40]], 15, cloth);
-    limb([[13.5, -13], [15, -1]], 14, boot);
+    // back leg and back arm, in shade
+    limb([[-3, -47], [-12, -24], [-17, -1]], 12.5, shade, 1, ['upper', 'lower'], true);
+    limb([[-3, -77], [6, -64], [19, -66 + sway]], 10.5, shade, 1.3, ['upper', 'lower'], true);
+    // torso, then the front leg
+    limb([[0, -80], [-1, -50]], 23, body, 1, ['torso']);
+    limb([[3, -47], [12, -25], [15, -1]], 13, body, 1, ['upper', 'lower']);
     const pre = parts.length;
-    // front arm: sleeve, then cuff in the spirit's colour
+    // front arm
     const fy = -73 - sway * 0.8;
-    limb([[4, -77], [17, -71], [30, fy]], 11, body, 1.3);
-    limb([[4, -77], [12, -73]], 12.5, cloth, 1.3);
-    limb([[23, -72], [27, fy]], 11.5, accent, 1.3);
+    limb([[4, -77], [17, -71], [30, fy]], 11, body, 1.3, ['upper', 'lower']);
     const [hx, hy] = p(2, -100), hr = 13 * sc;
     // ink outline under everything (the in-game pixel pass does this for fighters)
     ctx.strokeStyle = ink;
     for (const q of parts) { ctx.lineWidth = q.w + 2 * u * 2; ctx.beginPath(); ctx.moveTo(...q.pts[0]); for (let i = 1; i < q.pts.length; i++) ctx.lineTo(...q.pts[i]); ctx.stroke(); }
     ctx.fillStyle = ink; ctx.beginPath(); ctx.roundRect(hx - hr - 2 * u, hy - hr * 1.05 - 2 * u, hr * 2 + 4 * u, hr * 2.1 + 4 * u, hr * 0.9); ctx.fill();
-    parts.slice(0, pre).forEach(q => shadeLimb(q.pts, q.w, q.col));
-    // belt: a flat band across the waist
-    const [wx, wy] = p(-1, -53); ctx.fillStyle = accent; ctx.fillRect(wx - 12 * sc, wy - 2.2 * sc, 24 * sc, 4.4 * sc);
-    // head: shaded block, rim on the far side, the band and its streaming tail, then a pixel face
+    parts.slice(0, pre).forEach(shadeLimb);
+    // head: shaded block, the spirit's hair and band, then a pixel face
     const R = typeof Fighter !== 'undefined' ? Fighter.ramp(body) : { dark: shade, hi: body };
+    if (hasLooks) Looks.hairBack(ctx, { x: hx, y: hy }, hr, 1, el);
     ctx.save();
     ctx.beginPath(); ctx.roundRect(hx - hr, hy - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fillStyle = R.dark; ctx.fill(); ctx.clip();
     ctx.fillStyle = body; ctx.beginPath(); ctx.roundRect(hx - hr * 0.86 + lx * hr * 0.2, hy - hr * 0.9 + ly * hr * 0.2, hr * 1.72, hr * 1.8, hr * 0.7); ctx.fill();
     ctx.fillStyle = R.hi; ctx.beginPath(); ctx.arc(hx + lx * hr * 0.62, hy + ly * hr * 0.62, hr * 0.3, 0, TAU); ctx.fill();
     ctx.restore();
-    ctx.fillStyle = accent; ctx.fillRect(hx - hr, hy - hr * 0.55, hr * 2, 5 * sc);
-    ctx.strokeStyle = accent; ctx.lineWidth = 3.5 * sc;
-    const wave = Math.sin(time * 6) * 3 * sc;
-    ctx.beginPath(); ctx.moveTo(hx - hr, hy - hr * 0.45); ctx.quadraticCurveTo(hx - hr - 10 * sc, hy - hr * 0.5 + wave, hx - hr - 18 * sc, hy - hr * 0.1 + wave); ctx.stroke();
+    if (hasLooks) Looks.hairFront(ctx, { x: hx, y: hy }, hr, 1, el, time, accent);
+    else { ctx.fillStyle = accent; ctx.fillRect(hx - hr, hy - hr * 0.55, hr * 2, hr * 0.38); }
+    const look = hasLooks ? Looks.get(el) : { eyes: 'round' };
+    const iris = look.glow && typeof ELEMENT_BY_ID !== 'undefined' && ELEMENT_BY_ID[el] ? ELEMENT_BY_ID[el].color : ink;
     const E = Math.max(u, Math.round(hr * 0.09 / u) * u), blink = (time % 3.6) < 0.12;
+    let k = 0;
     for (const ex of [hx + hr * 0.12, hx + hr * 0.62]) {
       const x = Math.round(ex / u) * u, y = Math.round((hy + hr * 0.02) / u) * u;
-      if (blink) { ctx.fillStyle = ink; ctx.fillRect(x - E, y + E, E * 3, E); continue; }
-      ctx.fillStyle = ink; ctx.fillRect(x, y - E, E * 2, E * 3);
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(x + E, y - E, E, E);
+      if (blink) { ctx.fillStyle = ink; ctx.fillRect(x - E, y + E, E * 3, E); k++; continue; }
+      if (look.eyes === 'slit') { ctx.fillStyle = iris === ink ? '#e8c860' : iris; ctx.fillRect(x, y - E, E * 2, E * 3); ctx.fillStyle = ink; ctx.fillRect(x + E, y - E, E, E * 3); }
+      else if (look.eyes === 'sharp') { ctx.fillStyle = iris; ctx.fillRect(x, y, E * 2, E * 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + E, y, E, E); ctx.fillStyle = ink; ctx.fillRect(x - E, y - E - (k === 0 ? E : 0), E * 2, E); ctx.fillRect(x + E, y - E - (k === 0 ? 0 : E), E * 2, E); }
+      else if (look.eyes === 'sleepy') { ctx.fillStyle = ink; ctx.fillRect(x - E, y - E, E * 4, E); ctx.fillStyle = iris; ctx.fillRect(x, y, E * 2, E); }
+      else { ctx.fillStyle = iris; ctx.fillRect(x, y - E, E * 2, E * 3); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + E, y - E, E, E); }
+      k++;
     }
     drawHat(ctx, hatId, hx, hy, hr, 1, time, sc);
-    parts.slice(pre).forEach(q => shadeLimb(q.pts, q.w, q.col));
+    parts.slice(pre).forEach(shadeLimb);
     const [hx2, hy2] = p(30, fy, 1.3);
     ctx.fillStyle = body; ctx.beginPath(); ctx.arc(hx2, hy2, 6.2 * sc, 0, TAU); ctx.fill();
     ctx.restore();
@@ -519,7 +527,7 @@ const Cosmetics = (() => {
       if (!cv.isConnected) return;
       const o = get();
       ctx.setTransform(0.5, 0, 0, 0.5, 0, 0); ctx.clearRect(0, 0, w, h);
-      drawMannequin(ctx, w / 2, h * 0.9, Math.min(w / 110, h / 150), o.colour, o.hat, (now - t0) / 1000, o.accent);
+      drawMannequin(ctx, w / 2, h * 0.9, Math.min(w / 110, h / 150), o.colour, o.hat, (now - t0) / 1000, o.accent, o.el);
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
