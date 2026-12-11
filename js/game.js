@@ -24,7 +24,7 @@ const Game = (() => {
   let islands = [], player = null, enemies = [];
   let projectiles = [], zones = [], waves = [], strikes = [], spawns = [], pickups = [];
   let eruptions = [], walls = [], mines = [], resonances = [], dragons = [];
-  let vineSwing = null, enemyVines = [];
+  let enemyVines = [];
   let lavas = [], coils = [], links = [], pianos = [], blasts = [];   // newer element powers
   let pads = [], grasps = [], slots = [], geysers = [];
   let clips = [], errors = [], glitchFx = 0;   // Glitch: cut & paste selections, error windows, screen tearing
@@ -105,8 +105,8 @@ const Game = (() => {
     cam.z = snap ? z : lerp(cam.z, z, Math.min(1, dt * 3));
     let tx = W / 2, ty = H / 2;
     if (dev.camOverride) { tx = dev.camOverride.x; ty = dev.camOverride.y; }
-    else if (cam.z > 1.001 && player) {
-      const r = player.root;
+    else if (cam.z > 1.001 && me()) {
+      const r = me().root;
       tx = r.x; ty = Math.min(r.y - 70, H * 0.62);
     }
     const vw = view.w / cam.z, vh = view.h / cam.z;
@@ -187,7 +187,7 @@ const Game = (() => {
       fx.ring(f.center().x, f.center().y, ELEMENT_BY_ID[id].color, 70, 0.35);
       Sfx.swap(id);
     }
-    hooks.onElement && hooks.onElement(id);
+    if (isMe(f)) hooks.onElement && hooks.onElement(id);
   }
 
   function clearField() {
@@ -198,11 +198,12 @@ const Game = (() => {
     timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0; cineReset();
     Spells.clear(); tint = null; volatiles = []; flowReset();
     combo.n = 0; combo.t = 0; combo.best = 0;
-    input.attack = false; input.ward = false; input.queued = {}; vineSwing = null; enemyVines = [];
+    input.attack = false; input.ward = false; input.queued = {}; enemyVines = [];
   }
 
   /* menu backdrop: the hero shows off moves against a sparring dummy */
   function idleScene(r) {
+    stopOnline();
     state = 'idle'; mode = null; paused = false; run = null; preview = null;
     setRealm(r);
     pStats = Save.playerStats();
@@ -317,7 +318,7 @@ const Game = (() => {
         shake = Math.max(shake, 10);
         input.queued = {}; input.attack = false;   // nothing pressed early fires at the bell
         for (const e of enemies) if (e.ai && e.ai.rival) e.ai.thinkT = 0.35;
-        if (player) player.invuln = Math.max(player.invuln, 0.5);
+        for (const h of humans()) h.invuln = Math.max(h.invuln, 0.5);
       }
     }
   }
@@ -514,7 +515,7 @@ const Game = (() => {
     applyHit: (a, t, o) => applyHit(a, t, o), opponents: f => opponents(f), blocked: t => blocked(t),
     islands: () => islands, fx, time: () => time, player: () => player, enemies: () => enemies,
     shake: n => { shake = Math.max(shake, n); }, hitstop: n => { hitstop = Math.max(hitstop, n); }, slowmo: n => { slowmo = Math.max(slowmo, n); },
-    teleport: (f, x, y) => teleport(f, x, y), heal: (f, n) => heal(f, n), aim: f => (f.isPlayer ? playerAim() : null),
+    teleport: (f, x, y) => teleport(f, x, y), heal: (f, n) => heal(f, n), aim: f => (f.isPlayer ? aimOf(f) : null),
     tint: (col, a, dur) => { tint = { col, a, t: dur, max: dur }; },
     flashText: (x, y, str, col, size) => fx.text(x, y, str, col, size || 26, { dur: 1 }),
     banner: text => hooks.onBanner && hooks.onBanner(text),
@@ -530,7 +531,7 @@ const Game = (() => {
     const was = f.bond;
     if (f.isPlayer) n *= RM().bondGain;
     f.bond = clamp(f.bond + n, 0, BOND_MAX);
-    if (f.isPlayer && was < BOND_MAX && f.bond >= BOND_MAX) { hooks.onBondFull && hooks.onBondFull(); Sfx.unlock(); const c = f.center(); fx.ring(c.x, c.y, AURA[f.el], 120, 0.5, 8); fx.text(c.x, c.y - 120, 'UNLEASH READY', AURA[f.el], 22, { dur: 1.1 }); }
+    if (f.isPlayer && was < BOND_MAX && f.bond >= BOND_MAX) { if (isMe(f)) { hooks.onBondFull && hooks.onBondFull(); Sfx.unlock(); } const c = f.center(); fx.ring(c.x, c.y, AURA[f.el], 120, 0.5, 8); fx.text(c.x, c.y - 120, 'UNLEASH READY', AURA[f.el], 22, { dur: 1.1 }); }
   }
   function initSpirit(f) {
     f.energy = 40; f.bond = f.isPlayer ? 0 : 20; f.weaveT = 0; f.ward = null; f.wardLock = 0;
@@ -545,12 +546,12 @@ const Game = (() => {
     const c = f.center();
     fx.ring(c.x, c.y, AURA[f.el] || '#ffd27a', 70, 0.35, 5);
     fx.text(c.x, c.y - 92 * (f.s || 1), 'FRENZY', AURA[f.el] || '#ffd27a', 16, { dur: 0.9 });
-    if (f.isPlayer) { Sfx.frenzy(); hooks.onFrenzy && hooks.onFrenzy(true); }
+    if (f.isPlayer && isMe(f)) { Sfx.frenzy(); hooks.onFrenzy && hooks.onFrenzy(true); }
   }
   function endSpiritFrenzy(f) {
     f.spiritFrenzyT = 0;
     if (!(f.speedBuffT > 0) && !(f.haste > 0)) f.speed = f.baseSpeed;
-    if (f.isPlayer) hooks.onFrenzy && hooks.onFrenzy(false);
+    if (f.isPlayer && isMe(f)) hooks.onFrenzy && hooks.onFrenzy(false);
   }
   function spiritFrenzyTick(f, dt) {
     if (!usesEnergy(f) || !f.alive) { if (f.spiritFrenzyT > 0) endSpiritFrenzy(f); return; }
@@ -635,10 +636,10 @@ const Game = (() => {
       fx.ring(c.x, c.y, '#fff3c4', 110, 0.35, 10); fx.sigil(c.x, c.y, '#fff3c4', 64, 0.45); fx.stars(o.px, o.py, '#fff3c4', 8, 380);
       fx.text(c.x, c.y - 110, 'PERFECT WARD', '#fff3c4', 24, { dur: 0.9 });
       slowmo = Math.max(slowmo, 0.22); hitstop = Math.max(hitstop, 0.06); Sfx.shield(); Sfx.zap();
-      if (t.isPlayer) { cineImpact(c.x, c.y, 0.05); cinePunch(c.x, c.y, 0.07, 0); cineLines(c.x, c.y, 0.3, '#fff3c4'); }
+      if (isMe(t)) { cineImpact(c.x, c.y, 0.05); cinePunch(c.x, c.y, 0.07, 0); cineLines(c.x, c.y, 0.3, '#fff3c4'); }
       if (run) run.parries = (run.parries || 0) + 1;
       if (t.isPlayer) flowGain(35);
-      hooks.onParry && hooks.onParry();
+      if (isMe(t)) hooks.onParry && hooks.onParry();
       return 'blocked';
     }
     // a held ward: most of the hit is absorbed, at the cost of energy
@@ -669,7 +670,7 @@ const Game = (() => {
   }
   function spiritStep(f, dir) {
     if (!f || !f.alive || f.mode !== 'active' || f.status.freeze > 0 || f.brokenT > 0 || f.engulf || f.burrow || f.zip) return false;
-    if (state !== 'play' || f.dash || (f.steps | 0) <= 0 || (!f.root.grounded && f.airStep) || !canStepCancel(f)) { if (f.isPlayer && (f.steps | 0) <= 0) Sfx.denied(); return false; }
+    if (state !== 'play' || f.dash || (f.steps | 0) <= 0 || (!f.root.grounded && f.airStep) || !canStepCancel(f)) { if (isMe(f) && (f.steps | 0) <= 0) Sfx.denied(); return false; }
     if (f.action) f.action = null;
     if (f.ward) endWard(f, true);
     f.stepAt = time;
@@ -707,7 +708,7 @@ const Game = (() => {
     fx.text(c.x, c.y - 120, 'PERFECT STEP', '#c9f3ff', 26, { dur: 1 });
     tint = { col: '#0a2440', a: 0.3, t: 0.6, max: 0.6 };
     slowmo = Math.max(slowmo, 0.18); hitstop = Math.max(hitstop, 0.05); Sfx.zap();
-    if (f.isPlayer) {
+    if (isMe(f)) {
       cinePunch(c.x, c.y, 0.06, -f.facing * 0.02); cineLines(c.x, c.y, 0.35, '#c9f3ff');
       if (run) run.steps = (run.steps || 0) + 1;
       flowGain(40);
@@ -740,7 +741,7 @@ const Game = (() => {
   const flowRank = () => (flow.pts <= 0 ? -1 : Math.min(4, Math.floor(flow.pts / 100)));
   function flowReset() { flow = { pts: 0, idle: 0, lastSlot: null, best: 0, sCount: 0, rank: -1 }; }
   function flowGain(n, slot) {
-    if (!run || state !== 'play' || mode === 'tutorial') return;
+    if (!run || state !== 'play' || mode === 'tutorial' || online) return;
     if (slot) { if (slot !== flow.lastSlot) n *= 1.5; flow.lastSlot = slot; }
     flow.pts = Math.min(499, flow.pts + n);
     flow.idle = 0;
@@ -921,11 +922,11 @@ const Game = (() => {
     let woven = false;
     if (usesEnergy(f)) {
       if (mv.slot === 'ult') {
-        if (f.bond < BOND_MAX) { if (f.isPlayer) Sfx.denied(); return false; }
+        if (f.bond < BOND_MAX) { if (isMe(f)) Sfx.denied(); return false; }
       } else if (mv.cost) {
         woven = f.weaveT > 0;
         const cost = mv.cost * (woven ? 0.5 : 1) * (f.spiritFrenzyT > 0 ? 0.5 : 1) * (f.isPlayer ? RM().costMul : 1);
-        if (f.energy < cost) { if (f.isPlayer) { Sfx.denied(); hooks.onNoEnergy && hooks.onNoEnergy(); } return false; }
+        if (f.energy < cost) { if (isMe(f)) { Sfx.denied(); hooks.onNoEnergy && hooks.onNoEnergy(); } return false; }
         f.energy -= cost;
         if (woven) f.weaveT = 0;
       }
@@ -936,7 +937,7 @@ const Game = (() => {
       const c = f.center();
       fx.ring(c.x, c.y, AURA[f.el] || '#ffffff', 46, 0.16, 3); Sfx.blink();
     }
-    const enemy = f.team === 'enemy';
+    const enemy = f.team === 'enemy' && !f.human;
     let cd = mv.cd;
     if (f.isPlayer && mv.slot !== 'main') cd *= pStats.cdMul;
     if (enemy) cd *= f.ai.stats.cdMul;
@@ -964,7 +965,7 @@ const Game = (() => {
     f.action = { move: m, t: 0, fired: false, tx, ty, el: f.el, alt: !!f.comboAlt, lock: !!lockKinds[mv.kind] || !!mv.lock, hitSet: new Set(), comboStep, woven, wovenMul: f.isPlayer ? RM().weaveMul : 1.25 };
     if (mv.kind === 'spell' && mv.combo && comboStep === mv.combo.n - 1 && f.energy != null) f.weaveT = WEAVE_T * (f.isPlayer ? RM().weaveT : 1);   // the chain's finisher opens a weave
     if (woven) { const c = f.center(); fx.text(c.x, c.y - 120, 'WOVEN', AURA[f.el], 20, { dur: 0.7 }); fx.sigil(c.x, c.y, AURA[f.el], 60, 0.4); }
-    if (f.isPlayer && (mv.slot === 'p1' || mv.slot === 'p2')) {
+    if (isMe(f) && (mv.slot === 'p1' || mv.slot === 'p2')) {
       const c = f.center();
       cinePunch(c.x, c.y, 0.045, -f.facing * 0.012); cineLines(c.x, c.y, 0.18, AURA[f.el] || '#ffffff');
     }
@@ -976,8 +977,8 @@ const Game = (() => {
       f.invuln = Math.max(f.invuln, (mv.windup || 0.3) + 0.5);
       Spells.manifest(f, { dur: Math.max(1.4, (mv.windup || 0.3) + 1) });
       slowmo = Math.max(slowmo, 0.35);
-      if (f.isPlayer) { hooks.onUnleash && hooks.onUnleash(mv); if (run) run.unleashes = (run.unleashes || 0) + 1; }
-      else { const c = f.center(); fx.text(c.x, c.y - 150, f.ai && f.ai.rival ? 'UNLEASH!' : 'AWAKENING!', '#ff8a8a', 30, { dur: 1.2 }); }
+      if (isMe(f)) { hooks.onUnleash && hooks.onUnleash(mv); if (run) run.unleashes = (run.unleashes || 0) + 1; }
+      else { const c = f.center(); fx.text(c.x, c.y - 150, (f.ai && f.ai.rival) || f.human ? 'UNLEASH!' : 'AWAKENING!', '#ff8a8a', 30, { dur: 1.2 }); }
       tint = { col: mixHex(ELEMENT_BY_ID[f.el].deep, '#05040c', 0.6), a: 0.38, t: 1.2, max: 1.2 };
       Sfx.charge();
     }
@@ -993,7 +994,7 @@ const Game = (() => {
     const mv = act.move;
     act.t += dt;
     if (f.isPlayer && mv.kind === 'beam') {
-      const a = playerAim();
+      const a = aimOf(f);
       const o = aimFrom(f);
       f.aim = Math.atan2(a.y - o.y, a.x - o.x);
       f.facing = Math.cos(f.aim) >= 0 ? 1 : -1;
@@ -1004,7 +1005,7 @@ const Game = (() => {
       f.aim = act.sweep.a0 + act.sweep.dir * 1.1 * u;
     }
     if (mv.kind === 'spell' && mv.aimHold && f.isPlayer && act.t < mv.windup + mv.active) {
-      const a = playerAim(), o = aimFrom(f);
+      const a = aimOf(f), o = aimFrom(f);
       f.aim = Math.atan2(a.y - o.y, a.x - o.x); f.facing = Math.cos(f.aim) >= 0 ? 1 : -1; act.tx = a.x; act.ty = a.y;
     }
     if (!act.fired && act.t >= mv.windup) { act.fired = true; fireMove(f, act); }
@@ -1065,7 +1066,7 @@ const Game = (() => {
         if (f.root.grounded) f.root.vx += f.facing * (mv.pose === 'heavy' ? 260 : 150);
         break;
       case 'projectile': {
-        if (mv.enemyVine && f.team === 'enemy') {
+        if (mv.enemyVine && f.team === 'enemy' && !f.human) {
           launchEnemyVine(f, mv);
           Sfx.cast(el);
           break;
@@ -1177,7 +1178,7 @@ const Game = (() => {
         // a great serpent dragon sweeps across the arena from behind the caster
         const dir = f.facing;
         const y0 = clamp(f.root.y - 150, 180, 640);
-        dragons.push({ owner: f, mv, el, dir, t: 0, x0: dir > 0 ? view.x0 - 260 : view.x0 + view.w + 260, span: view.w + 520, y0, path: [], hit: new Map() });
+        dragons.push({ owner: f, mv, el, dir, t: 0, x0: dir > 0 ? simView().x0 - 260 : simView().x0 + simView().w + 260, span: simView().w + 520, y0, path: [], hit: new Map() });
         shake = Math.max(shake, 14); realmFlash = Math.max(realmFlash, 0.25); Sfx.boom(1.6); Sfx.rumble();
         break;
       }
@@ -1329,7 +1330,7 @@ const Game = (() => {
         const c = f.center();
         fx.ring(c.x, c.y, '#ff6f86', 110, 0.45, 10);
         for (let i = 0; i < 24; i++) { const a = rand(0, TAU); fx.add({ kind: 'drop', x: c.x + Math.cos(a) * 70, y: c.y + Math.sin(a) * 70, vx: -Math.cos(a) * 260, vy: -Math.sin(a) * 260, color: pick(['#ff6f86', '#a3173a']), size: rand(3, 6), life: 0.35, add: false }); }
-        if (Save.data.settings.numbers) fx.text(c.x, c.y - 80, '-' + Math.round(cost), '#ff8a8a', 22);
+        if (numOn()) fx.text(c.x, c.y - 80, '-' + Math.round(cost), '#ff8a8a', 22);
         hurtFlash = Math.min(1, hurtFlash + 0.3);
         Sfx.charge();
         break;
@@ -1365,7 +1366,7 @@ const Game = (() => {
       }
       case 'piano': {
         const isl = platformBelow(act.tx, act.ty - 40, 900);
-        pianos.push({ owner: f, mv, el, x: act.tx, y: view.y0 - 160, vy: 300, ground: isl ? isl.top : null, t: 0, landed: false, rot: rand(-0.08, 0.08) });
+        pianos.push({ owner: f, mv, el, x: act.tx, y: simView().y0 - 160, vy: 300, ground: isl ? isl.top : null, t: 0, landed: false, rot: rand(-0.08, 0.08) });
         Sfx.whoosh();
         break;
       }
@@ -1417,7 +1418,7 @@ const Game = (() => {
       }
       case 'rain': {
         for (let i = 0; i < mv.n; i++) {
-          const x = act.tx + rand(-mv.spread, mv.spread), y = view.y0 - rand(20, 420);
+          const x = act.tx + rand(-mv.spread, mv.spread), y = simView().y0 - rand(20, 420);
           projectiles.push({ owner: f, team: f.team, mv, el, x, y, px: x, py: y, vx: rand(-40, 40), vy: mv.speed, r: mv.radius, life: mv.life, hitSet: new Set(), tickT: new Map(), rot: rand(0, 6), trail: [], age: 0, bounces: 0 });
         }
         Sfx.charge();
@@ -1491,6 +1492,7 @@ const Game = (() => {
         const t = opponents(f).filter(e => e.alive && !blocked(e) && e.kind !== 'boss' && dist(e.center().x, e.center().y, c.x, c.y) < mv.range)
           .sort((a, b) => dist(a.center().x, a.center().y, act.tx, act.ty) - dist(b.center().x, b.center().y, act.tx, act.ty))[0];
         if (!t) { Sfx.denied(); f.cds[mv.id] = 0.5; break; }
+        if (t.human) { t.stunT = Math.max(t.stunT || 0, 1.1); t.action = null; fx.text(t.center().x, t.center().y - 100, 'PUPPET!', '#f0d2a8', 22, { dur: 0.9 }); Sfx.charge(); break; }
         t.team = 'player'; t.puppet = { t: mv.dur, owner: f }; t.action = null;
         fx.text(t.center().x, t.center().y - 100, 'PUPPET!', '#f0d2a8', 22, { dur: 0.9 });
         Sfx.charge();
@@ -1560,7 +1562,7 @@ const Game = (() => {
           const tc = t.center();
           fx.arc(tc.x, tc.y, c.x, c.y, '#ff6f86', 0.35);
           for (let i = 0; i < 8; i++) { const u = Math.random(); fx.add({ kind: 'drop', x: lerp(tc.x, c.x, u), y: lerp(tc.y, c.y, u) + rand(-10, 10), vx: (c.x - tc.x) * 1.5, vy: (c.y - tc.y) * 1.5, color: '#ff6f86', size: rand(3, 5), life: 0.3, add: false }); }
-          if (Save.data.settings.numbers) fx.text(tc.x, tc.y - 40, Math.max(1, Math.round(amt)), '#ff8a8a', 22);
+          if (numOn()) fx.text(tc.x, tc.y - 40, Math.max(1, Math.round(amt)), '#ff8a8a', 22);
           if (t.hp <= 0) kill(t, f, 0, -200, P.PELVIS);
         }
         if (total > 0) heal(f, total); else Sfx.denied();
@@ -1568,7 +1570,7 @@ const Game = (() => {
         break;
       }
       case 'rhythm':
-        if (f.isPlayer && state === 'play' && hooks.onRhythm) {
+        if (f.isPlayer && !online && state === 'play' && hooks.onRhythm) {
           rhythmFreeze = true;
           f.cds[mv.id] = 999;   // the real cooldown starts when the song ends
           hooks.onRhythm(mv, { owner: f });
@@ -1776,8 +1778,8 @@ const Game = (() => {
     const before = f.hp;
     f.hp = Math.min(f.maxHp, f.hp + n);
     const got = f.hp - before;
-    if (got >= 1 && Save.data.settings.numbers) fx.text(f.center().x + 20, f.center().y - 80, '+' + Math.round(got), '#9ae66e', 22);
-    if (f.isPlayer && got >= 1) healFlash = 0.4;
+    if (got >= 1 && numOn()) fx.text(f.center().x + 20, f.center().y - 80, '+' + Math.round(got), '#9ae66e', 22);
+    if (isMe(f) && got >= 1) healFlash = 0.4;
   }
 
   /* ------------------------------------------------------------- hits */
@@ -1799,7 +1801,8 @@ const Game = (() => {
     if (t.kind === 'flyer' && t.flying) o = Object.assign({}, o, { lift: (o.lift || 0) * 0.35, dirY: Math.max(o.dirY || 0, -0.25) });
     if (t.ward) { o = Object.assign({}, o); if (wardHit(att, t, o) === 'blocked') return; }
     if (t.counter && att && att !== t && t.counter(att, o)) return;   // counter stances (the Mantis)
-    const enemyTarget = t.team === 'enemy';
+    // online duels: both tamers are 'the hero' to each other (same rules, same scaling both ways)
+    const enemyTarget = online ? (t !== att && !!t.human) : t.team === 'enemy';
     if (att && att.isPlayer && enemyTarget) o = Object.assign({}, o, { knock: o.knock * pStats.knockDealtMul });
     let dmg = o.dmg;
     if (att) dmg *= att.isPlayer ? pStats.dmgMul : att.ai && att.ai.rv ? att.ai.rv.dmgMul : att.ai ? att.ai.stats.dmgMul * (att.kind === 'boss' ? 0.5 : 0.66) : 1;   // enemy hit scaling (bosses much gentler)
@@ -1873,7 +1876,7 @@ const Game = (() => {
     if (t.stopT > 0 && !o.release) {
       t.stored = (t.stored || 0) + dmg;
       t.storedDir = Math.sign(o.dirX) || t.storedDir || 1;
-      if (Save.data.settings.numbers && dmg >= 0.5) fx.text(o.px + rand(-12, 12), o.py - 40, Math.max(1, Math.round(dmg)), '#c9ccd6', 20);
+      if (numOn() && dmg >= 0.5) fx.text(o.px + rand(-12, 12), o.py - 40, Math.max(1, Math.round(dmg)), '#c9ccd6', 20);
       fx.burst(o.px, o.py, '#ffe9a8', 6, 160);
       return;
     }
@@ -1887,7 +1890,7 @@ const Game = (() => {
       const b = t.boundBy, share = dmg * 0.5, bc = b.center();
       dmg -= share; b.hp -= share; b.flash = 1;
       fx.arc(t.center().x, t.center().y, bc.x, bc.y, AURA[b.el] || '#d8c8ff', 0.18);
-      if (Save.data.settings.numbers) fx.text(bc.x + rand(-10, 10), bc.y - 60, Math.max(1, Math.round(share)), '#d8c8ff', 18);
+      if (numOn()) fx.text(bc.x + rand(-10, 10), bc.y - 60, Math.max(1, Math.round(share)), '#d8c8ff', 18);
       if (b.hp <= 0) kill(b, att, Math.sign(bc.x - (att ? att.root.x : bc.x)) * 300 || 300, -300, P.PELVIS);
     }
     if (enemyTarget && dmg > 0) hostHit(t, att, o);
@@ -2010,7 +2013,7 @@ const Game = (() => {
       if (!o.quiet) { fx.sparks(o.px, o.py, o.dirX || 1, (o.dirY || 0) - (o.lift || 0) * 0.6, col, K > 600 ? 8 : 5, K > 600 ? 900 : 700); fx.impact(o.px, o.py, K > 600); }
       Sfx.impact(o.el, K > 600);
     }
-    if (Save.data.settings.numbers && dmg >= 0.5) {
+    if (numOn() && dmg >= 0.5) {
       fx.text(o.px + rand(-12, 12), o.py - 40, Math.max(1, Math.round(dmg)), t.isPlayer ? '#ff8a8a' : tag ? '#ffe066' : mul > 1 ? '#ffd166' : '#ffffff', dmg >= 20 ? 32 : 24);
       if (mul > 1 && !o.quiet) fx.text(o.px + 34, o.py - 70, 'WEAK!', '#ffe066', 18, { dur: 0.8 });
       if (mul < 1 && !o.quiet) fx.text(o.px + 34, o.py - 70, 'RESIST', '#a7adbd', 16, { dur: 0.8 });
@@ -2022,8 +2025,8 @@ const Game = (() => {
       shake = Math.max(shake, K > 700 ? 10 : 4);
       cineHit(att, t, o, K);
     }
-    if (t.isPlayer) { hurtFlash = Math.min(1, hurtFlash + 0.5); Sfx.hurt(); if (run) run.dmgTaken += dmg; }
-    if (att && att.isPlayer && enemyTarget && !o.quiet) addCombo();
+    if (t.isPlayer) { if (isMe(t)) { hurtFlash = Math.min(1, hurtFlash + 0.5); Sfx.hurt(); } if (run) run.dmgTaken += dmg; }
+    if (att && isMe(att) && enemyTarget && !o.quiet) addCombo();
     if (att && att.isPlayer && run) run.hits++;
 
     if (dead) kill(t, att, kx, ky, o.idx);
@@ -2034,19 +2037,26 @@ const Game = (() => {
   function cineHit(att, t, o, K) {
     if (!att) return;
     const slot = o.slot || (o.mv && o.mv.slot);
-    if (t.isPlayer) { if (K > 650) cinePunch(o.px, o.py, 0.04, (Math.random() < 0.5 ? -1 : 1) * 0.014); return; }
-    if (!att.isPlayer) return;
+    // hit-stop is part of the simulation (both online screens must freeze the same frames);
+    // the camera language below is this screen's own
+    const a0 = att.action, mv0 = a0 && a0.move;
+    const st0 = a0 && mv0 && mv0.slot === 'main' ? a0.comboStep || 0 : 0, fin0 = slot === 'main' && mv0 && mv0.combo && st0 === mv0.combo.n - 1;
+    const ultStop = att.isPlayer && slot === 'ult' && time - (att.cineUltT || -9) > 0.7;
+    if (att.isPlayer && (online ? t !== att : !t.isPlayer)) {
+      if (ultStop) { att.cineUltT = time; hitstop = Math.max(hitstop, 0.1); }
+      else if (fin0) hitstop = Math.max(hitstop, 0.16);   // finisher ~10 frames
+    }
+    if (isMe(t)) { if (K > 650) cinePunch(o.px, o.py, 0.04, (time * 7919 % 2 < 1 ? -1 : 1) * 0.014); return; }
+    if (!isMe(att)) return;
     const col = AURA[att.el] || '#ffffff';
     if (slot === 'ult') {
-      if (time - (att.cineUltT || -9) > 0.7) { att.cineUltT = time; cineImpact(o.px, o.py, 0.075); hitstop = Math.max(hitstop, 0.1); }
+      if (ultStop) cineImpact(o.px, o.py, 0.075);
       cinePunch(o.px, o.py, 0.1, att.facing * 0.02); cineLines(o.px, o.py, 0.3, col);
     } else if (slot === 'main') {
-      const a = att.action, mv = a && a.move;
-      const st = a && mv && mv.slot === 'main' ? a.comboStep || 0 : 0, fin = mv && mv.combo && st === mv.combo.n - 1;
-      if (fin) {
+      if (fin0) {
         cinePunch(o.px, o.py, 0.085, att.facing * 0.028); cineLines(o.px, o.py, 0.24, col);
-        hitstop = Math.max(hitstop, 0.16); fx.ring(o.px, o.py, '#ffffff', 70, 0.2, 4);   // finisher ~10 frames
-      } else cinePunch(o.px, o.py, 0.02 + st * 0.012, (st === 1 ? -1 : 1) * att.facing * 0.008);
+        fx.ring(o.px, o.py, '#ffffff', 70, 0.2, 4);
+      } else cinePunch(o.px, o.py, 0.02 + st0 * 0.012, (st0 === 1 ? -1 : 1) * att.facing * 0.008);
     } else if (slot === 'p1' || slot === 'p2') {
       cinePunch(o.px, o.py, K > 600 ? 0.06 : 0.035, att.facing * 0.012);
       if (K > 600) cineLines(o.px, o.py, 0.18, col);
@@ -2088,6 +2098,7 @@ const Game = (() => {
   function kill(t, att, kx, ky, idx, ringout) {
     if (t.decor) return;
     if (t.mode === 'dead' && !ringout) return;
+    if (online && t.human) { onlineDown(t, kx, ky, idx, !!ringout); return; }
     if (t.isPlayer && t.secondLife > 0 && state === 'play' && !ringout) { secondLife(t); return; }
     if (t.isPlayer && run && run.feather && state === 'play') { useFeather(t); return; }
     t.die(kx, ky, idx);
@@ -2172,6 +2183,7 @@ const Game = (() => {
   }
 
   function ringOut(f) {
+    if (online && f.human) { if (!f.gone) onlineDown(f, 0, 0, P.PELVIS, true); f.gone = true; return; }
     if (f.isPlayer && (mode === 'tutorial' || mode === 'test')) {
       const sp = spawnPoint();
       teleport(f, sp.x, sp.y - 300);
@@ -2623,7 +2635,7 @@ const Game = (() => {
         shake = Math.max(shake, 16); Sfx.chord(1); Sfx.boom(1.1);
       }
     }
-    pianos = pianos.filter(pn => (pn.landed ? pn.t < 1.6 : pn.y < view.y0 + view.h + 300));
+    pianos = pianos.filter(pn => (pn.landed ? pn.t < 1.6 : pn.y < simView().y0 + simView().h + 300));
   }
 
   function updateSpecials(dt) {
@@ -3818,6 +3830,7 @@ const Game = (() => {
 
 
   function quit() {
+    stopOnline();
     if (run && (state === 'play' || state === 'won' || state === 'lost')) {
       Save.data.essence += run.essence + Math.round(run.essenceRemainder || 0);
       if (mode === 'endless' && run.kills > Save.data.endlessBest) Save.data.endlessBest = run.kills;
@@ -4606,10 +4619,11 @@ const Game = (() => {
   function screenToWorld(sx, sy) { return { x: (sx - cam.ox) / cam.k, y: (sy - cam.oy) / cam.k }; }
 
   function autoTarget() {
+    const player = me();
     if (!player) return null;
     const c = player.chest();
     let best = null, bd = Infinity;
-    for (const e of enemies) {
+    for (const e of online ? opponents(player) : enemies) {
       if (!e.alive || (e.decor && state !== 'idle')) continue;
       const ec = e.chest();
       const d = dist(c.x, c.y, ec.x, ec.y) * (Math.sign(ec.x - c.x) === player.facing ? 0.8 : 1);
@@ -4634,6 +4648,7 @@ const Game = (() => {
   }
 
   function playerAim() {
+    const player = me();
     const c = player.chest();
     if (input.dirAim != null) return { x: c.x + Math.cos(input.dirAim) * 300, y: c.y + Math.sin(input.dirAim) * 300 };
     if (input.mouse) return input.mouse;
@@ -4769,7 +4784,7 @@ const Game = (() => {
     // so it grabs the first enemy or terrain it actually reaches instead of ray-latching instantly.
     const maxRange = 620;
     const startX = hand.x, startY = hand.y;
-    vineSwing = {
+    f.vineSwing = {
       phase: 'shooting',
       x: startX, y: startY,
       startX, startY, dirX: ux, dirY: uy,
@@ -4781,8 +4796,8 @@ const Game = (() => {
   }
 
   function updateVineSwing(f, dt) {
-    if (!vineSwing || !input.attack || !f || f.el !== 'nature' || !f.alive) { vineSwing = null; return; }
-    const v = vineSwing, r = f.root;
+    if (!f || !f.vineSwing || !(f.ctl ? f.ctl.atk : input.attack) || f.el !== 'nature' || !f.alive) { if (f) f.vineSwing = null; return; }
+    const v = f.vineSwing, r = f.root;
     const hand = f.hand();
 
     if (v.phase === 'shooting') {
@@ -4833,7 +4848,7 @@ const Game = (() => {
       const d = Math.hypot(dx, dy);
       const step = v.retractSpeed * dt;
       if (d <= step + 12) {
-        vineSwing = null;
+        f.vineSwing = null;
         return;
       }
       const previousX = v.x, previousY = v.y;
@@ -4845,7 +4860,7 @@ const Game = (() => {
     }
 
     if (v.target) {
-      if (!v.target.alive || v.target.gone) { vineSwing = null; return; }
+      if (!v.target.alive || v.target.gone) { if (f) f.vineSwing = null; return; }
       v.x = v.target.root.x + v.ox;
       v.y = v.target.root.y + v.oy;
     }
@@ -5085,9 +5100,9 @@ const Game = (() => {
     }
     if (f.el === 'nature' && kit[0].vineSwing) {
       if (input.attack || q.attack) {
-        if (!vineSwing) attachVine(f, a);
+        if (!f.vineSwing) attachVine(f, a);
         q.attack = false;
-      } else if (vineSwing) vineSwing = null;
+      } else if (f.vineSwing) f.vineSwing = null;
     } else if (input.attack || q.attack) {
       const v = basicVariant(f, a, o);
       if (tryMove(f, kit[0], a.x, a.y)) { count(kit[0]); startVariant(f, kit[0], v); }
@@ -5104,8 +5119,9 @@ const Game = (() => {
     const s = Math.sin(Math.atan2(a.y - o.y, a.x - o.x));
     const air = !f.root.grounded;
     if (time - (f.stepAt || -9) < 0.32) return 'lunge';
-    if (air && (input.down || s > 0.85)) return 'spike';
-    if ((input.up || s < -0.85) && (!air || f.root.vy < -150)) return 'launch';
+    const I = f.ctl || input;
+    if (air && (I.down || s > 0.85)) return 'spike';
+    if ((I.up || s < -0.85) && (!air || f.root.vy < -150)) return 'launch';
     return air ? 'air' : null;
   }
   function startVariant(f, mv, v) {
@@ -5124,10 +5140,11 @@ const Game = (() => {
   }
 
   function press(action) {
-    if (state !== 'play' || paused || !player || counting()) return;
+    if (state !== 'play' || paused || !player || (counting() && !online)) return;
     if (action === 'attack') input.attack = true;
     if (action === 'ward') { input.ward = true; return; }
     if (action === 'step') {
+      if (online) { input.queued.step = true; return; }
       const mx = input.joyX ? Math.sign(input.joyX) : (input.right ? 1 : 0) - (input.left ? 1 : 0);
       spiritStep(player, mx || player.facing);
       return;
@@ -5141,6 +5158,7 @@ const Game = (() => {
   function setMouse(sx, sy) { input.mouse = sx == null ? null : screenToWorld(sx, sy); }
 
   function selectSlot(i) {
+    if (online) return false;
     const f = player;
     if (!f || state !== 'play' || counting() || i >= f.loadout.length || f.elIdx === i || f.swapT > 0) return false;
     f.elIdx = i; f.swapT = SWAP_CD;
@@ -5149,8 +5167,360 @@ const Game = (() => {
   }
   function cycleSlot(d) { if (player && player.loadout.length > 1) selectSlot((player.elIdx + d + player.loadout.length) % player.loadout.length); }
 
+  /* =====================================================================
+     Online 1v1: deterministic lockstep. Both browsers run the identical
+     simulation from the same per-tick inputs: a seeded random source is
+     swapped in only while the simulation steps, ticks are a fixed 1/60 s,
+     each side's input is scheduled D ticks ahead (input delay), and the
+     host corrects the guest from a state snapshot if a hash check ever
+     disagrees (e.g. two browser engines rounding a sine differently).
+     player = the host's tamer (index 0), online.opp = the guest's (index 1);
+     viewer = the tamer on this screen (camera, HUD, sounds, hurt flash).
+     ===================================================================== */
+  let online = null, viewer = null;
+  const me = () => viewer || player;
+  const isMe = f => !!f && f === me();
+  const humans = () => (online ? [player, online.opp].filter(Boolean) : player ? [player] : []);
+  const numOn = () => !!online || Save.data.settings.numbers;
+  const SIM_VIEW = { x0: -60, y0: -60, w: W + 120, h: H + 120 };
+  const simView = () => (online ? SIM_VIEW : view);
+  const aimOf = f => (f && f.ctl ? { x: f.ctl.ax, y: f.ctl.ay } : playerAim());
+  const ONLINE_TICK = 1 / 60, ROUND_TIME = 90, ROUND_WINS = 2, DUEL_HP = 200;
+  const NEUTRAL_REC = [0, 0, 0, 0];
+
+  let simSeed = 1;
+  function simRand() {
+    simSeed = (simSeed + 0x6D2B79F5) | 0;
+    let t = simSeed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    if (dev.rngLog && online) { const st = new Error().stack.split('\n').slice(2, 5).map(l => l.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+\//, '').replace(/\?v=\d+/, '')).join(' < '); (dev.rngLog[online.tick] || (dev.rngLog[online.tick] = [])).push(st); }
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  // run fn with the seeded source; UI hooks fired from inside the sim get the real one back,
+  // so a local-only reaction (a toast animation, a sound) never shifts the shared sequence
+  function withSim(fn) {
+    if (!online) return fn();
+    const real = Math.random, saved = {};
+    for (const k in hooks) {
+      const h = hooks[k];
+      if (typeof h !== 'function') continue;
+      saved[k] = h;
+      hooks[k] = (...a) => { const r = Math.random; Math.random = real; try { return h(...a); } finally { Math.random = r; } };
+    }
+    Math.random = simRand;
+    try { return fn(); } finally { Math.random = real; for (const k in saved) hooks[k] = saved[k]; }
+  }
+
+  // one tick of this screen's controls, packed as [moveX, flags, aimX, aimY]
+  const QB = { jump: 1, drop: 2, attack: 4, p1: 8, p2: 16, ult: 32, step: 64 };
+  function localInput() {
+    const f = me();
+    const mx = Math.round((input.joyX || (input.right ? 1 : 0) - (input.left ? 1 : 0)) * 100) / 100;
+    let b = 0;
+    for (const k in QB) if (input.queued[k]) b |= QB[k];
+    input.queued = {};
+    if (input.attack) b |= 128;
+    if (input.ward) b |= 256;
+    if (input.up) b |= 512;
+    if (input.down) b |= 1024;
+    if (input.mouse) b |= 2048;
+    const a = f && f.alive ? playerAim() : { x: 0, y: 0 };
+    return [mx, b, Math.round(a.x), Math.round(a.y)];
+  }
+  function decodeInput(f, rec) {
+    const [mx, b, ax, ay] = Array.isArray(rec) ? rec : NEUTRAL_REC;
+    f.ctl = { mx: +mx || 0, atk: !!(b & 128), ward: !!(b & 256), up: !!(b & 512), down: !!(b & 1024), mouse: !!(b & 2048), ax: +ax || 0, ay: +ay || 0 };
+    for (const k in QB) if (b & QB[k]) f.q[k] = true;
+  }
+
+  // playerControl for a tamer driven by an input record (both tamers online)
+  function pilotControl(f, dt) {
+    if (!f || !f.alive) return;
+    f.swapT = Math.max(0, f.swapT - dt);
+    f.comboT = Math.max(0, f.comboT - dt);
+    const c = f.ctl || {}, q = f.q;
+    if (state !== 'play' || counting() || online.phase !== 'fight') { f.input.x = 0; for (const k in q) q[k] = false; return; }
+    const mx = c.mx || 0;
+    f.input.x = mx;
+    if (q.step) { spiritStep(f, Math.sign(mx) || f.facing); q.step = false; }
+    if (q.jump) { if (f.jump()) { if (isMe(f)) Sfx.jump(); fx.burst(f.root.x, f.root.y, '#ffffff', 8, 140, { life: 0.3 }); } q.jump = false; }
+    if (q.drop) { if (f.root.grounded && platformBelow(f.root.x, f.root.y, 900, f.root.plat)) f.drop(); q.drop = false; }
+    const a = { x: c.ax, y: c.ay }, o = aimFrom(f);
+    if (!f.action) {
+      f.aim = Math.atan2(a.y - o.y, a.x - o.x);
+      if (mx !== 0) f.facing = mx > 0 ? 1 : -1;
+      else if (c.mouse) f.facing = a.x >= f.root.x ? 1 : -1;
+    }
+    const kit = ELEMENT_BY_ID[f.el].moves;
+    if (c.ward && !f.ward) startWard(f);
+    else if (!c.ward && f.ward) endWard(f, false);
+    if (f.ward) { q.attack = false; q.p1 = false; q.p2 = false; }
+    if (q.ult && kit[3]) { tryMove(f, kit[3], a.x, a.y); q.ult = false; }
+    for (const [key, mv] of [['p1', kit[1]], ['p2', kit[2]]]) {
+      if (!q[key]) continue;
+      const held = (q[key + 'T'] || 0) + dt;
+      if (tryMove(f, mv, a.x, a.y)) q[key] = false;
+      else if ((f.cds[mv.id] || 0) > 0.15) { if (isMe(f)) Sfx.denied(); q[key] = false; }
+      else if (held > 0.45) q[key] = false;
+      q[key + 'T'] = q[key] ? held : 0;
+    }
+    if (f.el === 'nature' && kit[0].vineSwing) {
+      if (c.atk || q.attack) { if (!f.vineSwing) attachVine(f, a); q.attack = false; }
+      else if (f.vineSwing) f.vineSwing = null;
+    } else if (c.atk || q.attack) {
+      const v = basicVariant(f, a, o);
+      if (tryMove(f, kit[0], a.x, a.y)) startVariant(f, kit[0], v);
+      q.attack = false;
+    }
+  }
+
+  // a duel tamer: base stats only (no upgrades, relics or items), the chosen spirit and look
+  function makeHuman(i) {
+    const P_ = online.players[i], isl = islands[i];
+    const x = isl.x + (i ? 40 : -40);
+    const body = /^#[0-9a-f]{6}$/i.test(P_.body || '') ? P_.body : '#e8e2d4';
+    const f = new Fighter({ x, y: isl.top, facing: i ? -1 : 1, isPlayer: true, scale: 1.05, body, shade: Cosmetics.shadeOf(body), hp: pStats.hp, speed: 380 * pStats.speedMul, jumpV: 1060 * pStats.jumpMul, maxJumps: 2, weight: 1 });
+    f.hat = typeof P_.hat === 'string' && /^[a-z]{2,16}$/.test(P_.hat) ? P_.hat : null;
+    f.human = true; f.netIdx = i; f.netName = P_.name;
+    f.root.grounded = true; f.root.plat = isl;
+    f.team = i ? 'enemy' : 'player';
+    f.loadout = [P_.spirit]; f.elIdx = 0; f.swapT = 0; f.comboIdx = 0; f.comboT = 0;
+    f.q = {}; decodeInput(f, NEUTRAL_REC);
+    initSpirit(f); initStep(f);
+    f.energy = 50; f.baseSpeed = f.speed;
+    if (i === online.me) viewer = f;
+    setPlayerElement(f, P_.spirit, true);
+    return f;
+  }
+  function onlineRound() {
+    const O = online;
+    clearField();
+    player = makeHuman(0);
+    O.opp = makeHuman(1);
+    enemies = [O.opp];
+    if (online.me === 0) viewer = player;
+    O.phase = 'count'; O.roundT = 0; O.koT = 0; O.downAt = -1;
+    state = 'play';
+    startCount(O.round === 1 ? 1.3 : 0.9);
+    hooks.onOnline && hooks.onOnline('round', { round: O.round, wins: O.wins.slice() });
+  }
+
+  /* cfg: { role, me, seed, arena, realm, D, players: [{name, spirit, body, hat}, ...], send } */
+  function startOnline(cfg) {
+    const spirits = cfg.players.map(p => (ELEMENT_BY_ID[p.spirit] ? p.spirit : 'fire'));
+    cfg.players.forEach((p, i) => { p.spirit = spirits[i]; p.name = String(p.name || 'Tamer').slice(0, 16); });
+    online = {
+      role: cfg.role, me: cfg.me, players: cfg.players, send: cfg.send, D: clamp(cfg.D | 0, 2, 10),
+      tick: 0, sent: 0, inp: [{}, {}], acc: 0, waitT: 0, round: 1, wins: [0, 0], phase: 'count', roundT: 0, koT: 0,
+      myHash: {}, theirHash: {}, fix: null, fixes: 0, over: null, opp: null, downAt: -1,
+    };
+    for (let k = 0; k < online.D; k++) { online.inp[0][k] = NEUTRAL_REC; online.inp[1][k] = NEUTRAL_REC; }
+    online.sent = online.D;
+    mode = 'online'; paused = false; run = null; stageDef = null; preview = null; waveTimer = 0; waveIdx = -1;
+    // even footing: no upgrades on either side, a duel-sized health pool
+    pStats = Object.assign(Save.statsFor({ vitality: 0, might: 0, ward: 0, focus: 0, swift: 0, anchor: 0, recovery: 0, impact: 0, scavenger: 0 }), { hp: dev.duelHp || DUEL_HP });
+    simSeed = cfg.seed | 0;
+    time = 0;
+    withSim(() => {
+      setRealm(clamp(cfg.realm | 0, 0, REALMS.length - 1));
+      buildArena(DUEL_ARENAS[(cfg.arena | 0) % DUEL_ARENAS.length], 9000 + (cfg.seed & 1023));
+      onlineRound();
+    });
+    updateCam(0, true);
+    Platform.gameplayStart();
+    hooks.onStart && hooks.onStart();
+  }
+  function stopOnline() {
+    if (!online) return;
+    online = null; viewer = null;
+    Platform.gameplayStop();
+  }
+
+  // a tamer is down (KO or the void): the round goes to the other one
+  function onlineDown(t, kx, ky, idx, ringout) {
+    const O = online;
+    if (ringout) { t.gone = true; t.hp = 0; t.mode = 'dead'; Sfx.ringout(); shake = Math.max(shake, 14); }
+    else if (t.mode !== 'dead') t.die(kx, ky, idx);
+    if (O.phase === 'ko' && O.downAt === O.tick) { O.koWinner = -1; return; }   // both fell on the same tick: a draw
+    if (O.phase !== 'fight') return;
+    O.phase = 'ko'; O.koT = 2.4; O.downAt = O.tick;
+    O.koWinner = t.netIdx ? 0 : 1;
+    O.koHow = ringout ? 'ringout' : 'ko';
+    slowmo = Math.max(slowmo, 0.6);
+    const c = t.center();
+    fx.text(clamp(c.x, 160, W - 160), ringout ? H - 140 : c.y - 120, ringout ? 'RING OUT!' : 'K.O.!', '#ffd76a', 44, { dur: 1.6 });
+  }
+  function onlineRoundTick(dt) {
+    const O = online;
+    if (O.phase === 'count' && !counting()) { O.phase = 'fight'; hooks.onOnline && hooks.onOnline('fight', {}); }
+    else if (O.phase === 'fight') {
+      O.roundT += dt;
+      if (O.roundT >= ROUND_TIME) {
+        // time: the healthier tamer takes the round; even health replays it
+        const a = player.hp / player.maxHp, b = O.opp.hp / O.opp.maxHp;
+        O.phase = 'ko'; O.koT = 2; O.downAt = O.tick;
+        O.koWinner = Math.abs(a - b) < 0.005 ? -1 : a > b ? 0 : 1; O.koHow = 'time';
+        fx.text(W / 2, H * 0.36, 'TIME!', '#ffd76a', 44, { dur: 1.4 });
+      }
+    } else if (O.phase === 'ko') {
+      if (O.koT === (O.koHow === 'time' ? 2 : 2.4)) hooks.onOnline && hooks.onOnline('ko', { winner: O.koWinner, how: O.koHow, round: O.round });
+      O.koT -= dt;
+      if (O.koT <= 0) {
+        if (O.koWinner >= 0) O.wins[O.koWinner]++;
+        if (O.wins[0] >= ROUND_WINS || O.wins[1] >= ROUND_WINS) {
+          O.phase = 'over';
+          O.over = { winner: O.wins[0] >= ROUND_WINS ? 0 : 1, wins: O.wins.slice(), reason: 'rounds' };
+          hooks.onOnline && hooks.onOnline('over', O.over);
+        } else { O.round++; onlineRound(); }
+      }
+    }
+  }
+
+  // the deterministic part of update(): exactly one fixed tick
+  function simTick(dt) {
+    time += dt;
+    if (readyT > 0 && state === 'play') countTick(dt);
+    if (hitstop > 0) { hitstop -= dt; onlineRoundTick(dt); return; }
+    if (slowmo > 0) { slowmo -= dt; timeScale = lerp(timeScale, 0.3, 0.2); } else timeScale = lerp(timeScale, 1, 0.1);
+    acc += dt * timeScale;
+    let n = 0;
+    while (acc >= STEP && n < 10) { acc -= STEP; n++; step(STEP); }
+    if (n >= 10) acc = 0;
+    onlineRoundTick(dt);
+  }
+  function simHash() {
+    let h = simSeed | 0;
+    const mix = v => { h = (Math.imul(h ^ (Math.round(v * 8) | 0), 0x9E3779B1) + 0x7F4A7C15) | 0; };
+    for (const f of [player, online.opp]) {
+      if (!f) continue;
+      for (const p of f.pts) { mix(p.x); mix(p.y); }
+      mix(f.hp * 4); mix(f.energy || 0); mix(f.bond || 0); mix(f.root.vx); mix(f.root.vy);
+    }
+    mix(projectiles.length); mix(online.wins[0] * 3 + online.wins[1]);
+    return h >>> 0;
+  }
+  const ready = T => online.inp[0][T] !== undefined && online.inp[1][T] !== undefined;
+  function runTick() {
+    const O = online, T = O.tick;
+    if (O.fix && O.fix.at === T) { applySnapshot(O.fix.s); O.fix = null; O.fixes++; }
+    decodeInput(player, O.inp[0][T]); decodeInput(O.opp, O.inp[1][T]);
+    delete O.inp[0][T]; delete O.inp[1][T];
+    withSim(() => simTick(ONLINE_TICK));
+    O.tick++;
+    if (dev.netTrace) dev.netTrace.push([T, simHash(), simSeed, Math.round(player.root.x * 100), Math.round(O.opp.root.x * 100), +player.hp.toFixed(3), +O.opp.hp.toFixed(3), projectiles.length, time, hitstop, slowmo, timeScale, acc, readyT]);
+    if (T % 60 === 0) {
+      const h = simHash();
+      if (O.role === 'guest') O.send({ t: 'h', k: T, h });
+      else { O.myHash[T] = h; checkHash(T); }
+    }
+  }
+  function checkHash(T) {
+    const O = online;
+    if (O.myHash[T] === undefined || O.theirHash[T] === undefined) return;
+    const bad = O.myHash[T] !== O.theirHash[T];
+    delete O.myHash[T]; delete O.theirHash[T];
+    if (!bad || O.fix || O.phase === 'over') return;
+    // out of step: both sides load the same snapshot a few ticks from now
+    const at = O.tick + O.D + 1, s = snapshot();
+    O.fix = { at, s };
+    O.send({ t: 'fix', at, s });
+  }
+
+  // snapshot: everything in the two tamers that steers the simulation, plus the clocks
+  const SNAP_RESET = ['ward', 'action', 'tether', 'engulf', 'zip', 'burrow', 'sling', 'puppet', 'vineSwing', 'basicVar', 'dash', 'stopOwner', 'mark', 'spikeBy', 'boundBy', 'link', 'hist'];
+  const enc = v => (typeof v === 'number' && !isFinite(v) ? (v > 0 ? 'Inf' : v < 0 ? '-Inf' : 'NaN') : v);
+  const dec = v => (v === 'Inf' ? Infinity : v === '-Inf' ? -Infinity : v === 'NaN' ? NaN : v);
+  function snapFighter(f) {
+    const o = { _: {} };
+    for (const k of Object.keys(f)) {
+      const v = f[k];
+      if (v === null || typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') o._[k] = enc(v);
+    }
+    o.pts = f.pts.map(p => [p.x, p.y, p.px, p.py].map(enc));
+    const r = f.root;
+    o.root = { x: r.x, y: r.y, vx: r.vx, vy: r.vy, grounded: r.grounded, plat: islands.indexOf(r.plat), dropPlat: islands.indexOf(r.dropPlat), dropT: r.dropT, jumps: r.jumps };
+    o.status = Object.assign({}, f.status); o.cds = Object.assign({}, f.cds); o.inp = Object.assign({}, f.input); o.q = Object.assign({}, f.q);
+    return o;
+  }
+  function loadFighter(f, o) {
+    for (const k in o._) f[k] = dec(o._[k]);
+    o.pts.forEach((a, i) => { const p = f.pts[i]; if (p) { p.x = dec(a[0]); p.y = dec(a[1]); p.px = dec(a[2]); p.py = dec(a[3]); } });
+    Object.assign(f.root, o.root, { plat: islands[o.root.plat] || null, dropPlat: islands[o.root.dropPlat] || null });
+    f.status = Object.assign({}, o.status); f.cds = Object.assign({}, o.cds); f.input = Object.assign({}, o.inp); f.q = Object.assign({}, o.q);
+    for (const k of SNAP_RESET) if (f[k] != null) f[k] = null;
+  }
+  function snapshot() {
+    const O = online;
+    return {
+      g: [simSeed, time, timeScale, slowmo, hitstop, acc, readyT, readyN].map(enc),
+      o: { round: O.round, wins: O.wins.slice(), phase: O.phase, roundT: O.roundT, koT: O.koT, koWinner: O.koWinner, koHow: O.koHow, downAt: O.downAt },
+      f: [snapFighter(player), snapFighter(O.opp)],
+    };
+  }
+  function applySnapshot(s) {
+    const O = online;
+    if (!s || !s.f || !player || !O.opp) return;
+    [simSeed, time, timeScale, slowmo, hitstop, acc, readyT, readyN] = s.g.map(dec);
+    Object.assign(O, s.o);
+    loadFighter(player, s.f[0]); loadFighter(O.opp, s.f[1]);
+    // in-flight effects can't be rebuilt from a snapshot: both sides drop them the same way
+    projectiles = []; zones = []; waves = []; strikes = []; eruptions = []; walls = []; mines = []; resonances = []; dragons = [];
+    lavas = []; coils = []; links = []; pianos = []; blasts = []; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; enemyVines = [];
+    hexes = []; quakes = []; volatiles = [];
+    Spells.clear(); tint = null; rhythmFreeze = false;
+  }
+
+  function onlineMessage(m) {
+    const O = online;
+    if (!O || !m) return;
+    if (m.t === 'i' && Number.isInteger(m.k) && Array.isArray(m.d)) { const other = 1 - O.me; if (m.k >= O.tick) O.inp[other][m.k] = m.d.slice(0, 4); }
+    else if (m.t === 'h' && O.role === 'host') { O.theirHash[m.k] = m.h >>> 0; checkHash(m.k); }
+    else if (m.t === 'fix' && O.role === 'guest' && m.s && Number.isInteger(m.at)) O.fix = { at: m.at, s: m.s };
+  }
+  // called every frame in place of update() while a duel is on
+  function onlineFrame(realDt) {
+    const O = online;
+    cineTick(realDt);
+    shake = Math.max(0, shake - realDt * 40);
+    if (tint) { tint.t -= realDt; if (tint.t <= 0) tint = null; }
+    hurtFlash = Math.max(0, hurtFlash - realDt * 1.6);
+    healFlash = Math.max(0, healFlash - realDt * 1.5);
+    realmFlash = Math.max(0, realmFlash - realDt * 1.2);
+    combo.t = Math.max(0, combo.t - realDt);
+    if (combo.t <= 0 && combo.n) { combo.n = 0; hooks.onCombo && hooks.onCombo(0); }
+    if (O.phase !== 'over' && !O.halt) {
+      O.acc = Math.min(O.acc + realDt, 0.25);
+      let n = 0, stalled = false;
+      while (O.acc >= ONLINE_TICK && n < 4) {
+        // schedule this screen's input D ticks ahead, then run the tick once both inputs are in
+        while (O.sent <= O.tick + O.D) { const rec = localInput(); O.inp[O.me][O.sent] = rec; O.send({ t: 'i', k: O.sent, d: rec }); O.sent++; }
+        if (!ready(O.tick)) { stalled = true; break; }
+        O.acc -= ONLINE_TICK; n++;
+        runTick();
+        if (O.phase === 'over') break;
+      }
+      O.waitT = stalled ? O.waitT + realDt : 0;
+      if (stalled) O.acc = Math.min(O.acc, ONLINE_TICK * 2);
+    }
+    amb.update(realDt * timeScale, view);
+    updateCam(realDt, false);
+  }
+  function onlineInfo() {
+    const O = online;
+    if (!O) return null;
+    const foe = me() === player ? O.opp : player;
+    return {
+      role: O.role, me: O.me, round: O.round, wins: O.wins.slice(), phase: O.phase, timeLeft: Math.max(0, ROUND_TIME - O.roundT), waitT: O.waitT, fixes: O.fixes, tick: O.tick, D: O.D,
+      names: O.players.map(p => p.name), spirits: O.players.map(p => p.spirit), over: O.over,
+      foe: foe ? { name: O.players[foe.netIdx].name, hp: Math.max(0, foe.hp), maxHp: foe.maxHp, el: foe.el, energy: foe.energy || 0, bond: foe.bond || 0 } : null,
+      hash: player && O.opp ? simHash() : 0,
+    };
+  }
+
   /* ---------------------------------------------------------- update */
   function update(realDt) {
+    if (online) { onlineFrame(realDt); return; }
     time += realDt;
     if (paused || rhythmFreeze) return;
     if (readyT > 0 && state === 'play') countTick(realDt);
@@ -5239,7 +5609,7 @@ const Game = (() => {
 
   function step(dt) {
     for (const isl of islands) isl.update(dt);
-    playerControl(dt);
+    if (online) { pilotControl(player, dt); pilotControl(online.opp, dt); } else playerControl(dt);
     // Spirit Time: foes caught by a Perfect Step run at a crawl
     const tdt = f => (f.timeSlow > 0 ? dt * SPIRIT_SLOW : dt);
     assignTokens(dt);
@@ -5383,7 +5753,7 @@ const Game = (() => {
         for (let i = 0; i < 4 + Math.round(k * 6); i++) { const sd = i % 2 ? 1 : -1; fx.add({ kind: 'pixel', x: r.x + sd * rand(4, 14), y: r.y - rand(1, 5), vx: sd * rand(60, 200) * (0.6 + k), vy: -rand(10, 60), drag: 5, g: 120, color: i % 3 ? col : '#ffffff', size: rand(3, 5.5), life: rand(0.2, 0.38), add: false }); }
         f.landPuff = 0;
       }
-      if (f.isPlayer && vineSwing) updateVineSwing(f, dt);
+      if (f.isPlayer && f.vineSwing) updateVineSwing(f, dt);
       if (f.decor) {
         f.hp = f.maxHp;
         if (f.mode === 'active' && mode !== 'tutorial') f.root.x = clamp(f.root.x, islands[0].left + 60, islands[0].right - 60);
@@ -5427,7 +5797,7 @@ const Game = (() => {
     }
     spawns = spawns.filter(s => !s.done);
 
-    if (state === 'play' && !(run && run.rift && run.rift.picking)) {
+    if (state === 'play' && !online && !(run && run.rift && run.rift.picking)) {
       pickupTimer -= dt;
       if (pickupTimer <= 0 && pickups.length < 2) { spawnPickup(); pickupTimer = rand(11, 17); }
     }
@@ -5596,7 +5966,7 @@ const Game = (() => {
     for (const p of pickups) drawPickup(c, p);
 
     c.globalCompositeOperation = 'lighter';
-    for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor) Glow.draw(c, e.accent, e.hand().x, e.hand().y, 22 + 26 * Math.min(1, e.action.t / e.action.move.windup), 0.7);
+    for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor && !e.human) Glow.draw(c, e.accent, e.hand().x, e.hand().y, 22 + 26 * Math.min(1, e.action.t / e.action.move.windup), 0.7);
     c.globalCompositeOperation = 'source-over';
 
     for (const e of enemies) if (!e.alive && !e.gone) e.draw(c, time);
@@ -5610,7 +5980,7 @@ const Game = (() => {
     for (const w of waves) drawWave(c, w);
     for (const p of projectiles) drawProjectile(c, p);
     Spells.draw(c, 'front');
-    if (vineSwing && player && input.attack) drawVineRope(c, vineSwing, player);
+    for (const h of humans()) if (h.vineSwing && (h.ctl ? h.ctl.atk : input.attack)) drawVineRope(c, h.vineSwing, h);
     for (const v of enemyVines) drawVineRope(c, v, v.owner);
     for (const f of player ? enemies.concat([player]) : enemies) {
       const a = f.action;
@@ -5622,12 +5992,13 @@ const Game = (() => {
     drawTwistWorld(c);
     fx.draw(c);
     if (dev.cinematic) { amb.drawFront(sc, view, time); c.setTransform(dpr, 0, 0, dpr, 0, 0); return false; }
-    for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss' && !e.champion) drawEnemyBar(c, e);
-    if (player && player.alive && state !== 'idle') drawPlayerMarker(c);
-    for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor) drawTelegraph(c, e);
+    for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss' && !e.champion && !isMe(e)) drawEnemyBar(c, e);
+    if (online && player && player.alive && !isMe(player)) drawEnemyBar(c, player);
+    if (me() && me().alive && state !== 'idle') drawPlayerMarker(c);
+    for (const e of enemies) if (e.alive && e.action && !e.action.fired && !e.decor && !e.human) drawTelegraph(c, e);
     drawHexesQuakes(c);
     drawRoleTells(c);
-    if (player && player.alive && state === 'play' && input.mouse) drawReticle(c);
+    if (me() && me().alive && state === 'play' && input.mouse) drawReticle(c);
 
     amb.drawFront(sc, view, time);
     fx.drawTexts(c);
@@ -6765,7 +7136,7 @@ const Game = (() => {
     }
   }
   function drawPlayerMarker(c) {
-    const f = player;
+    const f = me();
     const y = drawHeadBar(c, f, '#56d364', 62);
     // bobbing arrow so you can always find yourself
     const ax = f.head().x, ay = y - 14 + Math.sin(time * 5) * 3;
@@ -6800,7 +7171,7 @@ const Game = (() => {
   // element-coloured reticle over a dark outline so it reads on any background
   function drawReticle(c) {
     const m = input.mouse;
-    const el = ELEMENT_BY_ID[player.el];
+    const el = ELEMENT_BY_ID[me().el];
     const shape = () => {
       c.beginPath(); c.arc(m.x, m.y, 12, 0, TAU); c.stroke();
       for (let i = 0; i < 4; i++) {
@@ -6816,7 +7187,7 @@ const Game = (() => {
   }
 
   function drawVignettes(c) {
-    const cw = view.cw, ch = view.ch;
+    const cw = view.cw, ch = view.ch, player = me();
     const low = player && player.alive && state === 'play' && player.hp / player.maxHp < 0.3 ? (0.25 + Math.sin(time * 5) * 0.12) : 0;
     const a = Math.max(hurtFlash * 0.55, low);
     if (a > 0.01) {
@@ -6835,8 +7206,9 @@ const Game = (() => {
 
   /* ------------------------------------------------------------- api */
   function hud() {
+    const player = me();
     if (!player) return null;
-    const boss = enemies.find(e => (e.kind === 'boss' || e.champion || (e.ai && e.ai.rival)) && e.alive && !e.decor);
+    const boss = online ? null : enemies.find(e => (e.kind === 'boss' || e.champion || (e.ai && e.ai.rival)) && e.alive && !e.decor);
     const kit = ELEMENT_BY_ID[player.el].moves;
     return {
       hp: Math.max(0, player.hp), maxHp: player.maxHp, shield: player.shield, el: player.el, elIdx: player.elIdx, loadout: player.loadout,
@@ -6856,6 +7228,7 @@ const Game = (() => {
       twist: run ? run.twist : null, items: run ? run.items : [],
       goal: run && run.goal ? { kind: run.goal.kind, k: run.goal.k, t: Math.max(0, run.goal.t), contested: run.goal.contested, inside: run.goal.inside, total: stageDef.time || 0 } : stageDef && stageDef.goal ? { kind: stageDef.goal } : null,
       clock: run ? run.clock : 0, par: stageDef && stageDef.bonus ? stageDef.bonus : null,
+      duel: online ? onlineInfo() : null,
     };
   }
 
@@ -6889,7 +7262,10 @@ const Game = (() => {
     setPreviewElement(id) { if (player && state === 'idle') { player.loadout = [id]; setPlayerElement(player, id, true); idleDemo.t = 0.3; } },
     get state() { return state; }, get mode() { return mode; }, get realmIdx() { return realmIdx; },
     get paused() { return paused; },
-    set paused(v) { paused = v; if (v) { input.attack = false; input.left = input.right = input.up = input.down = false; input.joyX = 0; } },
+    set paused(v) { if (online) return; paused = v; if (v) { input.attack = false; input.left = input.right = input.up = input.down = false; input.joyX = 0; } },
     get run() { return run; },
+    // online 1v1 (lockstep): js/net.js carries the messages, ui.js the lobby and overlays
+    startOnline, stopOnline, onlineMessage, onlineInfo, get online() { return !!online; },
+    setOnlineHalt(v) { if (online) online.halt = !!v; },
   };
 })();

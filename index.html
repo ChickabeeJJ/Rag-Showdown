@@ -7,7 +7,7 @@
   <meta name="description" content="Ragdoll Spirits - a fast physics brawler on floating islands. Bond with spirit beasts, dash through attacks, shatter guards, launch, juggle and spike foes and dive the ever-deeper Rift.">
   <title>Ragdoll Spirits</title>
   <link rel="preload" href="assets/fonts/oxanium.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=356">
+  <link rel="stylesheet" href="css/style.css?v=357">
 </head>
 <body>
   <canvas id="stage" aria-label="Game"></canvas>
@@ -35,12 +35,14 @@
       <small id="bossTitle"></small>
     </div>
     <div class="hud-right">
+      <span class="net-ping hidden" id="netPing">—</span>
       <button class="round" id="btnPause" aria-label="Pause"><span class="ic" data-icon="pause"></span></button>
     </div>
 
     <div class="flow hidden" id="flow"><b id="flowRank">D</b><span class="flow-side"><small id="flowName">DRIFT</small><span class="flow-track"><i id="flowFill"></i></span></span></div>
     <div class="banner hidden" id="banner"><span id="bannerText">WAVE 1</span></div>
     <div class="count hidden" id="count" aria-live="assertive"><b id="countText">3</b></div>
+    <div class="net-wait hidden" id="netWait"><i class="on-spin sm" aria-hidden="true"><i></i><i></i><i></i></i><b id="netWaitText">WAITING FOR OPPONENT…</b></div>
 
     <div class="dock" id="dock"></div>
     <div class="console" id="console">
@@ -81,6 +83,7 @@
           <button class="btn mode rift" id="btnRift"><span class="ic" data-icon="rift"></span><span class="bt"><b>THE RIFT</b><small id="riftSub">BEST FLOOR 0</small></span></button>
           <button class="btn mode" id="btnEndless"><span class="ic" data-icon="infinity"></span><span class="bt"><b>ENDLESS</b><small id="endlessSub">BEST 0</small></span></button>
         </div>
+        <button class="btn mode online" id="btnOnline"><span class="ic" data-icon="swords"></span><span class="bt"><b>ONLINE 1V1</b><small>LIVE DUEL · BEST OF 3</small></span><i class="live-dot" aria-hidden="true"></i></button>
         <div class="btn-row">
           <button class="btn tile" data-open="stages"><span class="ic" data-icon="map"></span><b>STAGES</b></button>
           <button class="btn tile" data-open="codex"><span class="ic" data-icon="shop"></span><b>SHOP</b></button>
@@ -170,34 +173,36 @@
     <button class="btn primary" id="btnRotateOk"><b>PLAY IN PORTRAIT</b></button>
   </div></div>
 
-  <script src="js/util.js?v=356"></script>
-  <script src="js/platform.js?v=356"></script>
-  <script src="js/audio.js?v=356"></script>
-  <script src="js/elements.js?v=356"></script>
-  <script src="js/spells.js?v=356"></script>
-  <script src="js/kits_a.js?v=356"></script>
-  <script src="js/kits_b.js?v=356"></script>
-  <script src="js/kits_c.js?v=356"></script>
-  <script src="js/kits_d.js?v=356"></script>
-  <script src="js/kits_e.js?v=356"></script>
-  <script src="js/kits_link.js?v=356"></script>
-  <script src="js/realms.js?v=356"></script>
-  <script src="js/rift.js?v=356"></script>
-  <script src="js/legal.js?v=356"></script>
-  <script src="js/progress.js?v=356"></script>
-  <script src="js/looks.js?v=356"></script>
-  <script src="js/cosmetics.js?v=356"></script>
-  <script src="js/meta.js?v=356"></script>
-  <script src="js/ragdoll.js?v=356"></script>
-  <script src="js/pixelscape.js?v=356"></script>
-  <script src="js/pixelpipe.js?v=356"></script>
-  <script src="js/world.js?v=356"></script>
-  <script src="js/fx.js?v=356"></script>
-  <script src="js/game.js?v=356"></script>
-  <script src="js/icons.js?v=356"></script>
-  <script src="js/rhythm.js?v=356"></script>
-  <script src="js/titlefx.js?v=356"></script>
-  <script src="js/ui.js?v=356"></script>
-  <script src="js/main.js?v=356"></script>
+  <script src="js/util.js?v=357"></script>
+  <script src="js/platform.js?v=357"></script>
+  <script src="js/audio.js?v=357"></script>
+  <script src="js/elements.js?v=357"></script>
+  <script src="js/spells.js?v=357"></script>
+  <script src="js/kits_a.js?v=357"></script>
+  <script src="js/kits_b.js?v=357"></script>
+  <script src="js/kits_c.js?v=357"></script>
+  <script src="js/kits_d.js?v=357"></script>
+  <script src="js/kits_e.js?v=357"></script>
+  <script src="js/kits_link.js?v=357"></script>
+  <script src="js/realms.js?v=357"></script>
+  <script src="js/rift.js?v=357"></script>
+  <script src="js/legal.js?v=357"></script>
+  <script src="js/progress.js?v=357"></script>
+  <script src="js/looks.js?v=357"></script>
+  <script src="js/cosmetics.js?v=357"></script>
+  <script src="js/meta.js?v=357"></script>
+  <script src="js/ragdoll.js?v=357"></script>
+  <script src="js/pixelscape.js?v=357"></script>
+  <script src="js/pixelpipe.js?v=357"></script>
+  <script src="js/world.js?v=357"></script>
+  <script src="js/fx.js?v=357"></script>
+  <script src="js/vendor/peerjs.min.js?v=357"></script>
+  <script src="js/net.js?v=357"></script>
+  <script src="js/game.js?v=357"></script>
+  <script src="js/icons.js?v=357"></script>
+  <script src="js/rhythm.js?v=357"></script>
+  <script src="js/titlefx.js?v=357"></script>
+  <script src="js/ui.js?v=357"></script>
+  <script src="js/main.js?v=357"></script>
 </body>
 </html>

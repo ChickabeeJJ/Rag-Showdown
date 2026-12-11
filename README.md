@@ -6,8 +6,9 @@ A fast physics brawler on floating islands, where you fight with **spirit beasts
 
 **The core idea: dash, read, break.** You **Spirit Step** through attacks, **Ward** them at the last instant, crack your foes' seals open with your spirits' spells, and keep the pressure varied to fill your **Bond** faster. Each of the **25 spirits** has its own four-move kit: a **basic chain**, **two spells** and an **Unleash**, where the spirit itself manifests in the arena. Foes fight back smartly: they guard, hop away from swings, jump bolts, punish whiffs and take turns pressing in.
 
-Three ways to play:
+Four ways to play:
 - **Campaign**: 80 stages across ten realms, each realm ending in a Great Spirit.
+- **Online 1v1**: a live best-of-3 duel against another player, peer-to-peer, with the same match on both screens (see below).
 - **The Rift**: a roguelite dive. Floor after floor of rising danger, a relic choice between floors, a rogue tamer every 5th floor and a Great Spirit every 10th.
 - **Endless**: waves forever, with elite foes appearing deeper in.
 
@@ -15,7 +16,7 @@ Twenty-four spirits are bonded with **gems** earned in battle (the Gryphon is fr
 
 **No ads, no accounts, no tracking.** There is no ad code, no portal SDK, no leaderboard, no event calendar and no daily quests. Progress is saved in the browser's `localStorage` and never leaves the device.
 
-It's pure HTML5 and vanilla JS, with no build step and no dependencies. All art is drawn procedurally and every sound is synthesized. To play, serve the folder (for example `python3 -m http.server`) and open `index.html`.
+It's pure HTML5 and vanilla JS, with no build step. The only third-party code is PeerJS for Online 1v1, which ships with the game in `js/vendor/`. All art is drawn procedurally and every sound is synthesized. To play, serve the folder (for example `python3 -m http.server`) and open `index.html`.
 
 ## Combat
 
@@ -143,6 +144,49 @@ Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deal
 - **Relics** (common, rare, mythic): Keen Talon (+20% basic damage), Spellfire Coal (+20% spell damage), Deep Well (+35% energy from basics), Thrifty Sigil (spells cost 20% less), Echo Feather (+1 Step charge), Mirror Scale (Perfect Ward and Step windows +60%), Sealbreaker (Break 35% faster), Cleansing Bell (Purify heals 8%), Kindred Knot (Bond 35% faster), Hearty Root (+25% max health and a full heal), Gale Anklet (+12% speed, Step recharges 25% faster), Flowstone (varied play fills Bond 80% faster), Vampire Fang (4% lifesteal), Bramble Ward (Ward thorns), Moment Stone (Spirit Time +60%), Loom Thread (Weave lasts twice as long, Woven spells +45%), Glass Fang (+40% damage, -25% health), Gilded Purse (+40% gems) and Crescendo (+60% damage to Broken foes).
 - The run ends when you fall or run out of health. Results show the floor reached, your relics and a depth bonus; your best floor and favourite relics are kept in the Journal's Records.
 
+## Online 1v1
+
+A live duel between two players on two screens. Open **ONLINE 1V1** on the home screen.
+
+**Setting up a match**
+- Pick a nickname and one of your owned spirits.
+- **Quick Match** pairs you with anyone else searching.
+- **Create Room** gives a 5-letter code and an invite link (`?room=CODE`) for a friend. The link opens the lobby and joins straight away.
+
+**The match**
+- Best of 3 rounds, 90 seconds each.
+- A round ends on a KO or a ring-out. If time runs out, the higher health % wins the round, and a draw replays it.
+- Both players use base stats (no upgrades or relics) with 200 health, on one of three mirror-symmetric duel arenas (Twin Cliffs, Sky Steps, Broken Bridge).
+- Afterwards, **Rematch** starts a new match when both players press it. **Leave** returns home and gives the win to the other player.
+
+**On screen**
+- Each screen follows its own fighter.
+- The top-left chip shows the round, the clock and the win pips. The top bar shows the rival's name, spirit and health. A small badge shows ping.
+
+**Netcode: deterministic lockstep, peer-to-peer.**
+- Both browsers run the same simulation at a fixed 60 ticks per second. They exchange only each tick's inputs: movement, buttons and aim, about 4 numbers.
+- Inputs are scheduled a few ticks ahead. The host picks this input delay from the measured ping: 3 ticks on a LAN, up to 9 on a slow link. Both players feel the same delay.
+- **Determinism**
+  - Gameplay randomness comes from a seeded generator used only inside the simulation.
+  - Particles and sounds have their own generator, so drawing never changes the outcome.
+  - Every rule that once depended on "who is the player" (hit-stop, slow-mo, Flow, pickups, on-screen culling) is now the same for both fighters.
+- **Safety net**
+  - Every second the guest sends a hash of the game state.
+  - If the hashes ever differ, the host sends a full snapshot, and both sides apply it at the same future tick.
+  - Long test matches between two browsers ended with zero corrections.
+- **If a player stops sending**
+  - If a player's inputs stop arriving, the game waits and shows "Waiting for opponent".
+  - A hidden tab shows "Opponent away" with a countdown. After 15 seconds the player who stayed wins by forfeit.
+  - If nothing arrives for 6.5 seconds, the connection counts as lost.
+
+**Connection and privacy**
+- **Connection:** players connect directly over WebRTC data channels. The public PeerJS signalling service (0.peerjs.com) and Google's STUN servers help them find each other. There is no game server and nothing is stored.
+- **What the opponent sees:** your IP address (as with any direct connection), your nickname, spirit and look.
+- **Limits:** with no TURN relay, some strict networks (certain mobile carriers and corporate firewalls) can't connect, and the game says so.
+- **Versions:** peer IDs carry a protocol version, so mismatched builds never pair.
+
+**Testing locally:** run your own PeerJS server (`npx peer --port 9000`) and open the game with `?peerhost=127.0.0.1&peerport=9000` (also `peerpath`, `peersecure=1`). With these set, no STUN servers are used. Two separate browser profiles can then play each other on one machine.
+
 ## Shop
 
 The Shop's Spirits tab and the loadout picker share one browser built for a long roster. It has a search box (it matches spirit and spell names), filter chips with live counts (All, Owned, Locked), a main-attack filter (Any, Melee, Ranged) and a Price / A-Z sort.
@@ -159,7 +203,7 @@ Your best Rift floor, Rift runs and favourite relics, and lifetime stats. A smal
 
 ## Terms and privacy
 
-The Terms of Use and Privacy Policy open from **Settings** and from the links under the home menu. They are also standalone pages, `terms.html` and `privacy.html`, and all three share the text in `js/legal.js`. The privacy policy states what the game actually does: progress stays in `localStorage`, and there are no accounts, ads, analytics, cookies, real-money purchases or third-party scripts. Set `LEGAL_CONTACT` in `js/legal.js` to a contact address before publishing. The text is a plain-language template, not legal advice.
+The Terms of Use and Privacy Policy open from **Settings** and from the links under the home menu. They are also standalone pages, `terms.html` and `privacy.html`, and all three share the text in `js/legal.js`. The privacy policy states what the game actually does: progress stays in `localStorage`, and there are no accounts, ads, analytics, cookies, real-money purchases or third-party scripts. Its Online 1v1 section explains that a match connects directly to the opponent, who can see your IP address. It also says the PeerJS signalling service and Google STUN see your IP and a random match ID, what is shared (nickname, spirit, look, inputs), and that nothing is stored on any server. Set `LEGAL_CONTACT` in `js/legal.js` to a contact address before publishing. The text is a plain-language template, not legal advice.
 
 ## Controls
 
@@ -213,9 +257,11 @@ js/pixelpipe.js   the pixel pipeline: the world drawn into low-res buffers (scen
                   WebGL pass (hard alpha, lit gap-free 1 px outlines, dithered light) and scaled up; PixelFont for in-world text
 js/world.js       one-way floating islands (blocky tile pyramids), backdrop renderer and cache, weather
 js/fx.js          particles, rings, arcs, beams, combat text
-js/game.js        combat core (step, flow, energy, weave, ward, break, bond), relics, affixes, hits/ring-outs, enemy AI, waves, rendering, cinematic camera layer
+js/game.js        combat core (step, flow, energy, weave, ward, break, bond), relics, affixes, hits/ring-outs, enemy AI, waves, rendering, cinematic camera layer, online lockstep (seeded sim, rounds, hash check, snapshots)
 js/icons.js       UI and move icons
-js/ui.js          home, stage select, spirit browser, forge, records, terms/privacy, Rift screens, pause, tutorial, HUD, touch
+js/net.js         Online 1v1 transport: PeerJS quick-match slots, rooms and invite links, handshake, ping/heartbeat, leave
+js/vendor/        peerjs.min.js 1.5.4 (MIT, licence in peerjs.LICENSE.txt)
+js/ui.js          home, stage select, spirit browser, forge, records, terms/privacy, Rift screens, online lobby and duel HUD, pause, tutorial, HUD, touch
 js/main.js        boot, loop, keyboard/mouse
 assets/fonts/     Rubik and Oxanium (SIL Open Font License)
 ```
@@ -228,5 +274,7 @@ Ragdoll Spirits is developed and owned by **Vappy Games**. The Terms of Use, Pri
 
 Font: [Rubik](https://fonts.google.com/specimen/Rubik) by Hubert and Fischer, under the SIL Open Font License 1.1.
 Font: [Oxanium](https://fonts.google.com/specimen/Oxanium) by Severin Meyer, under the SIL Open Font License 1.1 (`assets/fonts/OXANIUM-OFL.txt`).
+
+Networking: [PeerJS](https://peerjs.com) 1.5.4, MIT License (`js/vendor/peerjs.LICENSE.txt`).
 
 Soundtrack: "Omen of the Brass Throne" (`assets/audio/Omen_of_the_Brass_Throne.mp3`), supplied with the project.

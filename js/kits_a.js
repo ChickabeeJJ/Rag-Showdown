@@ -432,7 +432,7 @@ KIT('water', {
             const puffs = Array.from({ length: 9 }, () => ({ dx: rand(-110, 110), dy: rand(-90, 50), r: rand(40, 70), ph: rand(0, 6) }));
             S_.zone(f, { x, y: y - 30, r: 135, life: 4, period: 0.4,
               onTick(z, t) { t.status.soak = Math.max(t.status.soak, 2); t.status.confuse = Math.max(t.status.confuse, 0.5 * (t.kind === 'boss' ? 0.4 : 1)); },
-              step(z) { const pl = S_.K.player(); if (f.isPlayer && pl && dist(pl.center().x, pl.center().y, z.x, z.y) < z.r) pl.vanish = Math.max(pl.vanish || 0, 0.15); },
+              step(z) { if (f.isPlayer && f.alive && dist(f.center().x, f.center().y, z.x, z.y) < z.r) f.vanish = Math.max(f.vanish || 0, 0.15); },
               layer: 'front',
               draw(c, z) { const a = Math.min(1, (z.life - z.t) * 1.5, z.t * 5); for (const q of puffs) { c.fillStyle = rgba('#1b1430', 0.55 * a); c.beginPath(); c.arc(z.x + q.dx + Math.sin(z.t + q.ph) * 8, z.y + q.dy + Math.cos(z.t * 0.8 + q.ph) * 6, q.r, 0, TAU); c.fill(); } },
             });

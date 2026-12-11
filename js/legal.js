@@ -10,7 +10,7 @@
    ========================================================================= */
 
 const LEGAL_CONTACT = '';
-const LEGAL_UPDATED = 'December 10, 2026';
+const LEGAL_UPDATED = 'December 11, 2026';
 const LEGAL_OWNER = 'Vappy Games';   // the game's developer and owner
 
 const LEGAL = (() => {
@@ -20,7 +20,7 @@ const LEGAL = (() => {
 
   const privacy = () => `
     <p class="lg-meta">Last updated ${LEGAL_UPDATED}</p>
-    <p>Ragdoll Spirits ("the game") is a single-player browser game developed and owned by <b>${LEGAL_OWNER}</b> ("we", "us"). This policy explains what happens to information when you play. The short version: <b>the game does not collect, sell or share any personal information</b>.</p>
+    <p>Ragdoll Spirits ("the game") is a browser game developed and owned by <b>${LEGAL_OWNER}</b> ("we", "us"). This policy explains what happens to information when you play. The short version: <b>we do not collect, store or sell any personal information</b>. The only time anything leaves your device is when you choose to play an Online 1v1 match (section 3).</p>
 
     <h3>1. What the game stores</h3>
     <p>Your progress (stars, gems, spirits, upgrades, records, cosmetics and settings) is saved in your own browser's local storage on your device. It is never sent to us or to anyone else. You can erase it at any time with <b>Settings → Reset</b>, or by clearing your browser's site data.</p>
@@ -32,23 +32,32 @@ const LEGAL = (() => {
       <li>No analytics, tracking pixels or fingerprinting.</li>
       <li>No cookies.</li>
       <li>No in-game purchases with real money: gems are earned only by playing.</li>
-      <li>No chat, leaderboards or other features that share information between players.</li>
+      <li>No chat or leaderboards. Online 1v1 (section 3) is the only feature that connects players, and only while you are in it.</li>
       <li>No third-party scripts or fonts are loaded: everything the game needs ships with it.</li>
     </ul>
 
-    <h3>3. Hosting</h3>
+    <h3>3. Online 1v1 matches</h3>
+    <p>Online 1v1 is optional. Nothing below happens unless you open it and search for or create a match.</p>
+    <ul>
+      <li><b>Direct connection.</b> A match connects your browser directly to your opponent's browser (peer-to-peer, using WebRTC). As with any direct connection, <b>your opponent's device can see your IP address</b>, and you can see theirs. If that is a concern, do not play online, or play only with people you know through a room code.</li>
+      <li><b>Finding each other.</b> To set up the connection, the game uses the free public PeerJS signalling service (0.peerjs.com) and Google's public STUN servers (stun.l.google.com). These services see your IP address and a random, temporary match ID while the connection is being made, under their own policies. No name, account or save data is sent to them.</li>
+      <li><b>What your opponent receives.</b> The nickname you type, your chosen spirit and its look (colour and charm), and your controller inputs during the match. Your nickname is saved only on your device. Pick a nickname that does not identify you.</li>
+      <li><b>Nothing is kept.</b> We run no game server, so no match, nickname or result is stored or seen by us. When the match ends or you leave, the connection is closed.</li>
+    </ul>
+
+    <h3>4. Hosting</h3>
     <p>To deliver the game's files, the web server that hosts it may automatically record standard technical request data, such as IP address, browser type and the time of the request. This is done by the hosting provider for security and reliability, under its own privacy policy. The game itself does not read or use this data.</p>
 
-    <h3>4. Children</h3>
-    <p>The game is suitable for a general audience. Because we collect no personal information, we do not knowingly collect information from children under 13 (or the equivalent minimum age where you live).</p>
+    <h3>5. Children</h3>
+    <p>The game is suitable for a general audience. Because we collect no personal information, we do not knowingly collect information from children under 13 (or the equivalent minimum age where you live). Online 1v1 shows your IP address to your opponent, so younger players should only play online with a parent's or guardian's permission, ideally with friends through a room code.</p>
 
-    <h3>5. Your rights</h3>
+    <h3>6. Your rights</h3>
     <p>Since your data stays on your device, you are in full control of it: you can view, keep or delete it yourself at any time. If you are in a region with data-protection laws (such as the GDPR or CCPA), please note that we hold no personal data about you to access, correct or delete.</p>
 
-    <h3>6. Changes</h3>
+    <h3>7. Changes</h3>
     <p>If this policy changes, the new version will be posted here with a new "last updated" date. If the game ever starts collecting information, this policy will be updated before that happens.</p>
 
-    <h3>7. Contact</h3>
+    <h3>8. Contact</h3>
     <p>For questions about this policy, ${contact()}.</p>`;
 
   const terms = () => `
@@ -66,6 +75,8 @@ const LEGAL = (() => {
     <ul>
       <li>copy, sell, rent or redistribute the game, or host it elsewhere, without permission;</li>
       <li>reverse-engineer or modify the game in order to pass it off as your own work;</li>
+      <li>harass, threaten or impersonate other players, or use an offensive nickname, in Online 1v1;</li>
+      <li>cheat in Online 1v1 by modifying the game or its network traffic;</li>
       <li>use the game in any way that breaks the law or harms others.</li>
     </ul>
 
@@ -85,7 +96,7 @@ const LEGAL = (() => {
     <p>To the fullest extent permitted by law, we are not liable for any indirect, incidental, special or consequential damages, or for any loss of data or progress, arising from your use of the game. Nothing in these Terms limits any rights you have under consumer-protection laws that cannot be excluded.</p>
 
     <h3>9. Privacy</h3>
-    <p>How the game handles information is described in the Privacy Policy. In short, it collects none.</p>
+    <p>How the game handles information is described in the Privacy Policy. In short, we collect none. Online 1v1 connects you directly to your opponent's browser, which lets them see your IP address.</p>
 
     <h3>10. Changes to these Terms</h3>
     <p>We may update these Terms from time to time. The new version will be posted here with a new "last updated" date, and continuing to play after that means you accept it.</p>

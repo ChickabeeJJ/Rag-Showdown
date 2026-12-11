@@ -136,6 +136,13 @@ function twistArena(a, twist) {
   return a;
 }
 // the boss altar: two big broken floor stones (room for a Great Spirit) with ledges off-balance above
+/* Online duels: mirror-symmetric arenas (fair for both sides), still built from stones rather
+   than one wide slab. Island 0 is the host's spawn (left), island 1 the guest's (right). */
+const DUEL_ARENAS = [
+  { name: 'Twin Cliffs', isl: [[420, 720, 400], [1180, 720, 400], [800, 600, 200], [180, 470, 200], [1420, 470, 200], [560, 430, 200], [1040, 430, 200]] },
+  { name: 'Sky Steps', isl: [[300, 700, 320], [1300, 700, 320], [600, 600, 200], [1000, 600, 200], [800, 400, 200], [270, 440, 200], [1330, 440, 200]] },
+  { name: 'Broken Bridge', isl: [[470, 700, 400], [1130, 700, 400], [800, 560, 240], [170, 560, 200], [1430, 560, 200], [560, 400, 200], [1040, 400, 200]] },
+];
 const BOSS_ARENA = { name: 'Broken Altar', isl: [[560, 705, 440], [1040, 720, 440], [1440, 560, 200], [190, 560, 200], [1100, 470, 160], [480, 460, 160]] };
 
 /* The Hollow Host. Every foe has one rule that changes how you fight it:

@@ -4,6 +4,12 @@
    combat text. Everything lives in world space.
    ========================================================================= */
 
+// particles draw from their own random source: online matches swap Math.random for a seeded
+// one during the simulation, and visual noise must never consume (or depend on) that stream
+const FX_RNG = Math.random;
+const fxRand = (a, b) => a + FX_RNG() * (b - a);
+const fxPick = arr => arr[Math.floor(FX_RNG() * arr.length)];
+
 class FX {
   constructor() { this.p = []; this.texts = []; this.arcs = []; }
 
@@ -19,8 +25,8 @@ class FX {
 
   burst(x, y, color, n, speed = 260, opts = {}) {
     for (let i = 0; i < n; i++) {
-      const a = rand(0, TAU), v = rand(0.25, 1) * speed;
-      this.add(Object.assign({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, color, life: rand(0.3, 0.7), size: rand(4, 10), drag: 3 }, opts));
+      const a = fxRand(0, TAU), v = fxRand(0.25, 1) * speed;
+      this.add(Object.assign({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, color, life: fxRand(0.3, 0.7), size: fxRand(4, 10), drag: 3 }, opts));
     }
   }
 
@@ -29,13 +35,13 @@ class FX {
   }
 
   sigil(x, y, color, r = 42, life = 0.45, flat = 1) {
-    this.add({ kind: 'sigil', x, y, color, size: r, life, flat, vr: rand(3, 5) * (Math.random() < 0.5 ? -1 : 1), rot: rand(0, TAU), add: true });
+    this.add({ kind: 'sigil', x, y, color, size: r, life, flat, vr: fxRand(3, 5) * (FX_RNG() < 0.5 ? -1 : 1), rot: fxRand(0, TAU), add: true });
   }
 
   stars(x, y, color, n, speed = 320) {
     for (let i = 0; i < n; i++) {
-      const a = rand(0, TAU), v = rand(0.35, 1) * speed;
-      this.add({ kind: 'star', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 4, color, size: rand(7, 14), life: rand(0.25, 0.5), rot: rand(0, 1), vr: rand(-6, 6), add: true });
+      const a = fxRand(0, TAU), v = fxRand(0.35, 1) * speed;
+      this.add({ kind: 'star', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 4, color, size: fxRand(7, 14), life: fxRand(0.25, 0.5), rot: fxRand(0, 1), vr: fxRand(-6, 6), add: true });
     }
   }
 
@@ -43,23 +49,23 @@ class FX {
   sparks(x, y, dx, dy, color, n = 5, speed = 760) {
     const base = Math.atan2(dy, dx || 1e-4);
     for (let i = 0; i < n; i++) {
-      const a = base + rand(-0.6, 0.6), v = rand(0.45, 1) * speed;
-      this.add({ kind: 'shard', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 7, color: i % 2 ? color : '#ffffff', size: rand(2, 3.2), life: rand(0.1, 0.2), add: false });
+      const a = base + fxRand(-0.6, 0.6), v = fxRand(0.45, 1) * speed;
+      this.add({ kind: 'shard', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 7, color: i % 2 ? color : '#ffffff', size: fxRand(2, 3.2), life: fxRand(0.1, 0.2), add: false });
     }
   }
   // a one-beat four-point impact star at the contact point
   impact(x, y, big = false) {
-    this.add({ kind: 'impact', x, y, size: big ? 34 : 22, life: big ? 0.11 : 0.08, color: '#ffffff', add: false, rot: rand(-0.3, 0.3) });
+    this.add({ kind: 'impact', x, y, size: big ? 34 : 22, life: big ? 0.11 : 0.08, color: '#ffffff', add: false, rot: fxRand(-0.3, 0.3) });
   }
 
   soul(x, y, color, size = 11) {
-    this.add({ kind: 'soul', x, y, vx: rand(-20, 20), vy: -130, drag: 0.4, color, size, life: 1.4, rot: rand(0, 6), add: true });
+    this.add({ kind: 'soul', x, y, vx: fxRand(-20, 20), vy: -130, drag: 0.4, color, size, life: 1.4, rot: fxRand(0, 6), add: true });
   }
 
   chunks(x, y, color, n, speed = 380, size = 7) {
     for (let i = 0; i < n; i++) {
-      const a = rand(-Math.PI, 0), v = rand(0.3, 1) * speed;
-      this.add({ kind: 'chunk', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 1500, color, size: rand(0.5, 1) * size, life: rand(0.6, 1.1), vr: rand(-12, 12), add: false });
+      const a = fxRand(-Math.PI, 0), v = fxRand(0.3, 1) * speed;
+      this.add({ kind: 'chunk', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 1500, color, size: fxRand(0.5, 1) * size, life: fxRand(0.6, 1.1), vr: fxRand(-12, 12), add: false });
     }
   }
 
@@ -68,7 +74,7 @@ class FX {
     const n = Math.max(3, Math.floor(dist(x0, y0, x1, y1) / 26));
     for (let i = 1; i < n; i++) {
       const t = i / n;
-      pts.push([lerp(x0, x1, t) + rand(-16, 16), lerp(y0, y1, t) + rand(-16, 16)]);
+      pts.push([lerp(x0, x1, t) + fxRand(-16, 16), lerp(y0, y1, t) + fxRand(-16, 16)]);
     }
     pts.push([x1, y1]);
     this.arcs.push({ pts, color, life, max: life });
@@ -173,7 +179,7 @@ class FX {
       if (p.kind === 'ring') {
         // shockwave: a soft pressure band with a broken, uneven leading edge (no hard outline)
         const r = p.size * (1 - a * a) + 4;
-        const seed = p.seed || (p.seed = Math.random() * 100);
+        const seed = p.seed || (p.seed = FX_RNG() * 100);
         const g = ctx.createRadialGradient(p.x, p.y, r * 0.45, p.x, p.y, r);
         g.addColorStop(0, rgba(p.color, 0)); g.addColorStop(0.8, rgba(p.color, 0.12 * a)); g.addColorStop(1, rgba(p.color, 0.26 * a));
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();

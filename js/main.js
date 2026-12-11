@@ -76,10 +76,11 @@
 
   window.addEventListener('resize', () => { Game.resize(); UI.checkRotate(); UI.applyUiScale(); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
+    if (Game.online) UI.netVisibility(document.hidden);   // online duels can't pause: the other side is told instead
+    else if (document.hidden) {
       if (UI.screen === null && Game.state === 'play' && !Game.paused && !UI.modalOpen()) UI.openPause();
-      Sfx.suspend(true);
-    } else Sfx.suspend(false);
+    }
+    if (document.hidden) Sfx.suspend(true); else Sfx.suspend(false);
   });
 
   /* ------------------------------------------------------------- loop */

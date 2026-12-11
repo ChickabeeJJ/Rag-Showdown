@@ -5,6 +5,10 @@
    ========================================================================= */
 
 const Sfx = (() => {
+  // own random source (online matches swap Math.random for a seeded one during the simulation)
+  const RNG = Math.random;
+  const arand = (a, b) => a + RNG() * (b - a);
+  const apick = arr => arr[Math.floor(RNG() * arr.length)];
   let ac = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
   let sfxOn = true, musicOn = true, musicPaused = false;
   let musicTimer = null, musicRealm = 0, step = 0, soundtrack = null, soundtrackFailed = false;
@@ -28,7 +32,7 @@ const Sfx = (() => {
     musicBus = ac.createGain(); musicBus.gain.value = musicOn && !musicPaused ? 0.3 : 0; musicBus.connect(master);
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const d = noiseBuf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < d.length; i++) d[i] = RNG() * 2 - 1;
     startMusic();
     return true;
   }
@@ -54,20 +58,20 @@ const Sfx = (() => {
     if (!ac || !sfxOn) return;
     const t = ac.currentTime + delay;
     const s = ac.createBufferSource(); s.buffer = noiseBuf;
-    s.playbackRate.value = rand(0.8, 1.2);
+    s.playbackRate.value = arand(0.8, 1.2);
     const f = ac.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(filt, t); f.Q.value = q;
     if (sweep) f.frequency.exponentialRampToValueAtTime(Math.max(40, filt * sweep), t + dur);
     const g = ac.createGain();
     env(g, t, 0.004, vol, dur);
     s.connect(f); f.connect(g); g.connect(sfxBus);
-    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+    s.start(t, RNG() * 0.5); s.stop(t + dur + 0.05);
   }
 
   /* ------------------------------------------------------------- sfx */
   const elemTone = {
     wind: () => noise(0.25, 0.22, 2400, 'bandpass', 1.4, 0, 0.5),
     fire: () => { noise(0.35, 0.28, 900, 'lowpass', 1, 0, 2.2); tone(170, 0.2, 'sawtooth', 0.05, 0.5); },
-    water: () => { for (let i = 0; i < 3; i++) tone(rand(480, 720), 0.12, 'sine', 0.1, 2.2, i * 0.03); },
+    water: () => { for (let i = 0; i < 3; i++) tone(arand(480, 720), 0.12, 'sine', 0.1, 2.2, i * 0.03); },
     earth: () => { noise(0.3, 0.32, 380, 'lowpass', 1); tone(85, 0.25, 'triangle', 0.2, 0.6); },
     frost: () => { tone(1800, 0.22, 'sine', 0.07, 1.4); tone(2500, 0.18, 'sine', 0.05, 1.2, 0.04); noise(0.18, 0.1, 5000, 'highpass'); },
     lightning: () => { noise(0.18, 0.3, 3000, 'bandpass', 0.8); tone(900, 0.15, 'square', 0.05, 0.25); },
@@ -82,7 +86,7 @@ const Sfx = (() => {
   const voice = el => (elemTone[el] || elemTone.none)();
 
   function swing(el, heavy) { if (!ensure()) return; noise(heavy ? 0.22 : 0.14, heavy ? 0.3 : 0.22, heavy ? 900 : 1800, 'bandpass', 1.2, 0, 0.4); voice(el); }
-  function cast(el) { if (!ensure()) return; tone(rand(300, 380), 0.1, 'triangle', 0.1, 1.6); voice(el); }
+  function cast(el) { if (!ensure()) return; tone(arand(300, 380), 0.1, 'triangle', 0.1, 1.6); voice(el); }
   function impact(el, heavy) {
     if (!ensure()) return;
     noise(heavy ? 0.22 : 0.12, heavy ? 0.45 : 0.32, heavy ? 500 : 800, 'lowpass', 2);
@@ -91,7 +95,7 @@ const Sfx = (() => {
     if (el === 'frost') tone(2600, 0.25, 'sine', 0.06, 0.9);
     if (el === 'lightning') zap();
     if (el === 'nature') tone(660, 0.18, 'triangle', 0.08, 1.5, 0.03);
-    if (el === 'water') tone(rand(400, 600), 0.12, 'sine', 0.1, 0.5);
+    if (el === 'water') tone(arand(400, 600), 0.12, 'sine', 0.1, 0.5);
   }
   function dash(el) { if (!ensure()) return; noise(0.3, 0.3, 1500, 'bandpass', 1, 0, 0.3); voice(el); }
   // arena countdown: a deep drum tick per number, then a bright hit on FIGHT
@@ -101,7 +105,7 @@ const Sfx = (() => {
     else { noise(0.6, 0.45, 900, 'lowpass', 0.9, 0, 0.35); tone(62, 0.7, 'sine', 0.5, 0.5); for (const [f, d] of [[523, 0], [659, 0.02], [784, 0.04]]) tone(f, 0.5, 'sawtooth', 0.07, 1.02, d); }
   }
   function whoosh() { if (!ensure()) return; noise(0.4, 0.3, 700, 'bandpass', 0.8, 0, 4); }
-  function splash() { if (!ensure()) return; noise(0.5, 0.3, 1400, 'lowpass', 0.8, 0, 0.3); for (let i = 0; i < 4; i++) tone(rand(500, 900), 0.1, 'sine', 0.06, 0.5, i * 0.05); }
+  function splash() { if (!ensure()) return; noise(0.5, 0.3, 1400, 'lowpass', 0.8, 0, 0.3); for (let i = 0; i < 4; i++) tone(arand(500, 900), 0.1, 'sine', 0.06, 0.5, i * 0.05); }
   function rumble() { if (!ensure()) return; noise(0.8, 0.5, 260, 'lowpass', 1, 0, 0.4); tone(48, 0.6, 'sine', 0.4, 0.6); }
   function shield() { if (!ensure()) return; tone(520, 0.4, 'sine', 0.12, 1.5); tone(780, 0.4, 'sine', 0.08, 1.5, 0.06); }
   function heal() { if (!ensure()) return; [523, 659, 784].forEach((f, i) => tone(f, 0.4, 'sine', 0.1, 1.02, i * 0.08)); }
@@ -115,13 +119,13 @@ const Sfx = (() => {
   function ringout() { if (!ensure()) return; tone(900, 0.5, 'triangle', 0.12, 0.2); }
   function swap(el) { if (!ensure()) return; tone(700, 0.08, 'triangle', 0.08, 1.4); voice(el); }
   function thud() { if (!ensure()) return; noise(0.08, 0.18, 500, 'lowpass', 1); tone(200, 0.06, 'triangle', 0.07, 0.6); }
-  function zap() { noise(0.22, 0.28, 4000, 'bandpass', 0.6, 0, 0.3); tone(rand(300, 600), 0.14, 'sawtooth', 0.06, 3); }
+  function zap() { noise(0.22, 0.28, 4000, 'bandpass', 0.6, 0, 0.3); tone(arand(300, 600), 0.14, 'sawtooth', 0.06, 3); }
   function boom(big = 1) { if (!ensure()) return; noise(0.6 * big, 0.5, 600, 'lowpass', 1, 0, 0.15); tone(70, 0.5 * big, 'sine', 0.4, 0.4); }
   function hurt() { if (!ensure()) return; tone(220, 0.22, 'sawtooth', 0.1, 0.5); noise(0.14, 0.26, 900, 'lowpass', 1); }
   function kill() { if (!ensure()) return; tone(520, 0.12, 'triangle', 0.15, 1.5); tone(780, 0.18, 'triangle', 0.11, 1.4, 0.07); }
   function jump() { if (!ensure()) return; tone(300, 0.15, 'sine', 0.1, 2.2); noise(0.1, 0.08, 2000, 'bandpass', 1); }
   function pickup() { if (!ensure()) return; [660, 880, 1320].forEach((f, i) => tone(f, 0.16, 'triangle', 0.12, 1, i * 0.06)); }
-  function beam() { if (!ensure()) return; tone(rand(1000, 1400), 0.3, 'sine', 0.08, 0.4); noise(0.25, 0.14, 3000, 'highpass'); }
+  function beam() { if (!ensure()) return; tone(arand(1000, 1400), 0.3, 'sine', 0.08, 0.4); noise(0.25, 0.14, 3000, 'highpass'); }
   function thunder() { if (!ac || !sfxOn) return; noise(1.4, 0.18, 300, 'lowpass', 0.7, 0.15, 0.3); }
   function click() { if (!ensure()) return; tone(900, 0.05, 'triangle', 0.08, 0.8); }
   function win() { if (!ensure()) return; [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 'triangle', 0.15, 1, i * 0.1)); }
@@ -177,8 +181,8 @@ const Sfx = (() => {
           pad(mtof(root - 12 + sc[deg % sc.length]), next, beat * 16);
           pad(mtof(root - 12 + sc[(deg + 2) % sc.length] + 12), next, beat * 16);
         }
-        if (Math.random() < 0.55) {
-          const n = sc[Math.floor(Math.random() * sc.length)] + (Math.random() < 0.3 ? 12 : 0);
+        if (RNG() < 0.55) {
+          const n = sc[Math.floor(RNG() * sc.length)] + (RNG() < 0.3 ? 12 : 0);
           pluck(mtof(root + n), next);
         }
         next += beat; step++;

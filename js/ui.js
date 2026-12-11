@@ -915,6 +915,7 @@ const UI = (() => {
   function applySettings() { const st = Save.data.settings; Sfx.setSfx(st.sfx); Sfx.setMusic(st.music); }
 
   function openPause() {
+    if (Game.online) { if (NET.match && !NET.ended) netPause(); return; }
     if (Game.state !== 'play' || (Game.run && Game.run.rift && Game.run.rift.picking)) return;
     Game.paused = true; Platform.gameplayStop();
     const R = Game.run && Game.run.rift;
@@ -1275,6 +1276,7 @@ const UI = (() => {
     if (current !== null) return;
     const h = Game.hud();
     if (!h) return;
+    if (h.duel) netTick(h);
     if (Game.mode === 'tutorial') tutTick();
     else if (!$('tut').classList.contains('hidden')) $('tut').classList.add('hidden');
     const set = (k, v, fn) => { if (hudCache[k] !== v) { hudCache[k] = v; fn(v); } };
@@ -1344,7 +1346,7 @@ const UI = (() => {
       if (Game.mode === 'rift' && h.rift && h.rift.rogue) set('rivalEl', h.boss.el, el => { fadeEmblem($('chipEmblem'), el); fadeEmblem($('bossEmblem'), el); });
       set('boss', Math.round(h.boss.ratio * 300), () => { $('bossFill').style.width = h.boss.ratio * 100 + '%'; });
       set('bossBrk', Math.round((h.boss.brk || 0) * 60) + ':' + (h.boss.broken ? 1 : 0), () => { $('bossBrk').style.width = (h.boss.brk || 0) * 100 + '%'; bb.classList.toggle('broken', !!h.boss.broken); });
-    } else if (!bb.classList.contains('hidden')) bb.classList.add('hidden');
+    } else if (!h.duel && !bb.classList.contains('hidden')) bb.classList.add('hidden');
   }
 
   function onCombo(n) {
@@ -1451,6 +1453,225 @@ const UI = (() => {
   }
 
   /* -------------------------------------------------------------- init */
+  /* ------------------------------------------------------- online 1v1 */
+  // live duels against another player (peer to peer, best of 3). Net carries the messages,
+  // Game.startOnline runs the shared simulation; this is the lobby, the duel HUD and the flow.
+  const NET = { match: null, ended: false, wantRe: false, theyRe: false, awayAt: 0, searchT: 0, timer: null, profile: null };
+  const netName = () => {
+    const d = Save.data;
+    if (!d.net || typeof d.net !== 'object') d.net = {};
+    if (!d.net.name) { d.net.name = 'Tamer-' + String(1000 + Math.floor(Math.random() * 9000)); Save.save(); }
+    return d.net.name;
+  };
+  const cleanName = s => String(s || '').replace(/[^\w \-.']/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+  function netProfile() {
+    const d = Save.data, own = Save.unlockedElements().map(e => e.id);
+    const spirit = own.includes(d.net && d.net.spirit) ? d.net.spirit : (own.includes(Save.loadout()[0]) ? Save.loadout()[0] : own[0]);
+    return { name: netName(), spirit, body: Cosmetics.colour().body, hat: Cosmetics.hat() };
+  }
+  function openOnline(joinCode) {
+    Sfx.ensure();
+    if (!Net.available()) { modal(`<h2>ONLINE 1V1</h2><p class="tip">This browser can't make the direct connections online duels need. Try an up-to-date Chrome, Edge, Firefox or Safari.</p><div class="actions"><button class="btn primary" id="oClose"><b>OK</b></button></div>`, s => { s.querySelector('#oClose').onclick = () => { Sfx.click(); closeModal(); }; }); return; }
+    const P = netProfile(), own = Save.unlockedElements();
+    modal(`
+      <h2>ONLINE 1V1</h2>
+      <p class="sub">LIVE DUEL · BEST OF 3 · NO UPGRADES, EVEN FOOTING</p>
+      <label class="on-field"><small>YOUR NAME</small><input id="oName" maxlength="16" autocomplete="off" spellcheck="false" value="${P.name.replace(/"/g, '')}"></label>
+      <div class="on-field"><small>YOUR SPIRIT <em id="oSpName">${ELEMENT_BY_ID[P.spirit].name.toUpperCase()}</em></small>
+        <div class="on-spirits" id="oSpirits">${own.map(e => `<button class="on-sp${e.id === P.spirit ? ' on' : ''}" data-id="${e.id}" title="${e.name}" style="--c:${e.color}">${hex(e.id)}</button>`).join('')}</div></div>
+      <div class="on-actions">
+        <button class="btn primary big" id="oQuick">${ic('swords')}<span class="bt"><b>QUICK MATCH</b><small>ANYONE ONLINE NOW</small></span></button>
+        <div class="on-row">
+          <button class="btn" id="oCreate">${ic('plus')}<b>CREATE ROOM</b></button>
+          <div class="on-join"><input id="oCode" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false" value="${joinCode || ''}"><button class="btn" id="oJoin"><b>JOIN</b></button></div>
+        </div>
+      </div>
+      <p class="on-note">Matches connect you directly to your opponent's browser, so they can see your IP address. Some networks block direct connections. <button class="linkish" id="oPriv">Privacy</button></p>
+      <div class="actions"><button class="btn ghost" id="oBack"><b>BACK</b></button></div>`, s => {
+      const save = () => { const d = Save.data; d.net = d.net || {}; d.net.name = cleanName(s.querySelector('#oName').value) || d.net.name; Save.save(); };
+      s.querySelector('#oName').onchange = save;
+      s.querySelectorAll('.on-sp').forEach(b => b.onclick = () => {
+        Sfx.click();
+        s.querySelectorAll('.on-sp').forEach(x => x.classList.toggle('on', x === b));
+        Save.data.net = Save.data.net || {}; Save.data.net.spirit = b.dataset.id; Save.save();
+        s.querySelector('#oSpName').textContent = ELEMENT_BY_ID[b.dataset.id].name.toUpperCase();
+      });
+      s.querySelector('#oQuick').onclick = () => { save(); Sfx.click(); netSearch('quick'); };
+      s.querySelector('#oCreate').onclick = () => { save(); Sfx.click(); netSearch('room'); };
+      const join = () => { save(); const c = s.querySelector('#oCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 5) { Sfx.denied(); toast('ROOM CODES ARE 5 LETTERS'); return; } Sfx.click(); netSearch('join', c); };
+      s.querySelector('#oJoin').onclick = join;
+      s.querySelector('#oCode').onkeydown = e => { if (e.key === 'Enter') join(); };
+      s.querySelector('#oPriv').onclick = () => { Sfx.click(); openLegal('privacy', () => openOnline()); };
+      s.querySelector('#oBack').onclick = () => { Sfx.click(); closeModal(); };
+      if (joinCode && joinCode.length === 5) setTimeout(join, 250);
+    }, 'online on-lobby');
+  }
+  // the searching / room panel: elapsed time and a way out
+  function netSearch(kind, code) {
+    NET.profile = netProfile();
+    NET.searchT = performance.now();
+    const title = kind === 'quick' ? 'FINDING A MATCH' : kind === 'room' ? 'YOUR ROOM' : 'JOINING ROOM';
+    modal(`
+      <h2>${title}</h2>
+      <div class="on-search">
+        <div class="on-spin" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="on-room hidden" id="oRoom"><small>ROOM CODE</small><b id="oRoomCode">-----</b><button class="btn small" id="oCopy">${ic('check')}<b>COPY INVITE LINK</b></button></div>
+        <p class="on-status" id="oStatus">${kind === 'join' ? 'Joining room ' + code + '…' : 'Connecting…'}</p>
+        <p class="on-time" id="oTime">0:00</p>
+      </div>
+      <div class="actions"><button class="btn" id="oCancel"><b>CANCEL</b></button></div>`, s => {
+      s.querySelector('#oCancel').onclick = () => { Sfx.click(); Net.cancel(); clearInterval(NET.timer); openOnline(); };
+      s.querySelector('#oCopy').onclick = () => {
+        const link = location.origin + location.pathname + '?room=' + $('oRoomCode').textContent;
+        const done = () => { Sfx.click(); toast('INVITE LINK COPIED'); };
+        if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, () => toast(link)); else toast(link);
+      };
+    }, 'online');
+    clearInterval(NET.timer);
+    NET.timer = setInterval(() => {
+      const el = $('oTime'); if (!el) { clearInterval(NET.timer); return; }
+      const t = Math.floor((performance.now() - NET.searchT) / 1000);
+      el.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    }, 500);
+    if (kind === 'quick') Net.quickMatch(NET.profile);
+    else if (kind === 'room') Net.createRoom(NET.profile);
+    else Net.joinRoom(code, NET.profile);
+  }
+  function netStatus(t) { const el = $('oStatus'); if (el) el.textContent = t; }
+
+  // both sides call this with the same setup: the duel starts at once (lockstep keeps them together)
+  function netBegin(m) {
+    clearInterval(NET.timer);
+    NET.match = m; NET.ended = false; NET.wantRe = false; NET.theyRe = false; NET.awayAt = 0;
+    closeModal(); show(null);
+    lastStart = { mode: 'online' };
+    Game.startOnline({ role: m.role, me: m.me, seed: m.setup.seed, arena: m.setup.arena, realm: m.setup.realm, D: m.setup.D, players: m.players.map(p => Object.assign({}, p)), send: msg => Net.send(msg) });
+    hudCache = {};
+    buildHud();
+    const foe = m.players[1 - m.me];
+    setChip(m.players[m.me].spirit, 'ONLINE 1V1');
+    const bb = $('bossBar');
+    bb.classList.remove('hidden'); bb.classList.add('duel');
+    $('bossName').textContent = foe.name.toUpperCase();
+    $('bossTitle').textContent = (ELEMENT_BY_ID[foe.spirit] || NEUTRAL).name.toUpperCase();
+    const em = $('bossEmblem'); em.style.setProperty('--c', colorOf(foe.spirit)); em.innerHTML = elementIcon(foe.spirit);
+    $('netPing').classList.remove('hidden');
+    document.body.classList.add('online');
+    banner(`VS ${foe.name.toUpperCase()}`, 'boss');
+  }
+  function onOnline(ev, d) {
+    const m = NET.match; if (!m) return;
+    const mine = m.me;
+    if (ev === 'round') { if (d.round > 1) banner(d.wins[0] === 1 && d.wins[1] === 1 ? 'FINAL ROUND' : `ROUND ${d.round}`); }
+    else if (ev === 'ko') {
+      const txt = d.winner < 0 ? 'DRAW · REPLAY' : d.winner === mine ? 'ROUND WON' : 'ROUND LOST';
+      setTimeout(() => banner(txt, d.winner === mine ? '' : 'boss'), 600);
+      if (d.winner >= 0) (d.winner === mine ? Sfx.unlock : Sfx.denied)();
+    } else if (ev === 'over') netResult(d.winner === mine ? 'win' : 'lose', d.wins);
+  }
+  function netResult(kind, wins, why) {
+    if (NET.ended && kind !== 'rematch-update') return;
+    NET.ended = true;
+    Game.setOnlineHalt(true);
+    const m = NET.match, foe = m ? m.players[1 - m.me].name : 'Opponent';
+    const score = wins && m ? `${wins[m.me]} – ${wins[1 - m.me]}` : '';
+    const head = kind === 'win' ? 'VICTORY' : kind === 'lose' ? 'DEFEAT' : (kind === 'left' || kind === 'away') ? 'YOU WIN' : 'MATCH FORFEITED';
+    const sub = kind === 'left' ? `${foe.toUpperCase()} LEFT THE MATCH` : kind === 'away' ? `${foe.toUpperCase()} WAS AWAY TOO LONG` : kind === 'forfeit' ? 'YOU WERE AWAY TOO LONG' : `${score} · VS ${foe.toUpperCase()}`;
+    const canRe = (kind === 'win' || kind === 'lose') && Net.state === 'matched';
+    if (kind === 'win') Sfx.unlock();
+    $('bossBar').classList.add('hidden');
+    modal(`
+      <h2 class="${kind === 'win' || kind === 'left' || kind === 'away' ? 'win' : 'lose'}">${head}</h2>
+      <div class="result-content">
+        <p class="sub">${sub}</p>
+        ${why ? `<p class="tip">${why}</p>` : ''}
+        <p class="tip on-re" id="oReTxt">${canRe ? 'Run it back?' : ''}</p>
+      </div>
+      ${resultActions('<button class="btn" id="rLeave"><b>LEAVE</b></button>', canRe ? '<button class="btn primary" id="rRe"><b>REMATCH</b></button>' : '<button class="btn primary" id="rNew"><b>FIND ANOTHER</b></button>')}`, s => {
+      s.querySelector('#rLeave').onclick = () => { Sfx.click(); netLeave(); };
+      const re = s.querySelector('#rRe');
+      if (re) re.onclick = () => {
+        Sfx.click(); NET.wantRe = true; Net.send({ t: 'rematch' });
+        re.classList.add('is-off'); re.disabled = true;
+        $('oReTxt').textContent = NET.theyRe ? 'Starting…' : `Waiting for ${foe}…`;
+        netMaybeRematch();
+      };
+      const nw = s.querySelector('#rNew');
+      if (nw) nw.onclick = () => { Sfx.click(); netLeave(true); netSearch('quick'); };
+    }, 'result');
+  }
+  function netMaybeRematch() {
+    const m = NET.match;
+    if (!m || m.role !== 'host' || !NET.wantRe || !NET.theyRe) return;
+    const setup = { seed: (Math.random() * 2147483647) | 0, arena: Math.floor(Math.random() * DUEL_ARENAS.length), realm: Math.floor(Math.random() * REALMS.length), D: m.setup.D };
+    Net.send(Object.assign({ t: 'start' }, setup));
+    netBegin(Object.assign({}, m, { setup }));
+  }
+  function onNetMsg(msg) {
+    const m = NET.match;
+    if (!m) return;
+    if (msg.t === 'leave') { if (!NET.ended) netResult('left'); else { $('oReTxt') && ($('oReTxt').textContent = 'Your opponent left.'); const re = $('rRe'); if (re) { re.classList.add('is-off'); re.disabled = true; } } }
+    else if (msg.t === 'forfeit') { if (!NET.ended) netResult('forfeit'); }
+    else if (msg.t === 'away') NET.awayAt = performance.now();
+    else if (msg.t === 'back') NET.awayAt = 0;
+    else if (msg.t === 'rematch') { NET.theyRe = true; const t = $('oReTxt'); if (t && NET.ended) t.textContent = NET.wantRe ? 'Starting…' : `${m.players[1 - m.me].name} wants a rematch!`; netMaybeRematch(); }
+    else if (msg.t === 'start' && m.role === 'guest' && NET.ended) netBegin(Object.assign({}, m, { setup: { seed: msg.seed | 0, arena: msg.arena | 0, realm: msg.realm | 0, D: msg.D | 0 } }));
+  }
+  function onNetLost() {
+    if (!NET.match) return;
+    if (!NET.ended) netResult('left', null);
+    else { const t = $('oReTxt'); if (t) t.textContent = 'Your opponent left.'; const re = $('rRe'); if (re) { re.classList.add('is-off'); re.disabled = true; } }
+  }
+  function netLeave(stay) {
+    Net.leave();
+    NET.match = null; NET.ended = true;
+    document.body.classList.remove('online');
+    $('netPing').classList.add('hidden'); $('netWait').classList.add('hidden');
+    $('bossBar').classList.remove('duel');
+    closeModal();
+    Game.quit(); Game.idleScene(0);
+    if (!stay) show('home');
+  }
+  // pause online: the match can't stop, so it's only a way out
+  function netPause() {
+    modal(`<h2>LEAVE MATCH?</h2><p class="sub">THE DUEL KEEPS RUNNING · LEAVING COUNTS AS A LOSS</p>
+      <div class="pause-stack"><button class="btn primary" id="pStay"><b>KEEP FIGHTING</b></button><button class="btn" id="pSettings"><b>SETTINGS</b></button><button class="btn danger" id="pLeave"><b>LEAVE MATCH</b></button></div>`, s => {
+      s.querySelector('#pStay').onclick = () => { Sfx.click(); closeModal(); };
+      s.querySelector('#pSettings').onclick = () => openSettings(true);
+      s.querySelector('#pLeave').onclick = () => { Sfx.click(); netLeave(); };
+    }, 'pause');
+  }
+  // a hidden tab can't run the shared simulation: tell the other side, who waits up to 15 s
+  function netVisibility(hidden) { if (NET.match && !NET.ended) Net.send({ t: hidden ? 'away' : 'back' }); }
+  const AWAY_LIMIT = 15;
+  function netTick(h) {
+    const d = h.duel; if (!d) return;
+    const mine = d.me, foe = d.foe;
+    const t = Math.ceil(d.timeLeft), clock = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    $('chipTitle').textContent = `ROUND ${d.round} · ${clock}`;
+    const pips = w => `<span class="on-pips">${[0, 1].map(i => `<i class="${i < w ? 'on' : ''}"></i>`).join('')}</span>`;
+    const key = `${d.wins}:${d.round}`;
+    if (hudCache.duelKey !== key) {
+      hudCache.duelKey = key;
+      $('waveDots').innerHTML = '';
+      $('chipSub').innerHTML = `<b class="on-me">YOU</b>${pips(d.wins[mine])}<span class="on-vs">VS</span>${pips(d.wins[1 - mine])}<b class="on-them">${d.names[1 - mine].toUpperCase()}</b>`;
+    }
+    if (foe) $('bossFill').style.width = Math.max(0, foe.hp / foe.maxHp * 100) + '%';
+    const ping = $('netPing'), r = Net.rtt;
+    ping.textContent = r ? r + ' MS' : '—';
+    ping.className = 'net-ping' + (r > 180 ? ' bad' : r > 90 ? ' meh' : '');
+    // waiting: a slow link, or the other tab is hidden (they forfeit after 15 s)
+    const w = $('netWait');
+    let txt = '';
+    if (!NET.ended && NET.awayAt) {
+      const left = Math.max(0, AWAY_LIMIT - (performance.now() - NET.awayAt) / 1000);
+      txt = `OPPONENT AWAY · ${Math.ceil(left)}`;
+      if (left <= 0) { Net.send({ t: 'forfeit' }); netResult('away'); }
+    } else if (!NET.ended && d.waitT > 0.6) txt = 'WAITING FOR OPPONENT…';
+    w.classList.toggle('hidden', !txt);
+    if (txt) $('netWaitText').textContent = txt;
+  }
+
   function init() {
     // no interstitials while someone is still learning the game (first three stages)
     Icons.hydrate();
@@ -1460,6 +1681,7 @@ const UI = (() => {
     $('btnPlay').onclick = () => { Sfx.ensure(); Sfx.click(); if (!Save.data.tutorialDone) { startTutorial(); return; } const [r, s] = Save.nextStage(); startStage(r, s); };
     $('btnEndless').onclick = () => { Sfx.ensure(); Sfx.click(); startEndless(); };
     $('btnRift').onclick = () => { Sfx.ensure(); Sfx.click(); openRift(); };
+    $('btnOnline').onclick = () => { Sfx.ensure(); Sfx.click(); openOnline(); };
     document.querySelectorAll('[data-hub]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openHub(); });
     document.querySelectorAll('[data-home-legal]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openLegal(b.dataset.homeLegal); });
     document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
@@ -1513,6 +1735,14 @@ const UI = (() => {
       t.style.setProperty('--ry', (inkCy - boxH / 2).toFixed(1) + 'px');
     }
     Game.hooks.onCombo = n => onCombo(n);
+    Game.hooks.onOnline = (ev, d) => onOnline(ev, d);
+    Net.on('status', t => netStatus(t));
+    Net.on('room', code => { const r = $('oRoom'); if (!r) return; r.classList.remove('hidden'); $('oRoomCode').textContent = code; netStatus('Share the code or the link. Waiting for your friend\u2026'); });
+    Net.on('error', e => { clearInterval(NET.timer); if (NET.match && !NET.ended) return; modal(`<h2>COULDN'T CONNECT</h2><p class="tip">${e.text}</p><div class="actions"><button class="btn" id="oErrBack"><b>BACK</b></button></div>`, s => { s.querySelector('#oErrBack').onclick = () => { Sfx.click(); openOnline(); }; }, 'online'); });
+    Net.on('match', m => netBegin(m));
+    Net.on('sim', m => Game.onlineMessage(m));
+    Net.on('msg', m => onNetMsg(m));
+    Net.on('lost', () => onNetLost());
     Game.hooks.onRhythm = (mv, o = {}) => Rhythm.start(mv, pct => Game.endRhythm(pct, o.owner), o);
     Game.hooks.onBoss = e => banner(e.ai.boss.name.toUpperCase(), 'boss');
     Game.hooks.onToast = (t, big) => (big ? banner(t.toUpperCase()) : toast(t.toUpperCase()));
@@ -1537,6 +1767,9 @@ const UI = (() => {
     document.body.classList.add('ui-ready');   // starts the title's CSS slam-in together with TitleFx
     TitleFx.init();
     checkRotate();
+    // an invite link (?room=CODE) opens the online screen and joins that room
+    const inv = new URLSearchParams(location.search).get('room');
+    if (inv && /^[A-Za-z]{5}$/.test(inv) && Save.data.tutorialDone) setTimeout(() => openOnline(inv.toUpperCase()), 400);
   }
 
   // menus and HUD scale up on large screens (1280x760 is the design size)
@@ -1582,6 +1815,7 @@ const UI = (() => {
   }
 
   return {
+    netVisibility,
     init, tick, show, openPause, resume, toast, checkRotate, applyUiScale, modalOpen, closeModal, startStage,
     get screen() { return current; },
   };
