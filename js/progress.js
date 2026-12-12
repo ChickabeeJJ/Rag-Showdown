@@ -121,7 +121,7 @@ const Save = (() => {
   function upgradeCost(id) {
     const u = UPGRADES.find(x => x.id === id), lv = data.upgrades[id];
     if (lv >= u.max) return null;
-    return Math.round(u.base * (1 + lv * 0.8 + lv * lv * 0.25));
+    return Math.round(u.base * (1 + lv * 0.65 + lv * lv * 0.14));
   }
   function buy(id) {
     const c = upgradeCost(id);

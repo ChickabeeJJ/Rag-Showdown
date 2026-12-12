@@ -10,12 +10,14 @@ const Sfx = (() => {
   const arand = (a, b) => a + RNG() * (b - a);
   const apick = arr => arr[Math.floor(RNG() * arr.length)];
   let ac = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
-  let sfxOn = true, musicOn = true, musicPaused = false;
+  let sfxOn = true, musicOn = true, musicPaused = false, platformMuted = false, adMuted = false;
   let musicTimer = null, musicRealm = 0, step = 0, soundtrack = null, soundtrackFailed = false;
+  const muted = () => platformMuted || adMuted;
 
   // called on every user gesture: browsers (Edge, Chrome, Safari) only allow audio to start from one,
   // so this also retries the soundtrack if an earlier play() was refused
   function ensure() {
+    if (muted()) return false;
     if (ac) {
       if (ac.state === 'suspended') ac.resume();
       if (soundtrack && !soundtrackFailed && soundtrack.paused && musicOn && !musicPaused) {
@@ -27,9 +29,9 @@ const Sfx = (() => {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ac = new AC();
-    master = ac.createGain(); master.gain.value = 0.8; master.connect(ac.destination);
-    sfxBus = ac.createGain(); sfxBus.gain.value = sfxOn ? 0.55 : 0; sfxBus.connect(master);
-    musicBus = ac.createGain(); musicBus.gain.value = musicOn && !musicPaused ? 0.3 : 0; musicBus.connect(master);
+    master = ac.createGain(); master.gain.value = muted() ? 0 : 0.8; master.connect(ac.destination);
+    sfxBus = ac.createGain(); sfxBus.gain.value = sfxOn && !muted() ? 0.55 : 0; sfxBus.connect(master);
+    musicBus = ac.createGain(); musicBus.gain.value = musicOn && !musicPaused && !muted() ? 0.3 : 0; musicBus.connect(master);
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = RNG() * 2 - 1;
@@ -44,7 +46,7 @@ const Sfx = (() => {
   }
 
   function tone(freq, dur, type = 'sine', vol = 0.3, slide = 0, delay = 0, bus = null) {
-    if (!ac || !sfxOn) return;
+    if (!ac || !sfxOn || muted()) return;
     const t = ac.currentTime + delay;
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -55,7 +57,7 @@ const Sfx = (() => {
   }
 
   function noise(dur, vol = 0.3, filt = 1200, type = 'lowpass', q = 1, delay = 0, sweep = 0) {
-    if (!ac || !sfxOn) return;
+    if (!ac || !sfxOn || muted()) return;
     const t = ac.currentTime + delay;
     const s = ac.createBufferSource(); s.buffer = noiseBuf;
     s.playbackRate.value = arand(0.8, 1.2);
@@ -215,11 +217,14 @@ const Sfx = (() => {
 
   function setRealm(i) { musicRealm = clamp(i, 0, SCALES.length - 1); }
   function applyGains() {
-    if (!ac) return;
-    const t = ac.currentTime;
-    const musicAudible = musicOn && !musicPaused;
-    sfxBus.gain.setTargetAtTime(sfxOn ? 0.55 : 0, t, 0.05);
-    musicBus.gain.setTargetAtTime(musicAudible && soundtrackFailed ? 0.3 : 0, t, 0.2);
+    const m = muted();
+    const musicAudible = musicOn && !musicPaused && !m;
+    if (ac) {
+      const t = ac.currentTime;
+      master.gain.setTargetAtTime(m ? 0 : 0.8, t, 0.02);
+      sfxBus.gain.setTargetAtTime(sfxOn && !m ? 0.55 : 0, t, 0.04);
+      musicBus.gain.setTargetAtTime(musicAudible && soundtrackFailed ? 0.3 : 0, t, 0.15);
+    }
     if (soundtrack && !soundtrackFailed) {
       soundtrack.volume = musicAudible ? 0.3 : 0;
       if (musicAudible) {
@@ -230,13 +235,15 @@ const Sfx = (() => {
       }
     }
   }
-  function setSfx(on) { sfxOn = on; applyGains(); }
-  function setMusic(on) { musicOn = on; applyGains(); }
+  function setSfx(on) { sfxOn = !!on; applyGains(); }
+  function setMusic(on) { musicOn = !!on; applyGains(); }
   function setMusicPaused(paused) { musicPaused = !!paused; applyGains(); }
+  function setPlatformMute(on) { platformMuted = !!on; applyGains(); }
+  function setAdMuted(on) { adMuted = !!on; applyGains(); }
   function suspend(s) {
-    if (ac) s ? ac.suspend() : ac.resume();
+    if (ac) s ? ac.suspend() : (!muted() && ac.resume());
     if (!soundtrack || soundtrackFailed) return;
-    if (s) soundtrack.pause();
+    if (s || muted()) soundtrack.pause();
     else if (musicOn && !musicPaused) {
       const playback = soundtrack.play();
       if (playback && typeof playback.catch === 'function') playback.catch(() => {});
@@ -248,10 +255,13 @@ const Sfx = (() => {
   function note(lane, good = true) { if (!ensure()) return; if (good) { tone(LANE_NOTES[lane % 4], 0.22, 'triangle', 0.12, 1.0); tone(LANE_NOTES[lane % 4] * 2, 0.1, 'sine', 0.04, 1.0); } else noise(0.08, 0.08, 500, 'lowpass', 1); }
   function chord(big = 1) { if (!ensure()) return; for (const [i, f] of [261.63, 329.63, 392, 523.25].entries()) tone(f, 0.9 * big, 'triangle', 0.1, 1.0, i * 0.03); noise(0.4, 0.12 * big, 300, 'lowpass', 1); }
   function beat(accent) { if (!ensure()) return; tone(accent ? 120 : 95, 0.14, 'sine', accent ? 0.2 : 0.12, 0.45); noise(0.04, accent ? 0.05 : 0.03, 7000, 'highpass', 1); }
+  // crisp UI / upgrade celebration chime
+  function upgrade() { if (!ensure()) return; [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.24, 'triangle', 0.12, 1.01, i * 0.045)); noise(0.12, 0.08, 2800, 'bandpass', 2); }
   return {
-    beat, note, chord, ensure, swing, cast, impact, dash, count, whoosh, splash, rumble, shield, heal, blink, charge, rift, thorns, freeze,
+    beat, note, chord, upgrade, ensure, swing, cast, impact, dash, count, whoosh, splash, rumble, shield, heal, blink, charge, rift, thorns, freeze,
     telegraph, portal, ringout, swap, thud, zap, boom, hurt, kill, jump, pickup, beam, thunder, click,
-    win, lose, unlock, frenzy, denied, setRealm, setSfx, setMusic, setMusicPaused, suspend,
-    get state() { return { ctx: ac ? ac.state : 'none', music: !!(soundtrack && !soundtrack.paused), failed: soundtrackFailed, musicOn, sfxOn, musicPaused }; },
+    win, lose, unlock, frenzy, denied, setRealm, setSfx, setMusic, setMusicPaused, setPlatformMute, setAdMuted, suspend,
+    get platformMuted() { return platformMuted; },
+    get state() { return { ctx: ac ? ac.state : 'none', music: !!(soundtrack && !soundtrack.paused), failed: soundtrackFailed, musicOn, sfxOn, musicPaused, platformMuted, adMuted }; },
   };
 })();

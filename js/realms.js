@@ -9,7 +9,7 @@ const REALMS = [
     id: 'verdant', name: 'Lantern Grove', element: 'nature', decor: 'spirit',
     sky: ['#1e2a4a', '#4a5f8a', '#e7b98a'], sun: '#ffe2b0', sunPos: [0.78, 0.22], showSun: true,
     hills: ['#3f6b6a', '#2b4d55', '#1b3340'], fog: '#b9d8c8',
-    top: '#7fd39a', topDark: '#3f9a74', rock: '#4a4a5e', rockDark: '#30303f',
+    top: '#7fd39a', topDark: '#3f9a74', rock: '#5a787c', rockDark: '#3f5c64',
     ambient: 'lantern', tint: '#ffcf7a',
     boss: { name: 'Old Mossback', title: 'Warden of the Lanterns' },
   },
@@ -17,7 +17,7 @@ const REALMS = [
     id: 'ember', name: 'Pyre Steppes', element: 'fire', decor: 'spirit',
     sky: ['#1a0a14', '#6b1f2a', '#e8743a'], sun: '#ffd08a', sunPos: [0.3, 0.34], glowTop: true,
     hills: ['#7a2a2a', '#4d1a22', '#2a0e16'], fog: '#ff7a4a',
-    top: '#3a2424', topDark: '#261616', rock: '#4d2e2e', rockDark: '#2e1a1c',
+    top: '#b85438', topDark: '#873624', rock: '#7c463c', rockDark: '#592e2a',
     ambient: 'ember', tint: '#ff8a3d',
     boss: { name: 'The Ash Matron', title: 'Mother of Cinders' },
   },
@@ -25,7 +25,7 @@ const REALMS = [
     id: 'reef', name: 'Sunken Shrine', element: 'water', decor: 'spirit',
     sky: ['#06243a', '#13587a', '#5fc1c9'], sun: '#dffcff', sunPos: [0.7, 0.16],
     hills: ['#2a7f8f', '#175a6d', '#0c3a4d'], fog: '#9ce6e6',
-    top: '#9ee8d8', topDark: '#4fb8aa', rock: '#25606e', rockDark: '#163f4c',
+    top: '#9ee8d8', topDark: '#4fb8aa', rock: '#3a7e8f', rockDark: '#265c6e',
     ambient: 'bubble', tint: '#7cc8ff',
     boss: { name: 'Brinejaw', title: 'Keeper of the Drowned Bells' },
   },
@@ -33,7 +33,7 @@ const REALMS = [
     id: 'frost', name: 'Howling Tundra', element: 'frost', decor: 'spirit',
     sky: ['#141c3a', '#3d5a96', '#b9d4f0'], sun: '#ffffff', sunPos: [0.68, 0.18], clouds: true,
     hills: ['#9fbadb', '#6b8cb8', '#405f8c'], fog: '#dde9ff',
-    top: '#eef6ff', topDark: '#a9c8e8', rock: '#4f5f7c', rockDark: '#343f57',
+    top: '#eef6ff', topDark: '#a9c8e8', rock: '#6c84ab', rockDark: '#4d648c',
     ambient: 'snow', tint: '#9fe6ff',
     boss: { name: 'Wintermaw', title: 'The White Hunger' },
   },
@@ -41,7 +41,7 @@ const REALMS = [
     id: 'storm', name: 'Thunder Roost', element: 'lightning', decor: 'spirit',
     sky: ['#0c0d22', '#262a5c', '#5a4f96'], sun: '#d7d2ff', sunPos: [0.32, 0.14], flashes: true,
     hills: ['#3d3f7a', '#282a55', '#181938'], fog: '#8078c4',
-    top: '#9a8fe8', topDark: '#6158b8', rock: '#3a3870', rockDark: '#25234d',
+    top: '#9a8fe8', topDark: '#6158b8', rock: '#585699', rockDark: '#3f3d78',
     ambient: 'rain', tint: '#fff27a',
     boss: { name: 'Skyrender', title: 'Lord of the Roost' },
   },
@@ -49,7 +49,7 @@ const REALMS = [
     id: 'mire', name: 'Blight Fen', element: 'venom', decor: 'spirit',
     sky: ['#12180f', '#3a4a22', '#8fa04a'], sun: '#e9ff9e', sunPos: [0.3, 0.22],
     hills: ['#4a5f2a', '#30421c', '#1c2a10'], fog: '#b8d070',
-    top: '#94c44a', topDark: '#5f8f28', rock: '#3f3a2a', rockDark: '#29251a',
+    top: '#94c44a', topDark: '#5f8f28', rock: '#5e6b46', rockDark: '#424e30',
     ambient: 'spore', tint: '#a6e35b',
     boss: { name: 'Rotmother', title: 'Queen of the Fen' },
   },
@@ -57,7 +57,7 @@ const REALMS = [
     id: 'void', name: 'The Hollow Dark', element: 'void', decor: 'spirit',
     sky: ['#030208', '#160a2a', '#3a1a5c'], sun: '#e0b8ff', sunPos: [0.62, 0.26], glowTop: true,
     hills: ['#26163f', '#180e2c', '#0d0718'], fog: '#4f2580',
-    top: '#c49bff', topDark: '#7a48cc', rock: '#33244f', rockDark: '#201636',
+    top: '#c49bff', topDark: '#7a48cc', rock: '#5a4288', rockDark: '#3e2c66',
     ambient: 'mote', tint: '#c08bff',
     boss: { name: 'The Pale Shepherd', title: 'Herder of Lost Souls' },
   },
@@ -65,7 +65,7 @@ const REALMS = [
     id: 'caverns', name: 'Glimmer Deeps', element: 'crystal', decor: 'spirit',
     sky: ['#06141f', '#0f3a4a', '#2f7f88'], sun: '#c9fff7', sunPos: [0.7, 0.2],
     hills: ['#225f6a', '#16414c', '#0b2a32'], fog: '#6fd6cc',
-    top: '#a8f5ec', topDark: '#52c2b6', rock: '#2a4c58', rockDark: '#18323b',
+    top: '#a8f5ec', topDark: '#52c2b6', rock: '#3c7885', rockDark: '#275866',
     ambient: 'shard', tint: '#9ff0e8',
     boss: { name: 'The Gem Colossus', title: 'Heart of the Deeps' },
   },
@@ -73,7 +73,7 @@ const REALMS = [
     id: 'dunes', name: 'Bone Dunes', element: 'sand', decor: 'spirit',
     sky: ['#3a1e3a', '#c46a4a', '#f6c27a'], sun: '#fff2c8', sunPos: [0.66, 0.24], showSun: true,
     hills: ['#c98a5a', '#9a6040', '#6a3e2a'], fog: '#f2c890',
-    top: '#ecc88a', topDark: '#c89a58', rock: '#9a6a40', rockDark: '#6c4628',
+    top: '#ecc88a', topDark: '#c89a58', rock: '#b58050', rockDark: '#875a36',
     ambient: 'grit', tint: '#f2c46b',
     boss: { name: 'Ossuan', title: 'The Buried King' },
   },
@@ -81,7 +81,7 @@ const REALMS = [
     id: 'citadel', name: 'Sky Sanctum', element: 'light', decor: 'spirit',
     sky: ['#1c1446', '#6a4aa8', '#f0b8c8'], sun: '#fff3d6', sunPos: [0.5, 0.26], showSun: true, sunAlpha: 0.7, glowTop: true,
     hills: ['#9a86c8', '#6f5c9e', '#4a3a72'], fog: '#f4d8ff',
-    top: '#fff0d0', topDark: '#e2c08a', rock: '#7a6aa0', rockDark: '#52467a',
+    top: '#fff0d0', topDark: '#e2c08a', rock: '#9482bd', rockDark: '#6b5b96',
     ambient: 'glimmer', tint: '#fff3b0',
     boss: { name: 'The Eclipse Sovereign', title: 'Last Light of the Spirits' },
   },
@@ -162,8 +162,8 @@ const ENEMY_TYPES = {
   stalker: { hp: 0.78, dmg: 1.15, cd: 0.95, scale: 0.92, weight: 0.8, speed: 330, label: 'Veil Shade' },
   warden:  { hp: 1.5, dmg: 0.92, cd: 1.2, scale: 1.12, weight: 1.6, speed: 190, label: 'Mirror Bulwark' },
   shaman:  { hp: 0.95, dmg: 0.8, cd: 1.1, scale: 0.98, weight: 0.85, speed: 220, label: 'Soul Binder' },
-  mite:    { hp: 0.34, dmg: 1, cd: 1, scale: 0.62, weight: 0.55, speed: 360, label: 'Rift Mite' },
-  flyer:   { hp: 0.62, dmg: 1, cd: 1, scale: 0.86, weight: 0.7, speed: 300, label: 'Skyfang' },
+  mite:    { hp: 0.34, dmg: 1, cd: 1, scale: 0.62, weight: 0.55, speed: 335, label: 'Rift Mite' },
+  flyer:   { hp: 0.58, dmg: 1, cd: 1, scale: 0.86, weight: 0.7, speed: 295, label: 'Skyfang' },
   boss:    { hp: 1, dmg: 1, cd: 1.25, scale: 1.75, weight: 3.2, speed: 200, label: 'Great Spirit' },
   rival:   { hp: 1, dmg: 1, cd: 1, scale: 1.05, weight: 1, speed: 380, label: 'Rival Tamer' },   // Arena opponent: built like a player
 };
@@ -210,17 +210,12 @@ function enemyStats(type, d) {
   const t = ENEMY_TYPES[type];
   const regular = type !== 'boss' && type !== 'brute';
   return {
-    // Keep the existing difficulty curve, then give regular Grunts/Casters +10% HP.
-    hp: Math.round(37 * (1 + d * 2.6) * t.hp * (type === 'boss' ? 1.3 : 0.8) * (regular ? 1.1 : 1)),
-    // Caster and brute attacks retain their existing damage reduction; regular enemies
-    // get +10% damage relative to their previous value.
-    dmgMul: (0.75 + d * 1.2) * t.dmg * (type === 'caster' || type === 'brute' ? 0.75 : 1) * (regular ? 1.1 : 1),
-    // Lower cooldown + decision intervals makes enemies attack more often, without
-    // shortening their existing readable attack wind-ups.
-    cdMul: lerp(1.3, 0.8, Math.min(d, 1.2)) * t.cd * 0.85,
+    hp: Math.round(37 * (1 + d * 2.55) * t.hp * (type === 'boss' ? 1.3 : 0.8) * (regular ? 1.08 : 1)),
+    dmgMul: (0.68 + d * 1.18) * t.dmg * (type === 'caster' || type === 'brute' ? 0.75 : 1) * (regular ? 1.08 : 1),
+    cdMul: lerp(1.32, 0.8, Math.min(d, 1.2)) * t.cd * 0.86,
     think: lerp(0.26, 0.09, Math.min(d, 1.3)) * 0.85,
-    aimErr: lerp(0.14, 0.04, Math.min(d, 1.1)),
-    windupMul: lerp(2.25, 1.3, Math.min(d, 1.2)),
+    aimErr: lerp(0.15, 0.04, Math.min(d, 1.1)),
+    windupMul: lerp(2.35, 1.32, Math.min(d, 1.2)),
   };
 }
 

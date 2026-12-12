@@ -23,7 +23,7 @@
 
 const TitleFx = (() => {
   const TAU = Math.PI * 2;
-  const HOT = '255,46,99', GOLD = '255,201,74', ICE = '170,235,255';
+  const HOT = '46,242,184', GOLD = '247,201,72', ICE = '170,245,255';
   const LOOP = 7;                      // seconds between re-slashes once idle
   const SPLIT_REST = 3;                // px the halves stay apart
 

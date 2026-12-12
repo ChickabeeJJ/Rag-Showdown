@@ -3,11 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0c0e15">
-  <meta name="description" content="Ragdoll Spirits - a fast physics brawler on floating islands. Bond with spirit beasts, dash through attacks, shatter guards, launch, juggle and spike foes and dive the ever-deeper Rift.">
+  <meta name="theme-color" content="#071119">
+  <meta name="description" content="Ragdoll Spirits - a fast physics brawler on floating sanctuaries. Bond with spirit beasts, dash through attacks, shatter guards, launch, juggle and spike foes, duel online 1v1 and dive the Rift.">
   <title>Ragdoll Spirits</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23071119'/%3E%3Cpath d='M7 24c0-9 4.5-16 12-17l2-4 1.3 4.2C25.5 8 28 10.2 29 13.2l-5 1.5c.5 1.6.2 3.3-.8 4.5L18.8 18c-1.9 1.9-2.8 4.4-2.5 7.5z' fill='%232ef2b8'/%3E%3C/svg%3E">
   <link rel="preload" href="assets/fonts/oxanium.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=358">
+  <link rel="stylesheet" href="css/style.css?v=402">
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
 <body>
   <canvas id="stage" aria-label="Game"></canvas>
@@ -23,14 +25,14 @@
       </div>
     </div>
     <div class="spirit-meter" id="spiritMeter">
-      <div class="en-head"><b id="enNum">50</b><small>SPIRIT ENERGY</small><span class="weave-tag hidden" id="weaveTag">WOVEN · HALF COST</span></div>
+      <div class="en-head"><b id="enNum">35</b><small>SPIRIT ENERGY</small><span class="weave-tag hidden" id="weaveTag">WOVEN · -40% COST</span></div>
       <div class="en-track"><div class="en-fill" id="enFill"></div><div class="en-ghost" id="enGhost"></div><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></div>
     </div>
     <div class="combo hidden" id="combo"><b id="comboNum">0</b><span>COMBO</span></div>
     </div>
     <div class="bossbar hidden" id="bossBar">
       <div class="boss-top"><span class="chip-emblem" id="bossEmblem"></span><b id="bossName">BOSS</b></div>
-      <div class="boss-track"><div class="boss-fill" id="bossFill"></div></div>
+      <div class="boss-track"><div class="boss-ghost" id="bossGhost"></div><div class="boss-fill" id="bossFill"></div></div>
       <div class="boss-brk" id="bossBrkWrap"><span>BREAK</span><div class="brk-track"><div class="brk-fill" id="bossBrk"></div></div></div>
       <small id="bossTitle"></small>
     </div>
@@ -76,29 +78,39 @@
   <!-- =============================== HOME =============================== -->
   <section id="home" class="screen">
     <div class="home-shade" aria-hidden="true"></div>
-    <header class="home-head">
-      <h1 class="title" aria-label="Ragdoll Spirits"><span class="t1" aria-hidden="true"><i style="--i:0">R</i><i style="--i:1">A</i><i style="--i:2">G</i><i style="--i:3">D</i><i style="--i:4">O</i><i style="--i:5">L</i><i style="--i:6">L</i></span><span class="t2" aria-hidden="true"><span class="bk a">SPIRITS</span><span class="bk b">SPIRITS</span></span></h1>
-    </header>
-    <nav class="home-rail" aria-label="Menu">
-      <button class="rail-btn" data-open="stages"><span class="ic" data-icon="map"></span><b>STAGES</b></button>
-      <button class="rail-btn" data-open="codex"><span class="ic" data-icon="paw"></span><b>SPIRITS</b></button>
-      <button class="rail-btn" data-open="shop"><span class="ic" data-icon="shop"></span><b>SHOP</b></button>
-      <button class="rail-btn" data-open="forge"><span class="ic" data-icon="hammer"></span><b>UPGRADES</b><i class="note hidden" id="homeForge"></i></button>
-      <button class="rail-btn" data-hub="records" id="railRecords"><span class="ic" data-icon="trophy"></span><b>RECORDS</b></button>
-      <button class="rail-btn" data-open="guide"><span class="ic" data-icon="book"></span><b>HOW TO FIGHT</b></button>
-    </nav>
-    <aside class="duo-plate loadout-card" id="homeLoadout" aria-label="Your spirit"></aside>
-    <div class="mode-deck" role="group" aria-label="Game modes">
-      <button class="deck-card campaign" id="btnPlay"><span class="dc-ic"><span class="ic" data-icon="play"></span></span><span class="dc-t"><small class="dc-kick">CAMPAIGN</small><b>PLAY</b><small id="playSub">STAGE 1-1</small><span class="dc-prog" id="playProg" aria-hidden="true"></span></span><i class="sheen" aria-hidden="true"></i></button>
-      <button class="deck-card rift" id="btnRift"><span class="dc-ic"><span class="ic" data-icon="rift"></span></span><span class="dc-t"><b>THE RIFT</b><small id="riftSub">ROGUELITE DIVE</small></span></button>
-      <button class="deck-card endless" id="btnEndless"><span class="dc-ic"><span class="ic" data-icon="infinity"></span></span><span class="dc-t"><b>ENDLESS</b><small id="endlessSub">BEST 0</small></span></button>
-      <button class="deck-card online" id="btnOnline"><span class="dc-ic"><span class="ic" data-icon="swords"></span></span><span class="dc-t"><b>ONLINE 1V1</b><small>DUEL A PLAYER</small></span><i class="live-dot" aria-hidden="true"></i></button>
+    <div class="home-top">
+      <header class="home-head">
+        <span class="title-kicker">SPIRIT BRAWLER</span>
+        <h1 class="title" aria-label="Ragdoll Spirits"><span class="t1" aria-hidden="true"><i style="--i:0">R</i><i style="--i:1">A</i><i style="--i:2">G</i><i style="--i:3">D</i><i style="--i:4">O</i><i style="--i:5">L</i><i style="--i:6">L</i></span><span class="t2" aria-hidden="true"><span class="bk a">SPIRITS</span><span class="bk b">SPIRITS</span></span></h1>
+      </header>
+      <nav class="home-rail" aria-label="Menu">
+        <button class="rail-btn" data-open="stages"><span class="ic" data-icon="map"></span><b>STAGES</b></button>
+        <button class="rail-btn" data-open="codex"><span class="ic" data-icon="paw"></span><b>SPIRITS</b></button>
+        <button class="rail-btn" data-open="shop"><span class="ic" data-icon="shop"></span><b>SHOP</b></button>
+        <button class="rail-btn" data-open="forge"><span class="ic" data-icon="hammer"></span><b>UPGRADES</b><i class="note hidden" id="homeForge"></i></button>
+        <button class="rail-btn" data-hub="records" id="railRecords"><span class="ic" data-icon="trophy"></span><b>RECORDS</b></button>
+        <button class="rail-btn" data-open="guide"><span class="ic" data-icon="book"></span><b>GUIDE</b></button>
+      </nav>
+      <div class="corner tr">
+        <button class="pill user hidden" id="userChip" aria-label="Account"></button>
+        <div class="pill stars" title="Campaign Stars"><span class="ic star" data-icon="star"></span><b id="homeStars">0</b></div>
+        <div class="pill" title="Spirit Gems"><span class="ic gem" data-icon="gem"></span><b class="essence-val">0</b></div>
+        <button class="round" id="btnQuickMute" aria-label="Toggle Audio" title="Toggle Audio"><span class="ic" data-icon="sound"></span></button>
+        <button class="round" data-open="settings" aria-label="Settings" title="Settings"><span class="ic" data-icon="gear"></span></button>
+      </div>
     </div>
-    <div class="home-legal"><button data-home-legal="terms">TERMS</button><i></i><button data-home-legal="privacy">PRIVACY</button><span class="ver">© VAPPY GAMES · V4.0</span></div>
-    <div class="corner tr">
-      <div class="pill stars"><span class="ic star" data-icon="star"></span><b id="homeStars">0</b></div>
-      <div class="pill"><span class="ic gem" data-icon="gem"></span><b class="essence-val">0</b></div>
-      <button class="round" data-open="settings" aria-label="Settings"><span class="ic" data-icon="gear"></span></button>
+    <div class="home-mid">
+      <div class="home-stage-spacer" aria-hidden="true"></div>
+      <aside class="duo-plate loadout-card" id="homeLoadout" aria-label="Your spirit"></aside>
+    </div>
+    <div class="home-bot">
+      <div class="mode-deck" role="group" aria-label="Game modes">
+        <button class="deck-card campaign" id="btnPlay"><span class="dc-ic"><span class="ic" data-icon="play"></span></span><span class="dc-t"><small class="dc-kick">CAMPAIGN</small><b>PLAY</b><small id="playSub">STAGE 1-1</small><span class="dc-prog" id="playProg" aria-hidden="true"></span></span><i class="sheen" aria-hidden="true"></i></button>
+        <button class="deck-card rift" id="btnRift"><span class="dc-ic"><span class="ic" data-icon="rift"></span></span><span class="dc-t"><small class="dc-kick">ROGUELITE</small><b>THE RIFT</b><small id="riftSub">ROGUELITE DIVE</small></span></button>
+        <button class="deck-card endless" id="btnEndless"><span class="dc-ic"><span class="ic" data-icon="infinity"></span></span><span class="dc-t"><small class="dc-kick">SURVIVAL</small><b>ENDLESS</b><small id="endlessSub">BEST 0</small></span></button>
+        <button class="deck-card online" id="btnOnline"><span class="dc-ic"><span class="ic" data-icon="swords"></span></span><span class="dc-t"><small class="dc-kick">MULTIPLAYER</small><b>ONLINE 1V1</b><small id="onlineSub">DUEL A PLAYER</small></span><i class="live-dot" aria-hidden="true"></i></button>
+      </div>
+      <div class="home-legal"><button data-home-legal="terms">TERMS</button><i></i><button data-home-legal="privacy">PRIVACY</button><span class="ver">© VAPPY GAMES · V4.1</span></div>
     </div>
   </section>
 
@@ -172,36 +184,36 @@
     <button class="btn primary" id="btnRotateOk"><b>PLAY IN PORTRAIT</b></button>
   </div></div>
 
-  <script src="js/util.js?v=358"></script>
-  <script src="js/platform.js?v=358"></script>
-  <script src="js/audio.js?v=358"></script>
-  <script src="js/elements.js?v=358"></script>
-  <script src="js/spells.js?v=358"></script>
-  <script src="js/kits_a.js?v=358"></script>
-  <script src="js/kits_b.js?v=358"></script>
-  <script src="js/kits_c.js?v=358"></script>
-  <script src="js/kits_d.js?v=358"></script>
-  <script src="js/kits_e.js?v=358"></script>
-  <script src="js/kits_link.js?v=358"></script>
-  <script src="js/realms.js?v=358"></script>
-  <script src="js/rift.js?v=358"></script>
-  <script src="js/legal.js?v=358"></script>
-  <script src="js/progress.js?v=358"></script>
-  <script src="js/looks.js?v=358"></script>
-  <script src="js/cosmetics.js?v=358"></script>
-  <script src="js/meta.js?v=358"></script>
-  <script src="js/ragdoll.js?v=358"></script>
-  <script src="js/pixelscape.js?v=358"></script>
-  <script src="js/pixelpipe.js?v=358"></script>
-  <script src="js/world.js?v=358"></script>
-  <script src="js/fx.js?v=358"></script>
-  <script src="js/vendor/peerjs.min.js?v=358"></script>
-  <script src="js/net.js?v=358"></script>
-  <script src="js/game.js?v=358"></script>
-  <script src="js/icons.js?v=358"></script>
-  <script src="js/rhythm.js?v=358"></script>
-  <script src="js/titlefx.js?v=358"></script>
-  <script src="js/ui.js?v=358"></script>
-  <script src="js/main.js?v=358"></script>
+  <script src="js/util.js?v=400"></script>
+  <script src="js/platform.js?v=400"></script>
+  <script src="js/audio.js?v=400"></script>
+  <script src="js/elements.js?v=400"></script>
+  <script src="js/spells.js?v=400"></script>
+  <script src="js/kits_a.js?v=400"></script>
+  <script src="js/kits_b.js?v=400"></script>
+  <script src="js/kits_c.js?v=400"></script>
+  <script src="js/kits_d.js?v=400"></script>
+  <script src="js/kits_e.js?v=400"></script>
+  <script src="js/kits_link.js?v=400"></script>
+  <script src="js/realms.js?v=400"></script>
+  <script src="js/rift.js?v=400"></script>
+  <script src="js/legal.js?v=400"></script>
+  <script src="js/progress.js?v=400"></script>
+  <script src="js/looks.js?v=400"></script>
+  <script src="js/cosmetics.js?v=400"></script>
+  <script src="js/meta.js?v=400"></script>
+  <script src="js/ragdoll.js?v=400"></script>
+  <script src="js/pixelscape.js?v=400"></script>
+  <script src="js/pixelpipe.js?v=400"></script>
+  <script src="js/world.js?v=400"></script>
+  <script src="js/fx.js?v=400"></script>
+  <script src="js/vendor/peerjs.min.js?v=400"></script>
+  <script src="js/net.js?v=400"></script>
+  <script src="js/game.js?v=400"></script>
+  <script src="js/icons.js?v=400"></script>
+  <script src="js/rhythm.js?v=400"></script>
+  <script src="js/titlefx.js?v=400"></script>
+  <script src="js/ui.js?v=400"></script>
+  <script src="js/main.js?v=400"></script>
 </body>
 </html>

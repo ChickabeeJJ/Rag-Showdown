@@ -82,7 +82,7 @@ class Fighter {
     this.jumpV = o.jumpV || 1020;
     this.maxJumps = o.maxJumps || 1;
     this.maxHp = this.hp = o.hp || 100;
-    this.root = { x: o.x, y: o.y, vx: 0, vy: 0, grounded: false, plat: null, dropPlat: null, dropT: 0, jumps: 0 };
+    this.root = { x: o.x, y: o.y, vx: 0, vy: 0, grounded: false, plat: null, dropPlat: null, dropT: 0, jumps: 0, coyote: 0 };
     this.mode = 'active';           // active | tumble | rising | dead
     this.m = 1;                     // muscle strength 0..1
     this.stunT = 0;
@@ -126,13 +126,14 @@ class Fighter {
   jump() {
     const r = this.root;
     if (!this.canAct || this.status.root > 0) return false;
-    if (r.grounded) { r.jumps = 1; }
+    const onGround = r.grounded || r.coyote > 0;
+    if (onGround) { r.jumps = 1; }
     else if (r.jumps < this.maxJumps) { r.jumps++; }
     else return false;
     // dazzled (Radiance / Arcane / Joker mark): weighed down, jumps reach ~28% less high
     const jv = this.jumpV * (this.status.dazzle > 0 ? 0.85 : 1);
-    r.vy = -(r.grounded ? jv : jv * 0.9);
-    r.grounded = false; r.plat = null;
+    r.vy = -(onGround ? jv : jv * 0.92);
+    r.grounded = false; r.plat = null; r.coyote = 0;
     return true;
   }
   drop() {
@@ -303,8 +304,12 @@ class Fighter {
         break;
       }
     }
-    if (r.grounded) r.ghostTo = null;
-    if (!r.grounded) { r.plat = null; if (wasGrounded && r.jumps === 0) r.jumps = 1; }
+    if (r.grounded) { r.ghostTo = null; r.coyote = 0.11; }
+    else {
+      r.plat = null;
+      if (r.coyote > 0) r.coyote = Math.max(0, r.coyote - dt);
+      if (r.coyote <= 0 && r.jumps === 0) r.jumps = 1;
+    }
     if (r.grounded && Math.abs(r.vx) > 20) this.walkPh += Math.abs(r.vx) * dt * 0.05 / this.s;
     if (this.landT) this.landT = Math.max(0, this.landT - dt * 3);
   }
@@ -1515,7 +1520,7 @@ class Fighter {
         ctx.quadraticCurveTo(bx + back * span * 0.2, tipY - 10 * s, tipX, tipY);
         for (let i = 1; i <= 3; i++) { const u = i / 3; ctx.quadraticCurveTo(lerp(tipX, bx, u) + back * 6 * s, lerp(tipY, by + 30 * s, u) + 2 * s, lerp(tipX, bx + back * 8 * s, u + 0.15), lerp(tipY, by + 34 * s, u + 0.1)); }
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = mixHex(dark, '#000000', 0.3); ctx.lineWidth = 2.5 * s;
+        ctx.strokeStyle = rgba(mixHex(dark, '#7aa0b8', 0.35), 0.55); ctx.lineWidth = 2.0 * s;
         ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tipX, tipY); ctx.stroke();
       }
     } else if (k === 'stalker' || k === 'caster') {

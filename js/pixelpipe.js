@@ -141,12 +141,14 @@ void main() {
       col = sum / cnt;
     } else if (cnt > 0.0) {
       vec3 c = best.rgb;
-      // sel-out: a darker, cooler version of the neighbour on the shadow side, never pure black;
-      // on the side facing the realm's sun it catches the light and warms toward the rim colour
-      vec3 dark = c * vec3(0.26, 0.24, 0.34) + vec3(0.035, 0.025, 0.07);
-      vec3 lite = mix(dark, uRim, 0.62);
+      // soft, nearly invisible non-black sel-out: tinted with the sprite's own pigment
+      // and blended gently into the backdrop so characters and move assets read cleanly without dark outlines
+      vec3 softShade = mix(c * vec3(0.76, 0.80, 0.88), uRim, 0.22);
+      vec3 softLit   = mix(c * 0.94, uRim, 0.48);
       float lit = dot(normalize(-bo), uLight);
-      col = mix(dark, lite, smoothstep(0.1, 0.8, lit));
+      float k = smoothstep(0.05, 0.85, lit);
+      vec3 edge = mix(softShade, softLit, k);
+      col = mix(col, edge, mix(0.32, 0.46, k));
     }
   }
   // light: quantised into steps and dithered between them

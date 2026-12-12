@@ -30,6 +30,7 @@ const Icons = (() => {
     map: `<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20" ${S}/>`,
     next: `<path d="M5 12h13M13 6l6 6-6 6" ${S} stroke-width="2.8"/>`,
     sound: `<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" ${F}/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" ${S}/>`,
+    soundOff: `<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" ${F}/><path d="M16 9.5l5 5M21 9.5l-5 5" ${S} stroke-width="2.4"/>`,
     music: `<path d="M9 17.5V5.5l11-2v12" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="6.5" cy="17.5" r="2.8" ${F}/><circle cx="17.5" cy="15.5" r="2.8" ${F}/>`,
     shake: `<path d="M7 5.5h10v13H7zM3.5 8v8M20.5 8v8" ${S}/>`,
     hash: `<path d="M9 4 7.5 20M16.5 4 15 20M4.5 9h16M3.5 15h16" ${S}/>`,

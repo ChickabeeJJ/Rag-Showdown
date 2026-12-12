@@ -108,7 +108,7 @@ class Island {
     const { t, rows } = this.cells;
     const st = Island.style(realm);
     const tp = t / ap;                                  // tile size in art pixels
-    const pl = 3, pr = 3, pt = 5, pb = Math.ceil(tp * 0.55) + 2;
+    const pl = 6, pr = 6, pt = 5, pb = Math.ceil(tp * 0.65) + 6;
     const iw = Math.ceil(this.w / ap), ih = Math.ceil(rows.length * t / ap);
     const W = iw + pl + pr, H = ih + pt + pb;
     const cv = this.sprite || document.createElement('canvas');
@@ -122,13 +122,13 @@ class Island {
     const dz = (x, y) => (BY[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
     const pack = c => (255 << 24 | c[2] << 16 | c[1] << 8 | c[0]) >>> 0;
     const C = {}; for (const k in st.c) C[k] = pack(st.c[k]);
-    const ramp = st.rock.map(pack);                     // light → dark rock tones
+    const ramp = st.rock.map(pack);                     // light → rich shaded rock tones (no black)
     const solid = new Uint8Array(W * H);
     const colTop = new Int16Array(W).fill(-1), colBot = new Int16Array(W).fill(-1);
     const cap = Math.max(3, Math.round(tp * st.cap));
     const half = iw / 2;
 
-    // --- body: rows of tiles, chamfered outer corners
+    // --- body: carved sanctuary stone strata with chamfered outer corners & subtle diagonal facets
     for (let py = 0; py < ih; py++) {
       const ly = (py + 0.5) * ap, r = Math.floor(ly / t);
       if (r >= rows.length) continue;
@@ -146,20 +146,21 @@ class Island {
         solid[i] = 1;
         if (colTop[X] < 0) colTop[X] = Y;
         colBot[X] = Y;
-        // rock: bevelled stone blocks on a brick bond, darker with depth, lit left, shaded right
+        // carved sanctuary strata: diagonal chiseled facets + layered stone ribs (distinct from Element Rag's brick blocks)
         const side = (px + 0.5 - half) / half;
-        const bx = px - (r % 2 ? tp / 2 : 0), bi = Math.floor(bx / tp), sx = bx - bi * tp;
-        const blk = h1(bi * 31 + r, 5);
-        let v = 1.6 + r * 0.42 + blk * 0.7 + dt / tp * 0.6 + (side > 0.25 ? (side - 0.25) * 1.5 : side < -0.6 ? -0.4 : 0);
-        if (sx < 1 || dt === 0 && r > 0) v = 4.6;       // mortar
-        else if (sx < 2 || dt <= 1) v -= 0.8;           // bevel: lit top-left of each block
-        else if (sx > tp - 2 || db < 1) v += 0.7;       // bevel: shaded bottom-right
-        if (dl < 1) v -= 0.8;                           // lit left edge
-        if (dr < 2) v += 0.7;
-        if (exB && db < 3) v += 1.1;                    // underside
+        const diag = Math.sin((px * 0.22 + py * 0.14) + seed * 0.01) * 0.45;
+        const strata = Math.sin(py * 0.48 + vn(px * 0.12, 3) * 2.2) * 0.55;
+        const rib = (Math.floor((px + (r % 2 ? tp * 0.35 : 0)) / (tp * 0.9)) * 17 + r * 7);
+        const blk = h1(rib, 5);
+        let v = 1.45 + r * 0.44 + blk * 0.55 + diag + strata * 0.4 + (side > 0.2 ? (side - 0.2) * 1.25 : side < -0.55 ? -0.45 : 0);
+        if (dt === 0 && r > 0) v = 4.0;                 // carved tier seam (rich shadow, not black)
+        else if (dt === 1 && r > 0) v -= 0.9;           // sunlit bevel under seam
+        if (dl < 2) v -= 0.85;                          // lit left facet
+        if (dr < 2) v += 0.65;                          // shaded right facet
+        if (exB && db < 3) v += 0.95;                   // tapered underside shadow
         const hp = h1(i, 7);
-        if (hp < 0.022) v += 1.4;                       // pits
-        else if (hp > 0.985) v -= 1;                    // flecks
+        if (hp < 0.018) v += 1.0;
+        else if (hp > 0.986) v -= 1.05;
         const lv = Math.max(0, Math.min(ramp.length - 1.001, v)), li = Math.floor(lv);
         buf[i] = ramp[lv - li > 0.5 + (dz(X, Y) - 0.5) * 0.5 ? li + 1 : li];
       }
@@ -188,9 +189,24 @@ class Island {
         if (st.lip === 'marble' && k === d - 2) c = C.trim;
         buf[i] = c;
       }
-      // shadow cast by the lip onto the rock
+      // soft colored shadow under the lip
       const Y = pt + d, i = Y * W + X;
-      if (solid[i] && dz(X, Y) < 0.75) buf[i] = ramp[ramp.length - 1];
+      if (solid[i] && dz(X, Y) < 0.7) buf[i] = ramp[ramp.length - 1];
+    }
+
+    // --- carved spirit-sanctuary rune frieze along the upper stone tier (2px tall, luminous realm tint)
+    const runeY = pt + cap + Math.max(2, Math.round(tp * 0.22));
+    if (runeY + 1 < pt + ih - 2) {
+      const period = Math.max(7, Math.round(tp * 0.56));
+      for (let X = pl + 3; X < pl + iw - 3; X++) {
+        const i = runeY * W + X;
+        if (!solid[i] || !solid[i - W] || !solid[i + W * 2]) continue;
+        const m = (X - pl) % period;
+        if (m === 0 || m === 1 || m === 2 || m === 4) {
+          buf[i] = m === 4 ? C.runeHi : C.rune;
+          if (m === 1 || m === 4) buf[i + W] = C.rune;
+        }
+      }
     }
 
     // --- growth on top: tufts, snow mounds, crystals, coral
@@ -244,50 +260,73 @@ class Island {
       }
     }
 
-    // --- 1 px dark outline around the silhouette (sides and bottom: the top keeps its bright edge)
-    const out = C.outline;
+    // --- 1 px subtle, nearly invisible non-black realm-tinted edge (soft translucent alpha, ZERO black)
+    const packA = (c, a) => ((a & 255) << 24 | c[2] << 16 | c[1] << 8 | c[0]) >>> 0;
+    const rimLit = packA(st.c.rimLit, 122), rimShade = packA(st.c.rimShade, 108);
     for (let Y = 1; Y < H - 1; Y++) for (let X = 1; X < W - 1; X++) {
       const i = Y * W + X;
       if (solid[i]) continue;
-      if (solid[i - 1] === 1 || solid[i + 1] === 1 || solid[i - W] === 1) buf[i] = out;
+      const hasRight = solid[i + 1] === 1;
+      const hasLeft = solid[i - 1] === 1;
+      const hasAbove = solid[i - W] === 1;
+      const hasBelow = solid[i + W] === 1;
+      if ((hasRight || hasBelow) && !hasAbove) buf[i] = rimLit;
+      else if (hasLeft || hasAbove) buf[i] = rimShade;
     }
     g.putImageData(img, 0, 0);
+    // bake soft floating sanctuary under-glow behind the island sprite (zero per-frame gradient cost)
+    g.save();
+    g.globalCompositeOperation = 'destination-over';
+    const gx = pl + iw * 0.5, gy = pt + ih * 0.78, grR = Math.max(iw * 0.52, ih * 0.72);
+    const gr = g.createRadialGradient(gx, gy, grR * 0.14, gx, gy, grR);
+    gr.addColorStop(0, rgba(realm.tint || realm.top, 0.24));
+    gr.addColorStop(0.58, rgba(realm.tint || realm.top, 0.09));
+    gr.addColorStop(1, rgba(realm.tint || realm.top, 0));
+    g.fillStyle = gr;
+    g.fillRect(0, 0, W, H);
+    g.restore();
     this.sprite = cv; this.spriteRealm = realm.id; this.spriteAp = ap;
     this.spriteGeo = { pl, pt };
   }
 
-  // realm look for islands: lip material, top growth, hanging growth and a 6-step rock ramp
+  // realm look for islands: lip material, top growth, hanging growth, subtle non-black rims & rune trim
   static style(realm) {
     const cache = Island._st || (Island._st = {});
     if (cache[realm.id]) return cache[realm.id];
     const rgb = h => hexToRgb(h);
     const mix = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f));
-    const rock = rgb(realm.rock), dark = rgb(realm.rockDark), top = rgb(realm.top), topD = rgb(realm.topDark);
-    const black = [8, 6, 14], white = [255, 255, 255];
+    const rockRaw = rgb(realm.rock), darkRaw = rgb(realm.rockDark), top = rgb(realm.top), topD = rgb(realm.topDark);
+    const tint = rgb(realm.tint || realm.top), white = [255, 255, 255];
     const S = {
-      verdant: { lip: 'grass', top: 'grass', hang: 'root', flower: [255, 214, 120], hangC: [58, 44, 40], hangHi: [92, 70, 58], drip: true },
-      ember:   { lip: 'ash', top: 'ember', hang: 'drip', glow: [255, 132, 48], hangC: [255, 96, 32], hangHi: [255, 200, 110] },
-      reef:    { lip: 'grass', top: 'coral', hang: 'kelp', flower: [255, 128, 150], hangC: [46, 150, 120], hangHi: [120, 220, 180], drip: true },
-      frost:   { lip: 'snow', top: 'snow', hang: 'icicle', hangC: [150, 200, 240], hangHi: [235, 248, 255], drip: true, lump: 5 },
-      storm:   { lip: 'grass', top: 'grass', hang: 'root', flower: [210, 230, 255], hangC: [40, 36, 70], hangHi: [70, 64, 110] },
-      mire:    { lip: 'grass', top: 'grass', hang: 'drip', flower: [220, 120, 255], hangC: [120, 170, 50], hangHi: [190, 240, 110], drip: true },
-      void:    { lip: 'grass', top: 'shard', hang: 'tendril', glow: [210, 160, 255], hangC: [120, 72, 200], hangHi: [220, 180, 255] },
-      caverns: { lip: 'grass', top: 'shard', hang: 'crystal', glow: [170, 255, 240], hangC: [80, 200, 190], hangHi: [210, 255, 250] },
-      dunes:   { lip: 'sand', top: 'dune', hang: 'trickle', hangC: [220, 180, 120], hangHi: [240, 210, 150], lump: 14 },
-      citadel: { lip: 'marble', top: 'none', hang: 'none', trim: [240, 196, 90], hangC: [240, 196, 90], hangHi: [255, 230, 160] },
-    }[realm.id] || { lip: 'grass', top: 'grass', hang: 'root', hangC: dark, hangHi: rock };
-    const lit = mix(rock, white, 0.16);
+      verdant: { lip: 'grass', top: 'grass', hang: 'root', flower: [255, 214, 120], hangC: [86, 158, 124], hangHi: [158, 236, 190], drip: true, rim: [94, 198, 174] },
+      ember:   { lip: 'ash', top: 'ember', hang: 'drip', glow: [255, 148, 62], hangC: [255, 112, 48], hangHi: [255, 214, 126], rim: [238, 132, 74] },
+      reef:    { lip: 'grass', top: 'coral', hang: 'kelp', flower: [255, 136, 162], hangC: [56, 176, 148], hangHi: [132, 238, 206], drip: true, rim: [78, 212, 224] },
+      frost:   { lip: 'snow', top: 'snow', hang: 'icicle', hangC: [158, 212, 248], hangHi: [238, 250, 255], drip: true, lump: 5, rim: [142, 204, 248] },
+      storm:   { lip: 'grass', top: 'grass', hang: 'root', flower: [216, 234, 255], hangC: [108, 102, 196], hangHi: [172, 164, 248], rim: [152, 142, 242] },
+      mire:    { lip: 'grass', top: 'grass', hang: 'drip', flower: [226, 134, 255], hangC: [134, 192, 68], hangHi: [204, 246, 126], drip: true, rim: [134, 202, 86] },
+      void:    { lip: 'grass', top: 'shard', hang: 'tendril', glow: [218, 172, 255], hangC: [144, 96, 224], hangHi: [230, 196, 255], rim: [182, 126, 248] },
+      caverns: { lip: 'grass', top: 'shard', hang: 'crystal', glow: [176, 255, 244], hangC: [94, 216, 206], hangHi: [218, 255, 252], rim: [96, 232, 220] },
+      dunes:   { lip: 'sand', top: 'dune', hang: 'trickle', hangC: [228, 190, 132], hangHi: [248, 222, 166], lump: 14, rim: [228, 164, 94] },
+      citadel: { lip: 'marble', top: 'none', hang: 'none', trim: [246, 206, 102], hangC: [246, 206, 102], hangHi: [255, 236, 174], rim: [194, 176, 244] },
+    }[realm.id] || { lip: 'grass', top: 'grass', hang: 'root', hangC: darkRaw, hangHi: rockRaw, rim: mix(rockRaw, tint, 0.5) };
+    // lift rock tones with the realm's spirit rim so islands read richly colored and never muddy or black
+    const rock = mix(rockRaw, S.rim, 0.24);
+    const dark = mix(darkRaw, S.rim, 0.30);
+    const lit = mix(rock, white, 0.28);
+    const deepChroma = mix(dark, S.rim, 0.38);
     const st = {
       lip: S.lip, top: S.top, hang: S.hang, drip: !!S.drip,
       cap: S.lip === 'snow' ? 0.4 : S.lip === 'sand' ? 0.36 : 0.32,
       lump: S.lump || 7, speck: S.lip === 'sand' ? 0.18 : 0.12,
       hangP: S.hang === 'none' ? -1 : S.hang === 'icicle' || S.hang === 'crystal' ? 0.32 : 0.4,
       hangLen: S.hang === 'trickle' ? 8 : 12,
-      rock: [lit, mix(rock, lit, 0.4), rock, mix(rock, dark, 0.5), dark, mix(dark, black, 0.45)],
+      rock: [lit, mix(rock, lit, 0.45), rock, mix(rock, dark, 0.45), dark, deepChroma],
       c: {
-        hi: S.lip === 'snow' ? white : mix(top, white, 0.35), lip: top, lip2: mix(top, topD, 0.45), lipDark: topD,
+        hi: S.lip === 'snow' ? white : mix(top, white, 0.38), lip: top, lip2: mix(top, topD, 0.45), lipDark: topD,
         flower: S.flower || white, glow: S.glow || mix(top, white, 0.5), trim: S.trim || topD,
-        hang: S.hangC, hangHi: S.hangHi, outline: mix(dark, black, 0.6),
+        hang: S.hangC, hangHi: S.hangHi,
+        rune: mix(tint, white, 0.2), runeHi: mix(tint, white, 0.65),
+        rimLit: mix(rock, top, 0.55), rimShade: mix(dark, S.rim, 0.42),
       },
     };
     return (cache[realm.id] = st);

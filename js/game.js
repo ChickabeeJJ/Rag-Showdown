@@ -74,7 +74,8 @@ const Game = (() => {
   }
 
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = (typeof document !== 'undefined' && document.body && document.body.classList.contains('touch')) ? 1.5 : 2;
+    dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const cw = window.innerWidth, ch = window.innerHeight;
     canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
     canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
@@ -525,7 +526,11 @@ const Game = (() => {
     state: () => state,
   };
   const usesEnergy = f => !!(f && (f.isPlayer || (f.ai && f.ai.rival)) && state === 'play');
-  function gainEnergy(f, n) { if (f && f.energy != null) f.energy = clamp(f.energy + n, 0, ENERGY_MAX); }
+  function gainEnergy(f, n) {
+    if (!f || f.energy == null) return;
+    if (n > 0 && f.spiritFrenzyT > 0) n *= 0.35;   // damp energy gain while Frenzy is active so it cannot chain infinitely
+    f.energy = clamp(f.energy + n, 0, ENERGY_MAX);
+  }
   function gainBond(f, n) {
     if (!f || f.bond == null || state !== 'play') return;
     const was = f.bond;
@@ -534,15 +539,15 @@ const Game = (() => {
     if (f.isPlayer && was < BOND_MAX && f.bond >= BOND_MAX) { if (isMe(f)) { hooks.onBondFull && hooks.onBondFull(); Sfx.unlock(); } const c = f.center(); fx.ring(c.x, c.y, AURA[f.el], 120, 0.5, 8); fx.text(c.x, c.y - 120, 'UNLEASH READY', AURA[f.el], 22, { dur: 1.1 }); }
   }
   function initSpirit(f) {
-    f.energy = 40; f.bond = f.isPlayer ? 0 : 20; f.weaveT = 0; f.ward = null; f.wardLock = 0;
-    f.spiritFrenzyT = 0; f.frenzyArmed = true;
+    f.energy = 35; f.bond = f.isPlayer ? 0 : 20; f.weaveT = 0; f.ward = null; f.wardLock = 0;
+    f.spiritFrenzyT = 0; f.frenzyArmed = true; f.frenzyCd = 0;
   }
-  // Spirit Frenzy: a full spirit bar burns down from 100 to 40 over 5 s for +25% damage,
-  // +15% speed and half-cost powers; it re-arms only once the bar has fallen and refilled
-  const FRENZY_DUR = 5, FRENZY_FLOOR = 40;
+  // Spirit Frenzy: a full spirit bar burns down from 100 to 20 over 3.5 s for +15% damage,
+  // +10% speed and -30% power cost; enters an 8 s cooldown after ending so it feels earned, not spammy
+  const FRENZY_DUR = 3.5, FRENZY_FLOOR = 20, FRENZY_CD = 8;
   function startSpiritFrenzy(f) {
     f.spiritFrenzyT = FRENZY_DUR; f.frenzyArmed = false; f.baseSpeed = f.baseSpeed || f.speed;
-    if (!(f.speedBuffT > 0) && !(f.haste > 0)) f.speed = f.baseSpeed * 1.15;
+    if (!(f.speedBuffT > 0) && !(f.haste > 0)) f.speed = f.baseSpeed * 1.1;
     const c = f.center();
     fx.ring(c.x, c.y, AURA[f.el] || '#ffd27a', 70, 0.35, 5);
     fx.text(c.x, c.y - 92 * (f.s || 1), 'FRENZY', AURA[f.el] || '#ffd27a', 16, { dur: 0.9 });
@@ -550,11 +555,13 @@ const Game = (() => {
   }
   function endSpiritFrenzy(f) {
     f.spiritFrenzyT = 0;
+    f.frenzyCd = FRENZY_CD;
     if (!(f.speedBuffT > 0) && !(f.haste > 0)) f.speed = f.baseSpeed;
     if (f.isPlayer && isMe(f)) hooks.onFrenzy && hooks.onFrenzy(false);
   }
   function spiritFrenzyTick(f, dt) {
     if (!usesEnergy(f) || !f.alive) { if (f.spiritFrenzyT > 0) endSpiritFrenzy(f); return; }
+    if (f.frenzyCd > 0) f.frenzyCd = Math.max(0, f.frenzyCd - dt);
     if (f.spiritFrenzyT > 0) {
       f.spiritFrenzyT -= dt;
       if (f.energy > FRENZY_FLOOR) f.energy = Math.max(FRENZY_FLOOR, f.energy - (ENERGY_MAX - FRENZY_FLOOR) / FRENZY_DUR * dt);
@@ -562,7 +569,7 @@ const Game = (() => {
       return;
     }
     if (f.energy < ENERGY_MAX - 0.5) f.frenzyArmed = true;
-    else if (f.frenzyArmed) startSpiritFrenzy(f);
+    else if (f.frenzyArmed && !(f.frenzyCd > 0)) startSpiritFrenzy(f);
   }
   function initBreak(e) {
     const base = BRK_BASE[e.kind] || 50;
@@ -632,7 +639,7 @@ const Game = (() => {
         if (att.brkMax) { att.brk = Math.min(att.brkMax, att.brk + att.brkMax * 0.45); att.brkT = 2.5; if (att.brk >= att.brkMax) breakFoe(att); }
         att.status.shock = Math.max(att.status.shock, 0.6);
       }
-      gainEnergy(t, 20); gainBond(t, 14);
+      gainEnergy(t, 14); gainBond(t, 12);
       fx.ring(c.x, c.y, '#fff3c4', 110, 0.35, 10); fx.sigil(c.x, c.y, '#fff3c4', 64, 0.45); fx.stars(o.px, o.py, '#fff3c4', 8, 380);
       fx.text(c.x, c.y - 110, 'PERFECT WARD', '#fff3c4', 24, { dur: 0.9 });
       slowmo = Math.max(slowmo, 0.22); hitstop = Math.max(hitstop, 0.06); Sfx.shield(); Sfx.zap();
@@ -702,7 +709,7 @@ const Game = (() => {
       if (dist(c.x, c.y, ec.x, ec.y) < 600 || e === att) e.timeSlow = Math.max(e.timeSlow || 0, dur * (e.kind === 'boss' ? 0.55 : 1));
     }
     if (f.steps < stepMax(f)) f.steps++;
-    gainEnergy(f, 13.5); gainBond(f, 8);
+    gainEnergy(f, 10); gainBond(f, 8);
     f.counterT = 1.6;
     fx.ring(c.x, c.y, '#c9f3ff', 180, 0.45, 8); fx.sigil(c.x, c.y, '#c9f3ff', 80, 0.5);
     fx.text(c.x, c.y - 120, 'PERFECT STEP', '#c9f3ff', 26, { dur: 1 });
@@ -925,7 +932,8 @@ const Game = (() => {
         if (f.bond < BOND_MAX) { if (isMe(f)) Sfx.denied(); return false; }
       } else if (mv.cost) {
         woven = f.weaveT > 0;
-        const cost = mv.cost * (woven ? 0.5 : 1) * (f.spiritFrenzyT > 0 ? 0.5 : 1) * (f.isPlayer ? RM().costMul : 1);
+        const disc = Math.min(woven ? 0.6 : 1, f.spiritFrenzyT > 0 ? 0.7 : 1);
+        const cost = mv.cost * disc * (f.isPlayer ? RM().costMul : 1);
         if (f.energy < cost) { if (isMe(f)) { Sfx.denied(); hooks.onNoEnergy && hooks.onNoEnergy(); } return false; }
         f.energy -= cost;
         if (woven) f.weaveT = 0;
@@ -1807,7 +1815,7 @@ const Game = (() => {
     let dmg = o.dmg;
     if (att) dmg *= att.isPlayer ? pStats.dmgMul : att.ai && att.ai.rv ? att.ai.rv.dmgMul : att.ai ? att.ai.stats.dmgMul * (att.kind === 'boss' ? 0.5 : 0.66) : 1;   // enemy hit scaling (bosses much gentler)
     if (att && att.pact > 0) dmg *= att.pactMul;
-    if (att && att.spiritFrenzyT > 0) dmg *= 1.25;   // Spirit Frenzy
+    if (att && att.spiritFrenzyT > 0) dmg *= 1.15;   // Spirit Frenzy
     if (o.el === 'tempo') dmg *= 1.25;   // Tempo hits 25% harder across its whole kit (incl. the rhythm finale)
     if (o.crit) dmg *= 2;
     let counter = false;
@@ -1909,7 +1917,7 @@ const Game = (() => {
     }
     // charge: basic hits feed spirit energy, every hit feeds the bond
     if (att && att !== t && att.energy != null && dmg > 0 && !o.noGain) {
-      if (o.slot === 'main') gainEnergy(att, ((o.mv && o.mv.gain) || 7) * 0.85 * (att.isPlayer ? RM().energyGain : 1));
+      if (o.slot === 'main') gainEnergy(att, ((o.mv && o.mv.gain) || 7) * 0.7 * (att.isPlayer ? RM().energyGain : 1));
       if (o.slot !== 'ult') gainBond(att, Math.min(12, dmg * (att.isPlayer ? 0.32 : 0.22)));
     }
     if (t.isPlayer && dmg > 0) gainBond(t, Math.min(6, dmg * 0.15));   // taking hits builds a little bond too
@@ -2115,7 +2123,7 @@ const Game = (() => {
       // finishing a Broken foe purifies it: the soul goes free and rewards the tamer
       fx.text(c.x, c.y - 130, 'PURIFIED', '#bff7ff', 26, { dur: 1.1 });
       fx.soul(c.x - 20, c.y - 30, '#ffffff', 14); fx.soul(c.x + 20, c.y - 20, '#ffffff', 10);
-      gainEnergy(att, 18); gainBond(att, 12); flowGain(25);
+      gainEnergy(att, 13); gainBond(att, 10); flowGain(25);
       if (RM().purifyHeal) heal(att, att.maxHp * RM().purifyHeal);
       if (run) { run.purified = (run.purified || 0) + 1; grantEssence(1, clamp(c.x, 60, W - 60), clamp(c.y - 120, 60, H - 60)); }
       hooks.onPurify && hooks.onPurify();
@@ -3803,7 +3811,7 @@ const Game = (() => {
       res.firstClear = rec.firstClear;
       const levelNumber = run.r * STAGES_PER_REALM + run.s + 1;
       if (rec.firstClear && levelNumber % 10 === 0) Platform.happytime();
-      res.bonus = Math.round((10 + run.r * 5 + (rec.firstClear ? 15 : 0) + rec.newStars * 5) * pStats.essenceMul);
+      res.bonus = Math.round((14 + run.r * 6 + (rec.firstClear ? 20 : 0) + rec.newStars * 6) * pStats.essenceMul);
       res.essence += res.bonus;
       if (rec.firstClear) res.unlocked = elementUnlockedBy(run.r, run.s);
     }
@@ -3815,7 +3823,7 @@ const Game = (() => {
       best.runs++;
       for (const id of R.relics) best.relics[id] = (best.relics[id] || 0) + 1;
       res.bestFloor = best.best;
-      res.bonus = Math.round((R.floor - 1) * 12 * pStats.essenceMul);
+      res.bonus = Math.round((R.floor - 1) * 15 * pStats.essenceMul);
       res.essence += res.bonus;
     }
     if (mode === 'endless') {
@@ -5621,7 +5629,7 @@ const Game = (() => {
       if (f.gone) continue;
       if (f.tagCd > 0) f.tagCd -= dt;
       if (!f.isPlayer) f.comboT = Math.max(0, (f.comboT || 0) - dt);
-      if (f.energy != null) { wardTick(f, dt); spiritFrenzyTick(f, dt); if (state === 'play' && !f.ward && !(f.spiritFrenzyT > 0)) gainEnergy(f, (f.energyRegen || 2.4) * dt); }
+      if (f.energy != null) { wardTick(f, dt); spiritFrenzyTick(f, dt); if (state === 'play' && !f.ward && !(f.spiritFrenzyT > 0)) gainEnergy(f, (f.energyRegen || 1.6) * dt); }
       stepTick(f, dt);
       if (f.guardT > 0) f.guardT -= dt;
       if (f.timeSlow > 0) { f.timeSlow -= dt; if (Math.random() < dt * 10) { const q = f.center(); fx.add({ kind: 'ring', x: q.x, y: q.y, color: '#c9f3ff', size: 50, life: 0.3, width: 2 }); } }
@@ -6350,19 +6358,19 @@ const Game = (() => {
     c.lineCap = 'round';
     c.lineJoin = 'round';
 
-    // Glow first, followed by the crisp blade so it stays readable on every realm.
+    // Glow first (fast additive sprite, no shadowBlur), followed by the crisp blade so it stays readable on every realm.
     if (pal.glow) {
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.shadowColor = pal.glow;
-      c.shadowBlur = 10 * s;
-      c.fillStyle = pal.blade;
+      Glow.draw(c, pal.glow, length * 0.48, 0, length * 0.62, 0.52);
+      c.fillStyle = pal.glow;
+      c.globalAlpha = 0.42;
       c.beginPath();
-      c.moveTo(0, -3.2 * s);
-      c.lineTo(length * 0.76, -3.2 * s);
-      c.lineTo(length, 0);
-      c.lineTo(length * 0.76, 3.2 * s);
-      c.lineTo(0, 3.2 * s);
+      c.moveTo(-1 * s, -5.2 * s);
+      c.lineTo(length * 0.78, -5.2 * s);
+      c.lineTo(length + 3 * s, 0);
+      c.lineTo(length * 0.78, 5.2 * s);
+      c.lineTo(-1 * s, 5.2 * s);
       c.closePath();
       c.fill();
       c.restore();
@@ -7186,19 +7194,23 @@ const Game = (() => {
     c.fillStyle = el.color; c.beginPath(); c.arc(m.x, m.y, 2.5, 0, TAU); c.fill();
   }
 
+  let _vigCache = null;
   function drawVignettes(c) {
     const cw = view.cw, ch = view.ch, player = me();
+    if (!_vigCache || _vigCache.w !== cw || _vigCache.h !== ch) {
+      const hurt = c.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.35, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
+      hurt.addColorStop(0, 'rgba(255,40,60,0)'); hurt.addColorStop(1, 'rgba(200,20,40,1)');
+      const healG = c.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.4, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
+      healG.addColorStop(0, 'rgba(120,255,140,0)'); healG.addColorStop(1, 'rgba(120,255,140,1)');
+      _vigCache = { w: cw, h: ch, hurt, heal: healG };
+    }
     const low = player && player.alive && state === 'play' && player.hp / player.maxHp < 0.3 ? (0.25 + Math.sin(time * 5) * 0.12) : 0;
     const a = Math.max(hurtFlash * 0.55, low);
     if (a > 0.01) {
-      const g = c.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.35, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
-      g.addColorStop(0, 'rgba(255,40,60,0)'); g.addColorStop(1, `rgba(200,20,40,${a})`);
-      c.fillStyle = g; c.fillRect(0, 0, cw, ch);
+      c.save(); c.globalAlpha = a; c.fillStyle = _vigCache.hurt; c.fillRect(0, 0, cw, ch); c.restore();
     }
     if (healFlash > 0.01) {
-      const g = c.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.4, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
-      g.addColorStop(0, 'rgba(120,255,140,0)'); g.addColorStop(1, `rgba(120,255,140,${healFlash * 0.3})`);
-      c.fillStyle = g; c.fillRect(0, 0, cw, ch);
+      c.save(); c.globalAlpha = healFlash * 0.3; c.fillStyle = _vigCache.heal; c.fillRect(0, 0, cw, ch); c.restore();
     }
     if (realmFlash > 0) { c.fillStyle = `rgba(255,255,255,${realmFlash * 0.6})`; c.fillRect(0, 0, cw, ch); }
     drawGlitchScreen(c);
@@ -7214,7 +7226,7 @@ const Game = (() => {
       hp: Math.max(0, player.hp), maxHp: player.maxHp, shield: player.shield, el: player.el, elIdx: player.elIdx, loadout: player.loadout,
       swap: player.swapT / SWAP_CD,
       moves: kit.map(mv => ({ mv, left: player.cds[mv.id] || 0, full: mv.cd * (mv.slot !== 'main' && mv.slot !== 'ult' ? pStats.cdMul : 1),
-        cost: mv.slot === 'ult' ? 0 : (mv.cost || 0) * (player.weaveT > 0 ? 0.5 : 1) * (player.spiritFrenzyT > 0 ? 0.5 : 1) * RM().costMul })),
+        cost: mv.slot === 'ult' ? 0 : (mv.cost || 0) * Math.min(player.weaveT > 0 ? 0.6 : 1, player.spiritFrenzyT > 0 ? 0.7 : 1) * RM().costMul })),
       energy: player.energy || 0, energyMax: ENERGY_MAX, bond: player.bond || 0, bondMax: BOND_MAX, weave: player.weaveT > 0, frenzy: player.spiritFrenzyT > 0,
       ward: player.ward ? (player.ward.t <= PERFECT_WINDOW * RM().parryWin ? 2 : 1) : player.wardLock > 0 ? -1 : 0,
       steps: player.steps || 0, stepMax: stepMax(player), stepCharge: player.steps < stepMax(player) ? 1 - player.stepCd / (STEP_RECHARGE * RM().stepCd) : 1, counter: player.counterT > 0,

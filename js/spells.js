@@ -152,9 +152,17 @@ const Spells = (() => {
 
   // a bolt: a projectile with its own look and behaviour
   function bolt(f, o) {
+    const col = o.col || (o.hit && o.hit.el && AURA[o.hit.el]) || (f && AURA[f.el]) || '#7ce8ff';
+    // crisp muzzle-cast flare on ranged shot release
+    if (K && K.fx && !o.noMuzzle && o.x != null && o.y != null && (o.vx || o.vy)) {
+      const sp = Math.hypot(o.vx || 0, o.vy || 0) || 1;
+      const dx = (o.vx || 0) / sp, dy = (o.vy || 0) / sp;
+      K.fx.ring(o.x, o.y, col, Math.max(18, (o.r || 10) * 2.1), 0.16, 3);
+      K.fx.sparks(o.x, o.y, dx, dy, col, 3, Math.min(420, sp * 0.45));
+    }
     const p = add(Object.assign({
       layer: 'front', owner: f, team: f.team, x: 0, y: 0, vx: 0, vy: 0, r: 10, grav: 0, life: 2, pierce: false,
-      ghost: false, homing: 0, hitSet: new Set(), tickT: new Map(), trail: [], rot: rand(0, TAU), tl: 10, reflectable: true,
+      ghost: false, homing: 0, hitSet: new Set(), tickT: new Map(), trail: [], rot: rand(0, TAU), tl: 11, reflectable: true, col,
     }, o, {
       update(dt) {
         const sc = timeScaleAt(this.x, this.y, this.team);
@@ -189,14 +197,25 @@ const Spells = (() => {
           if (o.onHit) { if (o.onHit(this, t, hit) !== false) K.applyHit(this.owner, t, hit); }
           else K.applyHit(this.owner, t, hit);
           if (this.dead) return false;
-          if (!this.pierce) { this.dead = true; if (o.onEnd) o.onEnd(this, h.px, h.py, 'hit', t); return false; }
+          if (!this.pierce) {
+            this.dead = true;
+            if (o.onEnd) o.onEnd(this, h.px, h.py, 'hit', t);
+            else if (K && K.fx) { K.fx.ring(h.px, h.py, this.col, Math.max(24, this.r * 2.8), 0.2, 3.5); K.fx.sparks(h.px, h.py, -hit.dirX, -hit.dirY, this.col, 4, 480); }
+            return false;
+          }
         }
         // terrain
         if (!this.ghost) {
           const isl = solidAt(this.x, this.y);
           if (isl) {
             if (o.onGround && o.onGround(this, isl) === false) { /* handled: keep flying */ }
-            else { this.dead = true; if (o.onEnd) o.onEnd(this, this.x, Math.min(this.y, isl.top + 2), 'ground'); return false; }
+            else {
+              this.dead = true;
+              const gy = Math.min(this.y, isl.top + 2);
+              if (o.onEnd) o.onEnd(this, this.x, gy, 'ground');
+              else if (K && K.fx) { K.fx.ring(this.x, gy, this.col, Math.max(20, this.r * 2.2), 0.18, 2.5); K.fx.burst(this.x, gy, this.col, 4, 180, { size: 3.5, life: 0.25 }); }
+              return false;
+            }
           }
         }
         if (this.age >= this.life || this.x < -600 || this.x > W + 600 || this.y > H + 500 || this.y < -1400) {
@@ -205,7 +224,10 @@ const Spells = (() => {
           return false;
         }
       },
-      draw(c) { if (o.draw) o.draw(c, this); else drawOrb(c, this.x, this.y, this.r, o.col || '#fff'); },
+      draw(c) {
+        if (o.draw) o.draw(c, this);
+        else drawBoltDefault(c, this, this.col);
+      },
     }));
     return p;
   }
@@ -336,8 +358,35 @@ const Spells = (() => {
   /* ----------------------------------------------------------- drawing kit */
   function glow(c, col, x, y, r, a = 1) { c.globalCompositeOperation = 'lighter'; Glow.draw(c, col, x, y, r, a); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
   function drawOrb(c, x, y, r, col) {
-    glow(c, col, x, y, r * 2.6, 0.7);
-    c.fillStyle = mixHex(col, '#ffffff', 0.6); c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    glow(c, col, x, y, r * 2.8, 0.72);
+    c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    c.fillStyle = mixHex(col, '#ffffff', 0.68); c.beginPath(); c.arc(x, y, r * 0.66, 0, TAU); c.fill();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x - r * 0.2, y - r * 0.2, r * 0.28, 0, TAU); c.fill();
+  }
+  function drawBoltDefault(c, p, col) {
+    const r = p.r || 10, ang = Math.atan2(p.vy || 0, p.vx || 1);
+    trail(c, p, col, Math.max(4, r * 1.15), 0.65);
+    glow(c, col, p.x, p.y, r * 3.0, 0.72);
+    c.save(); c.translate(p.x, p.y); c.rotate(ang);
+    // directional spirit spearhead with luminous core
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(r * 1.85, 0);
+    c.quadraticCurveTo(r * 0.3, -r * 0.92, -r * 1.1, 0);
+    c.quadraticCurveTo(r * 0.3, r * 0.92, r * 1.85, 0);
+    c.closePath(); c.fill();
+    c.fillStyle = mixHex(col, '#ffffff', 0.78);
+    c.beginPath();
+    c.moveTo(r * 1.35, 0);
+    c.quadraticCurveTo(r * 0.25, -r * 0.48, -r * 0.55, 0);
+    c.quadraticCurveTo(r * 0.25, r * 0.48, r * 1.35, 0);
+    c.closePath(); c.fill();
+    // orbiting binding arcs
+    c.globalCompositeOperation = 'lighter';
+    c.strokeStyle = rgba(mixHex(col, '#ffffff', 0.4), 0.65); c.lineWidth = 1.5;
+    c.beginPath(); c.arc(0, 0, r * 1.25, p.rot, p.rot + 1.2); c.stroke();
+    c.beginPath(); c.arc(0, 0, r * 1.25, p.rot + Math.PI, p.rot + Math.PI + 1.2); c.stroke();
+    c.restore();
   }
   // a swept slash: a crescent ribbon through the swipe's recent tips
   function drawSlash(c, e, col, width) {
@@ -379,7 +428,7 @@ const Spells = (() => {
     c.quadraticCurveTo(0, -len * w, -len * 0.5, -len * 0.05);
     c.lineTo(-len * 0.45, len * 0.05);
     c.quadraticCurveTo(0, len * w, len * 0.55, 0); c.fill();
-    c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 1.2;
+    c.strokeStyle = rgba(mixHex(col, '#ffffff', 0.55), 0.45); c.lineWidth = 1.1;
     c.beginPath(); c.moveTo(-len * 0.6, 0); c.lineTo(len * 0.5, 0); c.stroke();
     c.restore();
   }
@@ -395,8 +444,16 @@ const Spells = (() => {
     const n = tr.length / 2;
     for (let i = 2; i < tr.length; i += 2) {
       const u = (i / 2) / n;
-      c.strokeStyle = rgba(col, a * u); c.lineWidth = Math.max(1, w * u);
+      c.strokeStyle = rgba(col, a * (0.18 + 0.82 * u)); c.lineWidth = Math.max(1.2, w * (0.22 + 0.92 * u));
       c.beginPath(); c.moveTo(tr[i - 2], tr[i - 1]); c.lineTo(tr[i], tr[i + 1]); c.stroke();
+    }
+    const mid = Math.floor(n * 0.35) * 2;
+    if (tr.length - mid >= 4) {
+      c.strokeStyle = rgba(mixHex(col, '#ffffff', 0.72), Math.min(0.85, a * 1.1));
+      c.lineWidth = Math.max(1, w * 0.28);
+      c.beginPath(); c.moveTo(tr[mid], tr[mid + 1]);
+      for (let i = mid + 2; i < tr.length; i += 2) c.lineTo(tr[i], tr[i + 1]);
+      c.stroke();
     }
     c.globalCompositeOperation = 'source-over';
   }

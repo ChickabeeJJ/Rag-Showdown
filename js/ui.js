@@ -728,36 +728,49 @@ const UI = (() => {
     scavenger: ['Gems earned', s => pct(s.essenceMul - 1, '+')],
   };
   let forgeShown = null;   // the Spirit Power last drawn, so a purchase can tick it up
+  const FORGE_TIERS = [[0, 'INITIATE'], [6, 'ADEPT'], [14, 'WARDEN'], [24, 'CHAMPION'], [36, 'ASCENDANT'], [48, 'SOVEREIGN']];
+  const forgeTier = r => { let t = FORGE_TIERS[0][1]; for (const [req, name] of FORGE_TIERS) if (r >= req) t = name; return t; };
   function openForge() { forgeShown = null; show('forge'); renderForge(); nudgeScroll($('forge'), 'y'); }
   function renderForge(boughtId) {
     const grid = $('forgeGrid');
     const lv = Save.data.upgrades, gems = Save.data.essence;
     const st = Save.playerStats(), power = Save.powerOf(lv);
     const ranks = UPGRADES.reduce((a, u) => a + lv[u.id], 0), maxRanks = UPGRADES.reduce((a, u) => a + u.max, 0);
-    // the cheapest upgrade you can buy right now gets a BEST VALUE tag
+    // the cheapest upgrade you can buy right now gets a BEST VALUE tag + Quick Upgrade button
     let best = null, bestCost = Infinity;
     for (const u of UPGRADES) { const c = Save.upgradeCost(u.id); if (c != null && c <= gems && c < bestCost) { best = u.id; bestCost = c; } }
-    const chips = [['heart', 'HEALTH', st.hp], ['sword', 'DAMAGE', pct(st.dmgMul - 1, '+')], ['shieldUi', 'ARMOR', pct(1 - st.armor, '')], ['wing', 'SPEED', pct(st.speedMul - 1, '+')]];
+    const bestUp = best ? UPGRADES.find(u => u.id === best) : null;
+    const chips = [
+      ['heart', 'HEALTH', st.hp],
+      ['sword', 'DAMAGE', pct(st.dmgMul - 1, '+')],
+      ['shieldUi', 'ARMOR', pct(1 - st.armor, '')],
+      ['swirl', 'COOLDOWN', pct(1 - st.cdMul, '-')],
+      ['wing', 'SPEED', pct(st.speedMul - 1, '+')],
+      ['crystal', 'GEMS', pct(st.essenceMul - 1, '+')],
+    ];
     const head = `<div class="card fg-hero">
-        <div class="fg-fig"><canvas id="forgeCanvas"></canvas></div>
+        <div class="fg-fig"><span class="fg-tier">${forgeTier(ranks)}</span><canvas id="forgeCanvas"></canvas></div>
         <div class="fg-sum">
-          <small>SPIRIT POWER</small>
+          <div class="fg-sum-top"><small>SPIRIT POWER</small><span>${Math.round(ranks / maxRanks * 100)}%</span></div>
           <div class="fg-pw"><b class="fg-power" id="forgePower">${forgeShown != null ? forgeShown : power}</b></div>
           <div class="fg-rank"><div class="fg-rbar"><i style="width:${(ranks / maxRanks * 100).toFixed(1)}%"></i></div><span>${ranks}/${maxRanks} RANKS</span></div>
           <div class="fg-chips">${chips.map(([i, l, v]) => `<span>${ic(i)}<b>${v}</b><small>${l}</small></span>`).join('')}</div>
+          ${bestUp ? `<button class="btn primary fg-quick" data-buy="${bestUp.id}">${ic('bolt')}<b>UPGRADE ${bestUp.name.toUpperCase()} · ${fmt(bestCost)}</b></button>` : ''}
         </div>
       </div>`;
     const card = u => {
       const n = lv[u.id], cost = Save.upgradeCost(u.id), maxed = cost == null, can = !maxed && gems >= cost;
       const [label, fmtV] = UP_STAT[u.id];
-      const cur = fmtV(st), next = maxed ? '' : fmtV(Save.statsFor({ ...lv, [u.id]: n + 1 }));
+      const nextLv = maxed ? null : { ...lv, [u.id]: n + 1 };
+      const cur = fmtV(st), next = maxed ? '' : fmtV(Save.statsFor(nextLv));
+      const pwrDelta = maxed ? 0 : Math.max(1, Save.powerOf(nextLv) - power);
       const btn = maxed ? `<span class="up-max">${ic('crown')}<b>MAX</b></span>`
         : `<button class="btn up-buy${can ? ' primary' : ' short'}" data-buy="${u.id}" aria-label="Upgrade ${u.name} for ${cost} gems">
             <span class="up-cost">${ic('gem')}<b>${fmt(cost)}</b></span>${can ? '' : `<small>NEED ${fmt(cost - gems)}</small>`}</button>`;
       return `<div class="card up${maxed ? ' maxed' : ''}${can ? ' can' : ''}${boughtId === u.id ? ' bought' : ''}" data-up="${u.id}" style="--c:${u.color}">
           <span class="up-ic">${ic(u.icon === 'shield' ? 'shieldUi' : u.icon)}<em>${n}</em></span>
           <div class="up-body">
-            <div class="up-name"><h4>${u.name.toUpperCase()}</h4>${best === u.id ? '<span class="up-best">BEST VALUE</span>' : ''}<span class="up-lv">LV ${n}/${u.max}</span></div>
+            <div class="up-name"><h4>${u.name.toUpperCase()}</h4>${best === u.id ? '<span class="up-best">BEST VALUE</span>' : (!maxed ? `<span class="up-pwr">+${pwrDelta} PWR</span>` : '')}<span class="up-lv">LV ${n}/${u.max}</span></div>
             <p>${label} <b>${cur}</b>${maxed ? '' : `<i class="up-arr">${ic('next')}</i><b class="up-next">${next}</b>`}</p>
             <div class="meter">${Array.from({ length: u.max }, (_, i) => `<i class="${i < n ? 'on' : ''}${boughtId === u.id && i === n - 1 ? ' new' : ''}"></i>`).join('')}</div>
           </div>
@@ -771,7 +784,11 @@ const UI = (() => {
         const id = b.dataset.buy, cost = Save.upgradeCost(id);
         if (cost == null) return;
         const before = Save.powerOf(Save.data.upgrades);
-        if (Save.buy(id)) { Sfx.unlock(); forgeShown = before; show('forge'); renderForge(id); tickPower(before, Save.powerOf(Save.data.upgrades)); }
+        if (Save.buy(id)) {
+          (Sfx.upgrade || Sfx.unlock)();
+          forgeShown = before; show('forge'); renderForge(id);
+          tickPower(before, Save.powerOf(Save.data.upgrades));
+        }
         else needGems(cost - Save.data.essence);
       };
     });
@@ -885,9 +902,10 @@ const UI = (() => {
       <div class="legal-links"><button data-legal="terms">TERMS OF USE</button><i></i><button data-legal="privacy">PRIVACY POLICY</button></div>`, s => {
       s.querySelectorAll('.toggle').forEach(t => t.onclick = () => {
         const k = t.dataset.k;
+        if ((k === 'sfx' || k === 'music') && Platform.muteAudio) { toast('MUTED BY PLATFORM SETTINGS'); return; }
         st[k] = !st[k];
         t.classList.toggle('on', st[k]);
-        applySettings(); Save.save(); Sfx.click();
+        applySettings(); Save.save(); refreshMuteBtn(); Sfx.click();
       });
       s.querySelector('#setBack').onclick = () => { Sfx.click(); fromPause ? openPause() : closeModal(); };
       s.querySelector('#setReset').onclick = () => confirmReset(fromPause);
@@ -976,6 +994,24 @@ const UI = (() => {
     const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div><div><b>${res.unleashes || 0}</b><small>UNLEASHES</small></div></div>
       <div class="medals">${grade ? `<span class="grade g${grade}"><b>${grade}</b><small>GRADE</small></span>` : ''}${medal('ward', res.parries, 'PERFECT WARDS')}${medal('dash', res.steps, 'PERFECT STEPS')}${medal('crush', res.breaks, 'BREAKS')}${medal('heal', res.purified, 'PURIFIED')}</div>`;
     const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} ${res.mode === 'rift' ? 'DEPTH' : 'CLEAR'} BONUS</small>` : ''}</div>`;
+    const bonusOffer = (Platform.rewardedAvailable && res.essence > 0 && !res.doubled)
+      ? `<button class="btn" id="rBonus">${ic('gem', 'gem')}<b>2× GEMS · AD (+${res.essence})</b></button>` : '';
+    const bindBonus = s => {
+      const bb = s.querySelector('#rBonus');
+      if (!bb) return;
+      bb.onclick = () => {
+        Sfx.click(); bb.disabled = true; bb.classList.add('is-off');
+        Platform.rewarded(ok => {
+          if (!ok) { bb.disabled = false; bb.classList.remove('is-off'); toast('NO AD AVAILABLE RIGHT NOW'); return; }
+          const extra = res.essence;
+          Save.data.essence += extra; Save.save();
+          res.doubled = true;
+          document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
+          const pn = $('payoutNum'); if (pn) pn.textContent = '+' + (res.essence * 2);
+          bb.remove(); Sfx.unlock(); toast(`+${extra} BONUS GEMS!`);
+        });
+      };
+    };
     if (res.mode === 'rift') {
       const relics = res.relics.length ? `<div class="rp-owned center">${res.relics.map(id => RELIC_BY_ID[id]).map(r => `<span class="relic-chip sm" style="--c:${RARITY_COL[r.rarity]}" title="${r.name}">${ic(r.icon)}</span>`).join('')}</div>` : '';
       modal(`
@@ -985,10 +1021,11 @@ const UI = (() => {
           ${relics}${tiles}${reward}
           <p class="tip">${pick(TIPS)}</p>
         </div>
-        ${resultActions('<button class="btn" id="rMenu"><b>HOME</b></button><button class="btn" id="rForge"><b>UPGRADES</b></button>', '<button class="btn primary" id="rAgain"><b>DIVE AGAIN</b></button>')}`, s => {
+        ${resultActions(bonusOffer + '<button class="btn" id="rMenu"><b>HOME</b></button><button class="btn" id="rForge"><b>UPGRADES</b></button>', '<button class="btn primary" id="rAgain"><b>DIVE AGAIN</b></button>')}`, s => {
+        bindBonus(s);
         s.querySelector('#rMenu').onclick = toMenu;
         s.querySelector('#rForge').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(0); returnTo = 'home'; openForge(); };
-        s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); startRift(); };
+        s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startRift(), { kind: 'retry' }); };
       }, 'result');
       return;
     }
@@ -999,9 +1036,10 @@ const UI = (() => {
           <p class="sub">${res.kills} DEFEATED · BEST ${res.bestKills}</p>
           ${tiles}${reward}
         </div>
-        ${resultActions('<button class="btn" id="rMenu"><b>HOME</b></button>', '<button class="btn primary" id="rAgain"><b>AGAIN</b></button>')}`, s => {
+        ${resultActions(bonusOffer + '<button class="btn" id="rMenu"><b>HOME</b></button>', '<button class="btn primary" id="rAgain"><b>AGAIN</b></button>')}`, s => {
+        bindBonus(s);
         s.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(0); show('home'); };
-        s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); startEndless(); };
+        s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startEndless(), { kind: 'retry' }); };
       }, 'result');
       return;
     }
@@ -1026,12 +1064,13 @@ const UI = (() => {
           ${boss && res.firstClear && hasNext ? `<p class="sub">${REALMS[nextR].name.toUpperCase()} IS NOW OPEN</p>` : ''}
         </div>
         ${hasNext
-          ? resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rRetry"><b>RETRY</b></button>', '<button class="btn primary" id="rNext"><b>NEXT</b></button>')
-          : resultActions('<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>')}`, sh => {
-        sh.querySelector('#rMenu').onclick = boss ? () => toMenu() : toMenu;
-        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); startStage(r, s); };
+          ? resultActions(bonusOffer + '<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rRetry"><b>RETRY</b></button>', '<button class="btn primary" id="rNext"><b>NEXT</b></button>')
+          : resultActions(bonusOffer + '<button class="btn" id="rMenu"><b>MENU</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>')}`, sh => {
+        bindBonus(sh);
+        sh.querySelector('#rMenu').onclick = () => toMenu();
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s), { kind: 'retry', light: r === 0 }); };
         const nb = sh.querySelector('#rNext');
-        if (nb) nb.onclick = () => { Sfx.click(); closeModal(); startStage(nextR, nextS); };
+        if (nb) nb.onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(nextR, nextS), { kind: boss ? 'boss' : 'next', grace: !boss, light: r === 0 }); };
       }, 'result');
     } else {
       modal(`
@@ -1041,10 +1080,11 @@ const UI = (() => {
           ${tiles}${reward}
           <p class="tip">${pick(TIPS)}</p>
         </div>
-        ${resultActions('<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rForge"><b>UPGRADES</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>')}`, sh => {
+        ${resultActions(bonusOffer + '<button class="btn" id="rMenu"><b>MENU</b></button><button class="btn" id="rForge"><b>UPGRADES</b></button>', '<button class="btn primary" id="rRetry"><b>RETRY</b></button>')}`, sh => {
+        bindBonus(sh);
         sh.querySelector('#rMenu').onclick = toMenu;
         sh.querySelector('#rForge').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(r); returnTo = 'map'; openForge(); };
-        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); startStage(r, s); };
+        sh.querySelector('#rRetry').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startStage(r, s), { kind: 'retry', light: r === 0 }); };
       }, 'result');
     }
   }
@@ -1348,7 +1388,11 @@ const UI = (() => {
       }
       // Arena: the emblems show the opponent's equipped element and fade when it swaps
       if (Game.mode === 'rift' && h.rift && h.rift.rogue) set('rivalEl', h.boss.el, el => { fadeEmblem($('chipEmblem'), el); fadeEmblem($('bossEmblem'), el); });
-      set('boss', Math.round(h.boss.ratio * 300), () => { $('bossFill').style.width = h.boss.ratio * 100 + '%'; });
+      set('boss', Math.round(h.boss.ratio * 300), () => {
+        const w = (h.boss.ratio * 100) + '%';
+        $('bossFill').style.width = w;
+        const bg = $('bossGhost'); if (bg) bg.style.width = w;
+      });
       set('bossBrk', Math.round((h.boss.brk || 0) * 60) + ':' + (h.boss.broken ? 1 : 0), () => { $('bossBrk').style.width = (h.boss.brk || 0) * 100 + '%'; bb.classList.toggle('broken', !!h.boss.broken); });
     } else if (!h.duel && !bb.classList.contains('hidden')) bb.classList.add('hidden');
   }
@@ -1459,15 +1503,17 @@ const UI = (() => {
   /* -------------------------------------------------------------- init */
   /* ------------------------------------------------------- online 1v1 */
   // live duels against another player (peer to peer, best of 3). Net carries the messages,
-  // Game.startOnline runs the shared simulation; this is the lobby, the duel HUD and the flow.
+  // Game.startOnline runs the shared simulation; Platform syncs room state & invites with CrazyGames SDK v3.
   const NET = { match: null, ended: false, wantRe: false, theyRe: false, awayAt: 0, searchT: 0, timer: null, profile: null };
+  const cleanName = s => String(s || '').replace(/[^\w \-.']/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
   const netName = () => {
     const d = Save.data;
     if (!d.net || typeof d.net !== 'object') d.net = {};
+    const cgName = Platform.user && cleanName(Platform.user.username);
+    if (cgName) return cgName;
     if (!d.net.name) { d.net.name = 'Tamer-' + String(1000 + Math.floor(Math.random() * 9000)); Save.save(); }
     return d.net.name;
   };
-  const cleanName = s => String(s || '').replace(/[^\w \-.']/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
   function netProfile() {
     const d = Save.data, own = Save.unlockedElements().map(e => e.id);
     const spirit = own.includes(d.net && d.net.spirit) ? d.net.spirit : (own.includes(Save.loadout()[0]) ? Save.loadout()[0] : own[0]);
@@ -1475,12 +1521,14 @@ const UI = (() => {
   }
   function openOnline(joinCode) {
     Sfx.ensure();
+    if (Platform.isOfflineMode) { toast('ONLINE 1V1 IS UNAVAILABLE IN OFFLINE MODE'); return; }
     if (!Net.available()) { modal(`<h2>ONLINE 1V1</h2><p class="tip">This browser can't make the direct connections online duels need. Try an up-to-date Chrome, Edge, Firefox or Safari.</p><div class="actions"><button class="btn primary" id="oClose"><b>OK</b></button></div>`, s => { s.querySelector('#oClose').onclick = () => { Sfx.click(); closeModal(); }; }); return; }
     const P = netProfile(), own = Save.unlockedElements();
+    const lockName = Platform.disableChat || !!(Platform.user && Platform.user.username);
     modal(`
       <h2>ONLINE 1V1</h2>
       <p class="sub">LIVE DUEL · BEST OF 3 · NO UPGRADES, EVEN FOOTING</p>
-      <label class="on-field"><small>YOUR NAME</small><input id="oName" maxlength="16" autocomplete="off" spellcheck="false" value="${P.name.replace(/"/g, '')}"></label>
+      <label class="on-field"><small>YOUR NAME${lockName ? ' <em>PLATFORM</em>' : ''}</small><input id="oName" maxlength="16" autocomplete="off" spellcheck="false" value="${P.name.replace(/"/g, '')}" ${lockName ? 'readonly' : ''}></label>
       <div class="on-field"><small>YOUR SPIRIT <em id="oSpName">${ELEMENT_BY_ID[P.spirit].name.toUpperCase()}</em></small>
         <div class="on-spirits" id="oSpirits">${own.map(e => `<button class="on-sp${e.id === P.spirit ? ' on' : ''}" data-id="${e.id}" title="${e.name}" style="--c:${e.color}">${hex(e.id)}</button>`).join('')}</div></div>
       <div class="on-actions">
@@ -1490,9 +1538,13 @@ const UI = (() => {
           <div class="on-join"><input id="oCode" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false" value="${joinCode || ''}"><button class="btn" id="oJoin"><b>JOIN</b></button></div>
         </div>
       </div>
-      <p class="on-note">Matches connect you directly to your opponent's browser, so they can see your IP address. Some networks block direct connections. <button class="linkish" id="oPriv">Privacy</button></p>
+      <p class="on-note">Matches connect you directly to your opponent's browser. <button class="linkish" id="oPriv">Privacy</button></p>
       <div class="actions"><button class="btn ghost" id="oBack"><b>BACK</b></button></div>`, s => {
-      const save = () => { const d = Save.data; d.net = d.net || {}; d.net.name = cleanName(s.querySelector('#oName').value) || d.net.name; Save.save(); };
+      const save = () => {
+        if (lockName) return;
+        const d = Save.data; d.net = d.net || {};
+        d.net.name = cleanName(s.querySelector('#oName').value) || d.net.name; Save.save();
+      };
       s.querySelector('#oName').onchange = save;
       s.querySelectorAll('.on-sp').forEach(b => b.onclick = () => {
         Sfx.click();
@@ -1524,9 +1576,10 @@ const UI = (() => {
         <p class="on-time" id="oTime">0:00</p>
       </div>
       <div class="actions"><button class="btn" id="oCancel"><b>CANCEL</b></button></div>`, s => {
-      s.querySelector('#oCancel').onclick = () => { Sfx.click(); Net.cancel(); clearInterval(NET.timer); openOnline(); };
+      s.querySelector('#oCancel').onclick = () => { Sfx.click(); Net.cancel(); Platform.leftRoom(); clearInterval(NET.timer); openOnline(); };
       s.querySelector('#oCopy').onclick = () => {
-        const link = location.origin + location.pathname + '?room=' + $('oRoomCode').textContent;
+        const roomCode = $('oRoomCode').textContent;
+        const link = Platform.inviteLink(roomCode);
         const done = () => { Sfx.click(); toast('INVITE LINK COPIED'); };
         if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, () => toast(link)); else toast(link);
       };
@@ -1537,15 +1590,17 @@ const UI = (() => {
       const t = Math.floor((performance.now() - NET.searchT) / 1000);
       el.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
     }, 500);
-    if (kind === 'quick') Net.quickMatch(NET.profile);
+    if (kind === 'quick') { Platform.updateRoom('quick-match', false); Net.quickMatch(NET.profile); }
     else if (kind === 'room') Net.createRoom(NET.profile);
-    else Net.joinRoom(code, NET.profile);
+    else { Platform.updateRoom('room-' + code, false); Net.joinRoom(code, NET.profile); }
   }
   function netStatus(t) { const el = $('oStatus'); if (el) el.textContent = t; }
 
   // both sides call this with the same setup: the duel starts at once (lockstep keeps them together)
   function netBegin(m) {
     clearInterval(NET.timer);
+    Platform.hideInviteButton();
+    Platform.updateRoom('duel-' + (m.setup && m.setup.seed ? m.setup.seed : 0), false);
     NET.match = m; NET.ended = false; NET.wantRe = false; NET.theyRe = false; NET.awayAt = 0;
     closeModal(); show(null);
     lastStart = { mode: 'online' };
@@ -1582,7 +1637,7 @@ const UI = (() => {
     const head = kind === 'win' ? 'VICTORY' : kind === 'lose' ? 'DEFEAT' : (kind === 'left' || kind === 'away') ? 'YOU WIN' : 'MATCH FORFEITED';
     const sub = kind === 'left' ? `${foe.toUpperCase()} LEFT THE MATCH` : kind === 'away' ? `${foe.toUpperCase()} WAS AWAY TOO LONG` : kind === 'forfeit' ? 'YOU WERE AWAY TOO LONG' : `${score} · VS ${foe.toUpperCase()}`;
     const canRe = (kind === 'win' || kind === 'lose') && Net.state === 'matched';
-    if (kind === 'win') Sfx.unlock();
+    if (kind === 'win') { Sfx.unlock(); Platform.happytime(); }
     $('bossBar').classList.add('hidden');
     modal(`
       <h2 class="${kind === 'win' || kind === 'left' || kind === 'away' ? 'win' : 'lose'}">${head}</h2>
@@ -1628,6 +1683,7 @@ const UI = (() => {
   }
   function netLeave(stay) {
     Net.leave();
+    Platform.leftRoom();
     NET.match = null; NET.ended = true;
     document.body.classList.remove('online');
     $('netPing').classList.add('hidden'); $('netWait').classList.add('hidden');
@@ -1660,7 +1716,11 @@ const UI = (() => {
       $('waveDots').innerHTML = '';
       $('chipSub').innerHTML = `<b class="on-me">YOU</b>${pips(d.wins[mine])}<span class="on-vs">VS</span>${pips(d.wins[1 - mine])}<b class="on-them">${d.names[1 - mine].toUpperCase()}</b>`;
     }
-    if (foe) $('bossFill').style.width = Math.max(0, foe.hp / foe.maxHp * 100) + '%';
+    if (foe) {
+      const w = Math.max(0, foe.hp / foe.maxHp * 100) + '%';
+      $('bossFill').style.width = w;
+      const bg = $('bossGhost'); if (bg) bg.style.width = w;
+    }
     const ping = $('netPing'), r = Net.rtt;
     ping.textContent = r ? r + ' MS' : '—';
     ping.className = 'net-ping' + (r > 180 ? ' bad' : r > 90 ? ' meh' : '');
@@ -1676,16 +1736,72 @@ const UI = (() => {
     if (txt) $('netWaitText').textContent = txt;
   }
 
+  function refreshUserChip() {
+    const chip = $('userChip');
+    if (!chip) return;
+    if (!Platform.accountsAvailable) { chip.classList.add('hidden'); return; }
+    chip.classList.remove('hidden');
+    const u = Platform.user;
+    if (u && u.username) {
+      chip.innerHTML = `${u.profilePictureUrl ? `<img src="${esc(u.profilePictureUrl)}" alt="">` : ic('user')}<b>${esc(u.username.slice(0, 12).toUpperCase())}</b>`;
+      chip.title = u.username;
+    } else {
+      chip.innerHTML = `${ic('user')}<b>SIGN IN</b>`;
+      chip.title = 'Sign in with CrazyGames';
+    }
+    Icons.hydrate(chip);
+  }
+  function refreshMuteBtn() {
+    const b = $('btnQuickMute');
+    if (!b) return;
+    const st = Save.data.settings;
+    const isMuted = Platform.muteAudio || (!st.sfx && !st.music);
+    b.classList.toggle('muted', isMuted);
+    b.innerHTML = ic(isMuted ? 'soundOff' : 'sound');
+    b.title = Platform.muteAudio ? 'Muted by CrazyGames' : (isMuted ? 'Unmute Audio' : 'Mute Audio');
+    Icons.hydrate(b);
+  }
+
   function init() {
-    // no interstitials while someone is still learning the game (first three stages)
     Icons.hydrate();
     applyUiScale();
     loadKeyLayout();
     if (matchMedia('(pointer: coarse)').matches || /mobile|tablet/.test(Platform.device())) document.body.classList.add('touch');
-    $('btnPlay').onclick = () => { Sfx.ensure(); Sfx.click(); if (!Save.data.tutorialDone) { startTutorial(); return; } const [r, s] = Save.nextStage(); startStage(r, s); };
-    $('btnEndless').onclick = () => { Sfx.ensure(); Sfx.click(); startEndless(); };
+    if (Platform.isOfflineMode && $('btnOnline')) $('btnOnline').classList.add('hidden');
+    $('btnPlay').onclick = () => {
+      Sfx.ensure(); Sfx.click();
+      if (!Save.data.tutorialDone) { startTutorial(); return; }
+      const [r, s] = Save.nextStage();
+      Platform.maybeMidgame(() => startStage(r, s), { grace: true, light: r === 0 });
+    };
+    $('btnEndless').onclick = () => { Sfx.ensure(); Sfx.click(); Platform.maybeMidgame(() => startEndless(), { grace: true }); };
     $('btnRift').onclick = () => { Sfx.ensure(); Sfx.click(); openRift(); };
     $('btnOnline').onclick = () => { Sfx.ensure(); Sfx.click(); openOnline(); };
+    const qm = $('btnQuickMute');
+    if (qm) qm.onclick = () => {
+      if (Platform.muteAudio) { toast('MUTED BY PLATFORM SETTINGS'); return; }
+      const st = Save.data.settings;
+      const turnOn = !st.sfx && !st.music;
+      st.sfx = turnOn; st.music = turnOn;
+      applySettings(); Save.save(); refreshMuteBtn();
+      if (turnOn) { Sfx.ensure(); Sfx.click(); }
+    };
+    const uc = $('userChip');
+    if (uc) uc.onclick = async () => {
+      Sfx.ensure(); Sfx.click();
+      if (Platform.user) { toast(`SIGNED IN AS ${Platform.user.username.toUpperCase()}`); return; }
+      await Platform.login();
+      refreshUserChip();
+    };
+    Platform.onAuth(() => { Save.load(); refreshHome(); refreshUserChip(); });
+    Platform.onSettings(() => { refreshMuteBtn(); });
+    Platform.onJoinRoom(code => {
+      if (!code) return;
+      if (Game.online) netLeave(true);
+      else if (Game.state === 'play') { Game.quit(); Game.idleScene(0); }
+      show('home');
+      openOnline(code);
+    });
     window.addEventListener('keydown', homeKeys);
     document.querySelectorAll('[data-hub]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openHub(); });
     document.querySelectorAll('[data-home-legal]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openLegal(b.dataset.homeLegal); });
@@ -1744,8 +1860,18 @@ const UI = (() => {
     Game.hooks.onCombo = n => onCombo(n);
     Game.hooks.onOnline = (ev, d) => onOnline(ev, d);
     Net.on('status', t => netStatus(t));
-    Net.on('room', code => { const r = $('oRoom'); if (!r) return; r.classList.remove('hidden'); $('oRoomCode').textContent = code; netStatus('Share the code or the link. Waiting for your friend\u2026'); });
-    Net.on('error', e => { clearInterval(NET.timer); if (NET.match && !NET.ended) return; modal(`<h2>COULDN'T CONNECT</h2><p class="tip">${e.text}</p><div class="actions"><button class="btn" id="oErrBack"><b>BACK</b></button></div>`, s => { s.querySelector('#oErrBack').onclick = () => { Sfx.click(); openOnline(); }; }, 'online'); });
+    Net.on('room', code => {
+      const r = $('oRoom'); if (!r) return;
+      r.classList.remove('hidden'); $('oRoomCode').textContent = code;
+      Platform.updateRoom('room-' + code, true, { room: code });
+      Platform.showInviteButton(code);
+      netStatus('Share the code or invite link. Waiting for your friend\u2026');
+    });
+    Net.on('error', e => {
+      clearInterval(NET.timer); Platform.leftRoom();
+      if (NET.match && !NET.ended) return;
+      modal(`<h2>COULDN'T CONNECT</h2><p class="tip">${e.text}</p><div class="actions"><button class="btn" id="oErrBack"><b>BACK</b></button></div>`, s => { s.querySelector('#oErrBack').onclick = () => { Sfx.click(); openOnline(); }; }, 'online');
+    });
     Net.on('match', m => netBegin(m));
     Net.on('sim', m => Game.onlineMessage(m));
     Net.on('msg', m => onNetMsg(m));
@@ -1766,22 +1892,32 @@ const UI = (() => {
     };
 
     applySettings();
+    refreshUserChip();
+    refreshMuteBtn();
     Game.idleScene(0);
     show('home');
-    // a new player goes straight into the tutorial once loading has stopped (main.js calls
-    // loadingStop before UI.init), and gameplayStart is sent as the tutorial starts
-    if (!Save.data.tutorialDone) startTutorial();
     document.body.classList.add('ui-ready');   // starts the title's CSS slam-in together with TitleFx
     TitleFx.init();
     checkRotate();
-    // an invite link (?room=CODE) opens the online screen and joins that room
-    const inv = new URLSearchParams(location.search).get('room');
-    if (inv && /^[A-Za-z]{5}$/.test(inv) && Save.data.tutorialDone) setTimeout(() => openOnline(inv.toUpperCase()), 400);
+
+    // CrazyGames Instant Multiplayer or Invite Link takes priority over tutorial
+    const inv = Platform.getInviteRoom();
+    if (inv && !Platform.isOfflineMode) {
+      setTimeout(() => openOnline(inv), 250);
+    } else if (Platform.isInstantMultiplayer && !Platform.isOfflineMode) {
+      setTimeout(() => netSearch('quick'), 250);
+    } else if (!Save.data.tutorialDone) {
+      startTutorial();
+    }
   }
 
-  // menus and HUD scale up on large screens (1280x760 is the design size)
+  // menus and HUD scale smoothly across CrazyGames embeds (800x450..2560x1440) and mobile portrait/landscape
   function applyUiScale() {
-    const k = clamp(Math.min(innerWidth / 1280, innerHeight / 760), 1, 1.75);
+    const touch = document.body.classList.contains('touch');
+    const portrait = document.body.classList.contains('portrait');
+    const k = portrait ? clamp(innerWidth / 410, 0.86, 1.08)
+      : touch ? clamp(Math.min(innerWidth / 960, innerHeight / 540), 0.82, 1.25)
+      : clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.80, 1.45);
     document.documentElement.style.setProperty('--ui', k.toFixed(3));
     homeShift();
   }
@@ -1802,11 +1938,12 @@ const UI = (() => {
 
   function toMenu() { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('home'); }
 
-  // Portrait phones get their own layout (body.portrait). Landscape still gives the widest view of the
-  // arena, so the first time a session is in portrait a small card suggests turning sideways. It never
+  // Portrait phones and narrow portrait frames get their own layout (body.portrait). Landscape still gives the widest view of the
+  // arena, so the first time a touch session is in portrait a small card suggests turning sideways. It never
   // blocks play, and it appears at most once per session.
   function checkRotate() {
-    const portrait = window.innerHeight > window.innerWidth * 1.1 && document.body.classList.contains('touch');
+    const touch = document.body.classList.contains('touch');
+    const portrait = window.innerHeight > window.innerWidth * 1.1 && (touch || window.innerWidth <= 760);
     const was = document.body.classList.contains('portrait');
     document.body.classList.toggle('portrait', portrait);
     // in portrait the boss bar joins the top-left stack (under the energy meter), so nothing overlaps
@@ -1815,10 +1952,10 @@ const UI = (() => {
       if (portrait && bb.parentNode !== stack) stack.insertBefore(bb, $('combo'));
       else if (!portrait && bb.parentNode === stack) $('hud').insertBefore(bb, stack.nextSibling);
     }
-    if (was !== portrait) { Game.resize(); homeShift(); }
+    if (was !== portrait) { applyUiScale(); Game.resize(); homeShift(); }
     let seen = rotateDismissed;
     try { seen = seen || sessionStorage.getItem('er_rotate_hint') === '1'; } catch (e) {}
-    const show = portrait && !seen;
+    const show = portrait && touch && !seen;
     if (show && $('rotate').classList.contains('hidden')) {
       rotateDismissed = true;
       try { sessionStorage.setItem('er_rotate_hint', '1'); } catch (e) {}
