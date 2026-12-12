@@ -85,15 +85,20 @@ const UI = (() => {
     $('homeStars').textContent = Save.totalStars() + '/' + TOTAL_STAGES * 3;
     const cheapest = Math.min(...UPGRADES.map(u => Save.upgradeCost(u.id) ?? Infinity));
     $('homeForge').classList.toggle('hidden', !(cheapest <= Save.data.essence));
+    // campaign card: one pip per stage of the current realm
+    $('playProg').innerHTML = all ? '' : Array.from({ length: STAGES_PER_REALM }, (_, i) => `<i class="${(Save.data.stars[stageKey(r, i)] || 0) > 0 ? 'on' : i === s ? 'next' : ''}"></i>`).join('');
     const team = Save.loadout().slice(0, 3);
     const lead = ELEMENT_BY_ID[team[0]] || ELEMENTS[0];
-    $('homeLoadout').style.setProperty('--c', lead.color); $('homeLoadout').style.setProperty('--d', lead.deep);
-    $('homeLoadout').innerHTML = `<span class="lbl">LEAD SPIRIT</span>
-      <div class="lead">${hex(lead.id)}<div class="lead-txt"><b>${lead.name.toUpperCase()}</b><div class="lead-kit">${lead.moves.map((mv, i) => `<span class="lk${i === 3 ? ' ult' : ''}" title="${SLOT_LABEL[i]} · ${mv.name}">${Icons.svg(mv.icon)}</span>`).join('')}</div></div></div>
-      <div class="lead-foot"><button class="btn small ghost" id="homeGuide">${ic('book')}<b>HOW TO FIGHT</b></button><button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
-    Icons.hydrate($('homeLoadout'));
+    const plate = $('homeLoadout');
+    plate.style.setProperty('--c', lead.color); plate.style.setProperty('--d', lead.deep);
+    const trait = typeof TRAITS !== 'undefined' && TRAITS[lead.id];
+    plate.innerHTML = `<span class="lbl">YOUR DUO</span>
+      <div class="lead">${hex(lead.id)}<div class="lead-txt"><b>${(lead.title || lead.name).toUpperCase()}</b><small>${lead.title ? lead.name.toUpperCase() + ' · ' : ''}LEAD SPIRIT</small></div></div>
+      ${trait ? `<p class="dp-trait"><b>${trait.name.toUpperCase()}</b> ${trait.short}</p>` : ''}
+      <div class="lead-kit">${lead.moves.map((mv, i) => `<span class="lk${i === 3 ? ' ult' : ''}" title="${SLOT_LABEL[i]} · ${mv.name}">${Icons.svg(mv.icon)}</span>`).join('')}</div>
+      <div class="dp-foot"><span class="dp-team">${team.length < 2 ? '' : team.map((id, i) => `<span class="dp-mem${i ? '' : ' first'}" title="${(ELEMENT_BY_ID[id] || {}).name || ''}">${hex(id)}</span>`).join('')}</span><button class="btn small" id="homeChange"><b>CHANGE</b></button></div>`;
+    Icons.hydrate(plate);
     $('homeChange').onclick = () => { Sfx.ensure(); Sfx.click(); openLoadout(); };
-    $('homeGuide').onclick = () => { Sfx.ensure(); Sfx.click(); openGuide(); };
   }
 
   // Menus that must fit the game frame without a scrollbar: if the content is a little
@@ -645,8 +650,7 @@ const UI = (() => {
 
   // home: the records card in the bottom-right corner
   function refreshRail() {
-    $('railRecords').innerHTML = `<span class="rc-gl">${ic('trophy')}</span><span class="rc-t"><small>RECORDS</small><b>RIFT ${Save.data.rift.best} · ENDLESS ${Save.data.endlessBest}</b></span>`;
-    Icons.hydrate($('homeRail'));
+    $('railRecords').title = `Records · Rift ${Save.data.rift.best} · Endless ${Save.data.endlessBest}`;
   }
 
   /* -------------------------------------------------------------- rift */
@@ -1682,6 +1686,7 @@ const UI = (() => {
     $('btnEndless').onclick = () => { Sfx.ensure(); Sfx.click(); startEndless(); };
     $('btnRift').onclick = () => { Sfx.ensure(); Sfx.click(); openRift(); };
     $('btnOnline').onclick = () => { Sfx.ensure(); Sfx.click(); openOnline(); };
+    window.addEventListener('keydown', homeKeys);
     document.querySelectorAll('[data-hub]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openHub(); });
     document.querySelectorAll('[data-home-legal]').forEach(b => b.onclick = () => { Sfx.ensure(); Sfx.click(); openLegal(b.dataset.homeLegal); });
     document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
@@ -1691,6 +1696,8 @@ const UI = (() => {
       else if (k === 'loadout') openLoadout();
       else if (k === 'stages') openMap();
       else if (k === 'codex') { codexSel = Save.loadout()[0]; openCodex(); }
+      else if (k === 'shop') { codexSel = Save.loadout()[0]; openCodex('items'); }
+      else if (k === 'guide') openGuide();
       else if (k === 'forge') { returnTo = 'home'; openForge(); }
     });
     document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => {
@@ -1779,11 +1786,17 @@ const UI = (() => {
     homeShift();
   }
 
-  // the home menu is a column on the left, so frame the arena in the space to its right
-  function homeShift() {
-    const panel = document.querySelector('.home-panel');
-    const w = current === 'home' && innerWidth > 600 && !document.body.classList.contains('portrait') ? panel.getBoundingClientRect().width : 0;
-    Game.setShift(w * 0.5);
+  // the home menu frames the arena from all sides now (rail left, duo plate right, deck below): no shift
+  function homeShift() { Game.setShift(0); }
+
+  // home: ←/→ walk the mode deck, Enter picks (buttons already handle Enter/Space)
+  function homeKeys(e) {
+    if (current !== 'home' || modalOpen() || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const cards = [...document.querySelectorAll('#home .deck-card')];
+    let i = cards.indexOf(document.activeElement);
+    i = i < 0 ? 0 : (i + (e.key === 'ArrowRight' ? 1 : -1) + cards.length) % cards.length;
+    cards[i].focus(); e.preventDefault();
   }
 
 

@@ -12,7 +12,7 @@ Four ways to play:
 - **The Rift**: a roguelite dive. Floor after floor of rising danger, a relic choice between floors, a rogue tamer every 5th floor and a Great Spirit every 10th.
 - **Endless**: waves forever, with elite foes appearing deeper in.
 
-Twenty-four spirits are bonded with **gems** earned in battle (the Gryphon is free). Your team of up to three spirits is saved, and you can swap between them mid-combo. **Records** keeps your best Rift floor, favourite relics and lifetime stats. **How to fight** on the home screen explains the whole combat system on one page.
+Twenty-four spirits are bonded with **gems** earned in battle (the Gryphon is free). Your team of up to three spirits is saved, and you can swap between them mid-combo. **Records** keeps your best Rift floor, favourite relics and lifetime stats. **How to fight** on the home screen's menu rail explains the whole combat system on one page.
 
 **No ads, no accounts, no tracking.** There is no ad code, no portal SDK, no leaderboard, no event calendar and no daily quests. Progress is saved in the browser's `localStorage` and never leaves the device.
 
@@ -193,17 +193,23 @@ The Shop's Spirits tab and the loadout picker share one browser built for a long
 
 ## Records
 
-Your best Rift floor, Rift runs and favourite relics, and lifetime stats. A small card in the bottom-right corner of the home screen shows your best Rift floor and Endless run and opens Records.
+Your best Rift floor, Rift runs and favourite relics, and lifetime stats. Open it from **Records** on the home screen's menu rail.
 
 ## Look and feel
 
+- **Home screen (the Sanctum)**: the live arena fills the screen with your hero in it.
+  - **Mode deck:** four big slanted cards along the bottom: **Campaign** (a wide hot-red PLAY card with the next stage and one pip per stage of the current realm), **The Rift**, **Endless** and **Online 1v1**. ←/→ walk the deck and Enter picks.
+  - **Menu rail** on the left: Stages, Spirits, Shop, Upgrades (a gold mark when something is affordable), Records, How to Fight.
+  - **Duo plate** top right: your lead spirit, its kit and team, and CHANGE.
+  - **Landscape phones:** the rail becomes an icon column and the deck sits beside it.
+  - **Portrait phones:** the title is centred, the PLAY card spans the width above the other three modes, the duo plate sits over the arena, and the rail becomes a bottom tab bar.
 - **Title card**: a blade streak cuts each letter of SPIRIT in, BREAK slams down with a camera kick and a shockwave, then splits along a diagonal seam. While idle, the seam glows, embers drift up, letters glitch now and then, and every few seconds a glint runs along the seam and the word is cut again (`js/titlefx.js`).
 - **HUD**: the stage plate sits top left with the goal's progress (wave dots, or a bar for Shrine and Onslaught), and the Spirit Energy plate sits right under it, tinted with your lead spirit's colour.
 - **UI**: violet-black ink, one hot red for anything that acts, gold for rewards and the lead spirit's colour as a live accent. Display type is Oxanium and body text is Rubik. Buttons, pills and chips are slanted blades with a real border, so the outline follows the slanted sides. Cards, sheets and HUD panels have two cut corners, and the diagonal edges carry the same outline as the straight ones.
 
 ## Terms and privacy
 
-The Terms of Use and Privacy Policy open from **Settings** and from the links under the home menu. They are also standalone pages, `terms.html` and `privacy.html`, and all three share the text in `js/legal.js`. The privacy policy states what the game actually does: progress stays in `localStorage`, and there are no accounts, ads, analytics, cookies, real-money purchases or third-party scripts. Its Online 1v1 section explains that a match connects directly to the opponent, who can see your IP address. It also says the PeerJS signalling service and Google STUN see your IP and a random match ID, what is shared (nickname, spirit, look, inputs), and that nothing is stored on any server. Set `LEGAL_CONTACT` in `js/legal.js` to a contact address before publishing. The text is a plain-language template, not legal advice.
+The Terms of Use and Privacy Policy open from **Settings** and from the small links along the bottom of the home screen. They are also standalone pages, `terms.html` and `privacy.html`, and all three share the text in `js/legal.js`. The privacy policy states what the game actually does: progress stays in `localStorage`, and there are no accounts, ads, analytics, cookies, real-money purchases or third-party scripts. Its Online 1v1 section explains that a match connects directly to the opponent, who can see your IP address. It also says the PeerJS signalling service and Google STUN see your IP and a random match ID, what is shared (nickname, spirit, look, inputs), and that nothing is stored on any server. Set `LEGAL_CONTACT` in `js/legal.js` to a contact address before publishing. The text is a plain-language template, not legal advice.
 
 ## Controls
 
