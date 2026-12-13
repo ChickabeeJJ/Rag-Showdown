@@ -943,7 +943,8 @@ class Fighter {
     segs([[1, 5, 11, shade, 'upper'], [5, 6, 9.5, shade, 'lower']], 'back');
     // Hollow wrist bands: shaded like the limb under them and only a touch wider, so they read
     // as part of the arm rather than a separate flat stroke laid over it
-    const bandColor = gold ? '#f6d77a' : stopped ? '#b8b8c0' : this.el === 'none' ? '#aeb8c8' : this.accent;
+    // muted into the body tone: the chest core is a Hollow's only light, its bands are plain
+    const bandColor = gold ? '#f6d77a' : stopped ? '#b8b8c0' : this.el === 'none' ? '#aeb8c8' : mixHex(this.accent, this.body, 0.62);
     const cuff = (e, h, w) => {
       if (tamer || (this.kind === 'brute' && this.plates)) return;
       const brute = this.kind === 'brute', E = pts[e], Hh = pts[h];
@@ -998,7 +999,6 @@ class Fighter {
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.arc(pts[P.FHAND].x, pts[P.FHAND].y, 5.8 * s, 0, TAU); ctx.fill();
     if (stoneFists) this.drawStoneFist(ctx, P.FELB, P.FHAND, false, lx, ly);
-    if (hollow) this.drawHollowCore(ctx, time, fade, fl, true);
     if (this.kind === 'warden' && !this.isPlayer && this.alive) this.drawMirror(ctx, time);
     if ((this.isPlayer || (this.kind === 'rival' && this.ai)) && this.alive && this.el !== 'none' && !(this.stopT > 0)) this.drawFamiliar(ctx, time);
     if (this.isPlayer && this.alive && this.el !== 'none') {
@@ -1631,9 +1631,10 @@ class Fighter {
     ctx.beginPath(); ctx.moveTo(Hh.x - R * 0.5, Hh.y - R * 0.6); ctx.lineTo(Hh.x - R * 0.1, Hh.y - R * 0.05); ctx.lineTo(Hh.x + R * 0.45, Hh.y + R * 0.2); ctx.stroke();
     ctx.restore();
   }
-  // Hollow marks: a soul core burning in the chest, spirit-light veins cracking out of it along the
-  // torso and limbs, all in the fallen spirit's colour. The core and veins are solid pixels (they
-  // get the lit outline); their light goes through the additive layer, pulsing with the core.
+  // Hollow marks: a soul core burning in the chest with two faint veins cracking out of it, in the
+  // fallen spirit's colour. The light is see-through: veins and core are laid over the dark body at
+  // partial alpha, so they read as light glowing under the skin rather than painted lines. Only
+  // the chest carries them; limbs, wings and armour stay plain.
   drawHollowCore(ctx, time, fade, fl, front) {
     if (!this.alive || this.stopT > 0 || this.kind === 'mite') return;
     const s = this.s, pts = this.pts, f = this.facing;
@@ -1656,28 +1657,25 @@ class Fighter {
     const cx = lerp(nk.x, pv.x, 0.3) + f * 2 * s, cy = lerp(nk.y, pv.y, 0.3);
     const C = { x: cx, y: cy };
     if (!front) {
-      // torso veins: up to the collar, down to each hip, and out along the upper leg
-      crack(C, { x: lerp(nk.x, cx, 0.2) - f * 5 * s, y: nk.y + 2 * s }, 1.6, 1);
-      crack(C, { x: lerp(cx, pv.x, 0.85) + f * 4 * s, y: lerp(cy, pv.y, 0.85) }, 1.5, 2);
-      crack({ x: lerp(cx, pv.x, 0.85) + f * 4 * s, y: lerp(cy, pv.y, 0.85) }, { x: lerp(pts[7].x, pts[8].x, 0.35), y: lerp(pts[7].y, pts[8].y, 0.35) }, 1.2, 3);
+      // two veins, up to the collar and down toward the hip, faint and pulsing with the core
+      ctx.globalAlpha = fade * (0.32 + pulse * 0.14);
+      crack(C, { x: lerp(nk.x, cx, 0.2) - f * 5 * s, y: nk.y + 2 * s }, 1.5, 1);
+      crack(C, { x: lerp(cx, pv.x, 0.75) + f * 4 * s, y: lerp(cy, pv.y, 0.75) }, 1.4, 2);
+      ctx.globalAlpha = fade;
       // the core: a faceted soul-shard, bright centre in a darker cradle
       const r = (this.kind === 'brute' ? 7.5 : 5.5) * s * (1 + pulse * 0.08);
       ctx.fillStyle = mixHex(this.shade || '#151020', '#000000', 0.3);
       ctx.beginPath(); ctx.moveTo(cx, cy - r * 1.55); ctx.lineTo(cx + r * 1.15, cy); ctx.lineTo(cx, cy + r * 1.45); ctx.lineTo(cx - r * 1.15, cy); ctx.closePath(); ctx.fill();
+      // the shard's light: a see-through facet over the dark cradle, then a smaller hot heart
+      ctx.globalAlpha = fade * (0.42 + pulse * 0.12);
       ctx.fillStyle = fl > 0 ? '#ffffff' : vein;
       ctx.beginPath(); ctx.moveTo(cx, cy - r * 1.1); ctx.lineTo(cx + r * 0.75, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r * 0.75, cy); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = fade * (0.55 + pulse * 0.2);
       ctx.fillStyle = hot;
       ctx.beginPath(); ctx.moveTo(cx, cy - r * 0.55); ctx.lineTo(cx + r * 0.34, cy); ctx.lineTo(cx, cy + r * 0.45); ctx.lineTo(cx - r * 0.34, cy); ctx.closePath(); ctx.fill();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = fade;
-      Glow.draw(ctx, acc, cx, cy, (15 + pulse * 5) * s * (this.kind === 'brute' ? 1.3 : 1), 0.22 + pulse * 0.14);
-    } else {
-      // the leading arm: a vein from shoulder to wrist, flaring at the hand that strikes
-      crack(pts[1], pts[3], 1.3, 4);
-      crack(pts[3], { x: lerp(pts[3].x, pts[4].x, 0.8), y: lerp(pts[3].y, pts[4].y, 0.8) }, 1.1, 5);
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = fade;
-      Glow.draw(ctx, acc, pts[4].x, pts[4].y, 11 * s, 0.22 + pulse * 0.12);
+      Glow.draw(ctx, acc, cx, cy, (13 + pulse * 5) * s * (this.kind === 'brute' ? 1.3 : 1), 0.12 + pulse * 0.1);
     }
     ctx.restore();
   }
@@ -1720,8 +1718,8 @@ class Fighter {
         ctx.quadraticCurveTo(bx + back * span * 0.2, tipY - 10 * s, tipX, tipY);
         for (let i = 1; i <= 3; i++) { const u = i / 3; ctx.quadraticCurveTo(lerp(tipX, bx, u) + back * 6 * s, lerp(tipY, by + 30 * s, u) + 2 * s, lerp(tipX, bx + back * 8 * s, u + 0.15), lerp(tipY, by + 34 * s, u + 0.1)); }
         ctx.closePath(); ctx.fill();
-        // the wing's bone and two veins burn with the fallen spirit's light
-        ctx.strokeStyle = grey ? '#a0a0a8' : mixHex(acc, '#ffffff', sd === 1 ? 0.2 : 0);
+        // the wing's bone and two struts: plain structure, a shade darker than the membrane
+        ctx.strokeStyle = grey ? '#a0a0a8' : mixHex(dark, '#05040a', sd === 1 ? 0.35 : 0.5);
         ctx.lineWidth = (sd === 1 ? 2.2 : 1.6) * s;
         ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tipX, tipY);
         for (const v of [0.45, 0.75]) { const mxv = lerp(bx, tipX, v), myv = lerp(by, tipY, v); ctx.moveTo(mxv, myv); ctx.lineTo(lerp(mxv, bx + back * 8 * s, 0.55), lerp(myv, by + 32 * s, 0.55)); }
@@ -1896,7 +1894,7 @@ class Fighter {
         ctx.fillStyle = i === 2 ? (grey ? '#c8c8d0' : '#dbe6f8') : i === 1 ? (grey ? '#a8a8b0' : '#9fb0cc') : (grey ? '#8a8a92' : '#6d7d9c');
         ctx.beginPath(); ctx.ellipse(lerp(sh.x, fa.x, 0.6) + f * 3 * s, fa.y - (6 - i * 3) * s + 4 * s, (14 - i * 2.5) * s, (8 - i * 1.5) * s, f * 0.35, Math.PI, TAU); ctx.fill();
       }
-      ctx.strokeStyle = grey ? '#c8c8d0' : this.accent; ctx.lineWidth = 1.4 * s;
+      ctx.strokeStyle = grey ? '#8a8a92' : '#4e5c78'; ctx.lineWidth = 1.4 * s;
       ctx.beginPath(); ctx.ellipse(lerp(sh.x, fa.x, 0.6) + f * 3 * s, fa.y - 2 * s, 14 * s, 8 * s, f * 0.35, Math.PI, TAU); ctx.stroke();
     } else if (k === 'shaman') {
       // Soul Binder: a stag skull with branching antlers, motes of the souls it holds circling it

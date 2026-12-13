@@ -866,7 +866,7 @@ const UI = (() => {
     const k = (desk, tch) => touch ? tch : desk;
     const rows = [
       ['bolt', 'SPIRIT ENERGY', `Every basic hit builds energy (it also trickles back over time). Spells spend it: the cost is on each spell. ${k('Q / E', 'The small orbs')} cast them.`],
-      ['swirl', 'WEAVE', 'The third hit of your basic chain is a finisher. Land it and your next spell within 1.5s is Woven: half cost and 25% stronger.'],
+      ['swirl', 'WEAVE', 'The third hit of your basic chain is a finisher. Land it and your next spell within 1.5s is Woven: 40% cheaper and 25% stronger.'],
       ['dash', 'SPIRIT STEP', `${k('SHIFT', 'The dash orb')} bursts you sideways through attacks (2 charges that refill). Step through a hit as it lands for a Perfect Step: nearby foes slow to a crawl (Spirit Time) and your next hit is a +50% Counter. A step also cancels a basic attack's follow-through.`],
       ['ward', 'WARD', `${k('Hold F or right-click', 'Hold the shield orb')} to Ward: you take a quarter of the damage, but it drains energy. Ward the instant a hit lands for a Perfect Ward: no damage, projectiles fly back, attackers stagger, and you gain energy and Bond.`],
       ['crush', 'BREAK', 'Foes carry a Break gauge under their health. Spells and Unleashes fill it fastest. A Broken foe is helpless and takes 50% more damage; defeat it while Broken to Purify it for bonus energy, Bond and gems.'],

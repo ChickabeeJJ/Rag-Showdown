@@ -37,7 +37,8 @@ const PixelPipe = (() => {
 
   let P = 2, bw = 0, bh = 0;
   let scene, sctx, act, actx, glow, gctx, split;
-  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, uCine = null, uTime = null, uDim = null, uBloom = null, ok = false;
+  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, uCine = null, uTime = null, uDim = null, uBloom = null, uImpact = null, uSun = null, ok = false;
+  let sun = [0.75, 0.75], impact = 0;
   let light = [0.45, 0.89], rim = [1, 0.85, 0.65];
   let outline = true, cine = true, bloom = true, dpr = 1, mounted = false, texW = 0, texH = 0;
   const DIM = 0.92;                       // the backdrop always sits a touch darker than the fight
@@ -108,7 +109,8 @@ uniform vec2 uRes;
 uniform float uOutline;
 uniform vec2 uLight;
 uniform vec3 uRim;
-uniform float uCine, uTime, uDim, uBloom;
+uniform float uCine, uTime, uDim, uBloom, uImpact;
+uniform vec2 uSun;
 float bayer(vec2 p) {
   vec2 q = mod(floor(p), 4.0);
   float x = q.x, y = q.y;
@@ -133,38 +135,79 @@ void probe(vec2 px, vec2 o, float wt, inout vec4 best, inout vec2 bo, inout floa
     if (w > bw) { bw = w; best = vec4(c, 1.0); bo = o; }
   }
 }
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 S(vec2 q) { return texture2D(uScene, q).rgb; }
+vec3 G(vec2 q) { return texture2D(uGlow, q).rgb; }
+// filmic shoulder: values pass straight through up to the knee, then roll off smoothly toward
+// white instead of clipping, so stacked light burns out like film rather than flattening
+vec3 shoulder(vec3 x) {
+  vec3 k = vec3(0.78);
+  vec3 o = k + (1.0 - k) * (1.0 - exp(-(x - k) / (1.0 - k)));
+  return mix(x, o, step(k, x));
+}
 void main() {
   vec2 px = gl_FragCoord.xy;
   vec2 uv = px / uRes;
-  vec3 col = texture2D(uScene, uv).rgb * uDim;
-  vec4 a = A(px);
+  vec2 t = 1.0 / uRes;
   float th = bayer(px);
+  bool cine = uCine > 0.5, hi = cine && uBloom > 0.5;
+  float aspect = uRes.x / uRes.y;
+  // ---------------------------------------------------------------- backdrop
+  vec3 col;
+  if (cine) {
+    // lens: the backdrop's colour channels part slightly toward the frame edges, and kick
+    // outward on heavy impacts
+    vec2 off = (uv - 0.5) * (0.0009 * dot(uv - 0.5, uv - 0.5) * 4.0 + uImpact * 0.012);
+    col = vec3(S(uv + off).r, S(uv).g, S(uv - off).b) * uDim;
+    // atmosphere: a realm-tinted mist rising out of the abyss at the bottom of the frame
+    float mist = smoothstep(0.34, 0.0, uv.y);
+    col = mix(col, uRim * 0.42 + vec3(0.04, 0.05, 0.09), mist * 0.2);
+  } else col = S(uv) * uDim;
+  vec4 a = A(px);
   bool so = solid(a, px);
-  if (uCine > 0.5 && a.a < 0.01) {
+  // ------------------------------------------------------- light gathered once
+  vec3 g = G(uv), b1 = vec3(0.0), b2 = vec3(0.0), b3 = vec3(0.0);
+  if (cine) {
+    b1 = G(uv + t * vec2(3.0, 0.0)) + G(uv + t * vec2(-3.0, 0.0)) + G(uv + t * vec2(0.0, 3.0)) + G(uv + t * vec2(0.0, -3.0));
+    b2 = G(uv + t * vec2(6.0, 5.0)) + G(uv + t * vec2(-6.0, 5.0)) + G(uv + t * vec2(6.0, -5.0)) + G(uv + t * vec2(-6.0, -5.0));
+  }
+  if (hi) b3 = G(uv + t * vec2(13.0, 0.0)) + G(uv + t * vec2(-13.0, 0.0)) + G(uv + t * vec2(0.0, 12.0)) + G(uv + t * vec2(0.0, -12.0));
+  if (cine && a.a < 0.01) {
     // depth: a soft occlusion halo hugs every actor and a short drop shadow falls away from the
     // sun, so fighters and foes sit in front of the backdrop instead of on it
     float occ = A(px + vec2(3.0, 0.0)).a + A(px + vec2(-3.0, 0.0)).a + A(px + vec2(0.0, 3.0)).a + A(px + vec2(0.0, -3.0)).a
               + A(px + vec2(2.0, 2.0)).a + A(px + vec2(-2.0, 2.0)).a + A(px + vec2(2.0, -2.0)).a + A(px + vec2(-2.0, -2.0)).a;
     float sh = max(A(px + uLight * 3.0).a, A(px + uLight * 5.0).a * 0.6);
-    col *= 1.0 - min(0.3, occ * 0.03 + sh * 0.16);
+    col *= 1.0 - min(0.32, occ * 0.03 + sh * 0.18);
   }
+  // ------------------------------------------------------------------ actors
   if (so) {
     col = a.rgb / max(a.a, 0.001);
-    if (uCine > 0.5) {
+    if (cine) {
       // key light: pixels whose sun side opens onto empty space catch a warm rim, pixels whose
       // far side does fall off into a cool shade, so every body reads as a lit, rounded form
       float r1 = 1.0 - min(1.0, A(px + uLight).a * 1.6);
       float r2 = 1.0 - min(1.0, A(px + uLight * 2.0).a * 1.6);
       float rimK = clamp(r1 * 0.75 + r2 * 0.35, 0.0, 1.0);
       float far = 1.0 - min(1.0, A(px - uLight * 2.0).a * 1.6);
-      float lum = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(col, col * vec3(0.78, 0.82, 0.97), far * 0.32);
-      col += uRim * rimK * (0.16 + 0.22 * (1.0 - lum));
+      float lum = luma(col);
+      col = mix(col, col * vec3(0.74, 0.79, 0.97), far * 0.36);
+      col += uRim * rimK * (0.16 + 0.24 * (1.0 - lum));
+      // spell light: fire, lightning and glows nearby actually light the bodies around them,
+      // tinting the skin they fall on (multiplied by its colour, so it reads as light, not haze)
+      vec3 near = b2 * 0.25 + b3 * 0.25;
+      col += near * (col * 1.5 + 0.06);
+      // bounce: the environment's own colour, picked up from just below and above the pixel,
+      // settles every body into the realm's palette
+      if (hi) {
+        vec3 env = S(uv + t * vec2(0.0, -16.0)) * 0.55 + S(uv + t * vec2(0.0, 18.0)) * 0.45;
+        col = mix(col, col * (0.6 + env * 0.85), 0.16);
+      }
     }
   } else {
     if (a.a > 0.01) col = col * (1.0 - a.a) + a.rgb;   // premultiplied "over"
   }
-  if (!solid(a, px) && uOutline > 0.5) {
+  if (!so && uOutline > 0.5) {
     vec4 best = vec4(0.0); vec2 bo = vec2(0.0); float bw = 0.0, cnt = 0.0; vec3 sum = vec3(0.0);
     probe(px, vec2( 1.0,  0.0), 1.0,  best, bo, bw, cnt, sum);
     probe(px, vec2(-1.0,  0.0), 1.0,  best, bo, bw, cnt, sum);
@@ -189,35 +232,78 @@ void main() {
       col = mix(col, edge, mix(0.32, 0.46, k));
     }
   }
-  // light: quantised into steps and dithered between them
-  vec3 g = texture2D(uGlow, uv).rgb;
-  // (with cinematic shaders on, light blends smoothly: faint halos never break up into dots)
-  if (uCine < 0.5) g = floor(g * 5.0 + th) / 5.0;
-  col += g;
-  if (uCine > 0.5) {
-    if (uBloom > 0.5) {
-      // bloom: light spills past its edges in two rings, then steps like the rest of the light
-      vec2 t = 1.0 / uRes;
-      vec3 b1 = texture2D(uGlow, uv + t * vec2(3.0, 0.0)).rgb + texture2D(uGlow, uv + t * vec2(-3.0, 0.0)).rgb
-              + texture2D(uGlow, uv + t * vec2(0.0, 3.0)).rgb + texture2D(uGlow, uv + t * vec2(0.0, -3.0)).rgb;
-      vec3 b2 = texture2D(uGlow, uv + t * vec2(6.0, 5.0)).rgb + texture2D(uGlow, uv + t * vec2(-6.0, 5.0)).rgb
-              + texture2D(uGlow, uv + t * vec2(6.0, -5.0)).rgb + texture2D(uGlow, uv + t * vec2(-6.0, -5.0)).rgb;
-      vec3 bl = b1 * 0.085 + b2 * 0.06;
-      col += bl;
-    }
-    // grade: a touch more colour, cool shadows and sun-warmed highlights, a gentle filmic S-curve
-    col = min(col, 1.0);
-    float l = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(l), col, 1.1);
-    col += vec3(-0.012, 0.0, 0.028) * (1.0 - l) + (uRim - vec3(0.8)) * 0.05 * l;
-    col = clamp(col, 0.0, 1.0);
-    col = mix(col, col * col * (3.0 - 2.0 * col), 0.2);
-    // vignette and fine animated grain
-    vec2 q = (uv - 0.5) * vec2(1.0, 0.85);
-    col *= 1.0 - 0.34 * smoothstep(0.1, 0.42, dot(q, q));
-    float n = fract(sin(dot(mod(px, 128.0) + fract(uTime) * 41.0, vec2(12.9898, 78.233))) * 43758.5453);
-    col += (n - 0.5) * 0.02;
+  // ------------------------------------------------------------------- light
+  if (!cine) {
+    // the flat look: light quantised into steps and dithered between them
+    gl_FragColor = vec4(clamp(col + floor(g * 5.0 + th) / 5.0, 0.0, 1.0), 1.0);
+    return;
   }
+  col += g;
+  // bloom: light spills past its edges in three widening rings
+  col += b1 * 0.085 + b2 * 0.06 + b3 * 0.035;
+  if (hi) {
+    // anamorphic streaks: bright light smears into a thin, cool horizontal flare
+    vec3 st = G(uv + t * vec2(9.0, 0.0)) + G(uv + t * vec2(-9.0, 0.0));
+    vec3 st2 = G(uv + t * vec2(20.0, 0.0)) + G(uv + t * vec2(-20.0, 0.0));
+    vec3 st3 = G(uv + t * vec2(36.0, 0.0)) + G(uv + t * vec2(-36.0, 0.0));
+    vec3 streak = st * 0.05 + st2 * 0.032 + st3 * 0.018;
+    col += streak * vec3(0.7, 0.86, 1.25);
+    // god rays: march from the pixel toward the sun, gathering the bright sky it passes; islands,
+    // trees and fighters in the way block it, so their silhouettes cut shafts through the light
+    vec2 ds = (uv - uSun) * vec2(aspect, 1.0);
+    float dist = length(ds);
+    float fall = 1.0 - smoothstep(0.05, 1.2, dist);
+    if (fall > 0.01) {   // pixels too far from the sun to catch any shaft skip the march
+      vec2 dir = (uv - uSun) * (0.55 / 8.0);
+      vec2 q = uv - dir * th;
+      float ray = 0.0, decay = 1.0;
+      for (int i = 0; i < 8; i++) {
+        q -= dir;
+        float br = max(0.0, luma(S(q)) - 0.6) * 2.5;
+        br *= 1.0 - texture2D(uAct, q).a;
+        ray += br * decay;
+        decay *= 0.86;
+      }
+      col += uRim * ray * 0.07 * fall;
+    }
+    // lens flare: when the sun itself is in frame and nothing stands in front of it, a soft
+    // halo blooms round it and three ghosts line up through the centre of the frame
+    if (uSun.x > -0.1 && uSun.x < 1.1 && uSun.y > -0.1 && uSun.y < 1.1) {
+      float vis = smoothstep(0.58, 0.9, luma(S(uSun))) * (1.0 - texture2D(uAct, uSun).a);
+      if (vis > 0.0) {
+        col += uRim * vis * 0.16 * exp(-dist * 7.0);
+        vec2 axis = vec2(0.5) - uSun;
+        vec2 g1 = (uv - (uSun + axis * 0.7)) * vec2(aspect, 1.0);
+        vec2 g2 = (uv - (uSun + axis * 1.35)) * vec2(aspect, 1.0);
+        vec2 g3 = (uv - (uSun + axis * 1.75)) * vec2(aspect, 1.0);
+        col += vis * 0.045 * smoothstep(0.045, 0.02, length(g1)) * uRim;
+        col += vis * 0.04 * smoothstep(0.08, 0.06, length(g2)) * smoothstep(0.03, 0.07, length(g2)) * vec3(0.55, 0.85, 1.0);
+        col += vis * 0.05 * smoothstep(0.025, 0.008, length(g3)) * vec3(0.9, 0.6, 1.0);
+      }
+    }
+  }
+  // ------------------------------------------------------------------- grade
+  // exposure into a filmic shoulder: stacked light rolls off to white instead of clipping
+  col = shoulder(col * 1.04) / 0.985;
+  float l = luma(col);
+  // a touch more colour, held back in the deepest shadows so they stay rich instead of muddy
+  col = mix(vec3(l), col, 1.1 + 0.04 * smoothstep(0.15, 0.6, l));
+  // split tone: shadows lean cool and violet, highlights take the realm's sun colour
+  float shd = (1.0 - l) * (1.0 - l);
+  col += vec3(-0.014, 0.0, 0.035) * shd + (uRim - vec3(0.8)) * 0.07 * l * l;
+  // a soft toe lifts pure black a hair (film never quite reaches it), then a filmic S-curve
+  col = clamp(col, 0.0, 1.0);
+  col = col * 0.975 + 0.012;
+  col = mix(col, col * col * (3.0 - 2.0 * col), 0.24);
+  // impact punch: a beat of extra contrast on heavy hits
+  col = mix(col, clamp((col - 0.5) * 1.18 + 0.5, 0.0, 1.0), uImpact * 0.6);
+  // vignette, tinted toward the cool shadow colour rather than plain black
+  vec2 vq = (uv - 0.5) * vec2(1.0, 0.85);
+  float v = smoothstep(0.1, 0.46, dot(vq, vq));
+  col *= mix(vec3(1.0), vec3(0.6, 0.58, 0.7), v * 0.85);
+  // film grain, refreshed at 24 frames a second and strongest in the midtones
+  float n = fract(sin(dot(mod(px, 128.0) + floor(uTime * 24.0) * 17.0, vec2(12.9898, 78.233))) * 43758.5453);
+  col += (n - 0.5) * (0.012 + 0.018 * (1.0 - abs(l - 0.5) * 2.0));
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
   function initGL() {
@@ -250,6 +336,7 @@ void main() {
       uLight = gl.getUniformLocation(prog, 'uLight'); uRim = gl.getUniformLocation(prog, 'uRim');
       uCine = gl.getUniformLocation(prog, 'uCine'); uTime = gl.getUniformLocation(prog, 'uTime');
       uDim = gl.getUniformLocation(prog, 'uDim'); uBloom = gl.getUniformLocation(prog, 'uBloom');
+      uImpact = gl.getUniformLocation(prog, 'uImpact'); uSun = gl.getUniformLocation(prog, 'uSun');
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       ok = true;
@@ -301,6 +388,7 @@ void main() {
       gl.uniform2f(uLight, light[0], light[1]); gl.uniform3f(uRim, rim[0], rim[1], rim[2]);
       gl.uniform1f(uCine, cine ? 1 : 0); gl.uniform1f(uBloom, bloom ? 1 : 0); gl.uniform1f(uDim, DIM);
       gl.uniform1f(uTime, (performance.now() / 1000) % 1000);
+      gl.uniform1f(uImpact, impact); gl.uniform2f(uSun, sun[0], sun[1]);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (mounted) { showGL(true); dst.clearRect(0, 0, dst.canvas.width, dst.canvas.height); }
       else dst.drawImage(glc, 0, 0, bw * P, bh * P);
@@ -335,6 +423,10 @@ void main() {
     // cinematic lighting and grade (Settings: Cinematic shaders); bloom is dropped in Performance mode
     set cinematic(v) { cine = !!v; }, get cinematic() { return cine; },
     set bloom(v) { bloom = !!v; },
+    // 0..1: a heavy hit's lens kick (chromatic split and a contrast punch), eased by the caller
+    set impact(v) { impact = Math.max(0, Math.min(1, v || 0)); },
+    // where the sun sits on screen (0..1, y down), for god rays and the lens flare
+    setSun(x, y) { sun = [x, 1 - y]; },
     // where the realm's light comes from (a screen direction, y down) and its colour: the lit
     // side of every outline picks it up
     setLight(dx, dy, hex) {

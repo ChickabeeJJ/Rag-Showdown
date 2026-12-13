@@ -6030,6 +6030,8 @@ const Game = (() => {
     dpr = realDpr / PixelPipe.P; canvas = PixelPipe.scene.canvas;
     let more = true;
     try { more = drawWorld(PixelPipe.scene, PixelPipe.actors); } finally { dpr = realDpr; canvas = realCanvas; }
+    // a heavy hit kicks the lens (off with screen shake turned off)
+    PixelPipe.impact = Save.data.settings && Save.data.settings.shake === false ? 0 : (shake - 5) / 9;
     PixelPipe.present(ctx);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (more) drawScreen(ctx);
@@ -6060,6 +6062,8 @@ const Game = (() => {
     c.drawImage(art, bx, by, art.width * 2, art.height * 2);
     const A = art.anim;
     if (A) { Pixelscape.animate(A, performance.now() / 1000); c.drawImage(A.cv, bx + A.ox * 2, by + A.oy * 2, A.cv.width * 2, A.cv.height * 2); }
+    // the painted sun's spot on screen (world -> backdrop pixel -> buffer), for god rays and flare
+    if (PixelPipe.setSun) PixelPipe.setSun((bx + 2 * (W * realm.sunPos[0] - box.x0) / pxw) / PixelPipe.w, (by + 2 * (H * realm.sunPos[1] - box.y0) / pxw) / PixelPipe.h);
     return true;
   }
   function drawWorld(sc, ac) {
