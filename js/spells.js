@@ -264,6 +264,36 @@ const Spells = (() => {
     }));
   }
 
+  /* ----------------------------------------------------------- Unleash gimmicks
+     Every Unleash leaves a timed rule on its caster after the opening spectacle: { name, life, col,
+     hit(t, o, dmg), kill(t), lethal(), cast(mv, act), tick(dt), end(), draw(c) }. The game calls the
+     hooks (gimTick, applyHit, kill, fireMove); this draws its banner and a draining crest over the
+     caster so the player always knows the rule is live and how long it has left. */
+  function gimmick(f, g) {
+    if (f.gim) { const old = f.gim; f.gim = null; if (old.end) old.end(); }
+    g.t = 0; g.f = f; f.gim = g;
+    const col = g.col || AURA[f.el] || '#ffffff', hot = mixHex(col, '#ffffff', 0.6);
+    const c0 = f.center();
+    if (K && K.fx) { K.fx.text(c0.x, c0.y - 160, g.name, hot, 26, { dur: 1.3 }); K.fx.ring(c0.x, c0.y, col, 150, 0.45, 6); }
+    add({ layer: 'front', life: g.life + 1, owner: f,
+      update() { if (f.gim !== g || !f.alive) return false; },
+      draw(c) {
+        const h = f.pts[P.HEAD], x = h.x, y = h.y - 46 * f.s, left = clamp(1 - g.t / g.life, 0, 1);
+        const a = Math.min(1, g.t * 4) * (left < 0.15 && Math.floor(g.t * 8) % 2 ? 0.45 : 1);   // blinks as it runs out
+        c.save(); c.globalAlpha = a;
+        // the crest: a diamond with a draining rim and the rule's name
+        c.fillStyle = 'rgba(8,10,18,0.7)'; c.beginPath(); c.moveTo(x, y - 11); c.lineTo(x + 11, y); c.lineTo(x, y + 11); c.lineTo(x - 11, y); c.closePath(); c.fill();
+        c.lineWidth = 3; c.strokeStyle = rgba(col, 0.35); c.stroke();
+        c.strokeStyle = hot; c.lineCap = 'round'; c.beginPath(); c.arc(x, y, 15, -Math.PI / 2, -Math.PI / 2 + TAU * left); c.stroke();
+        c.fillStyle = hot; c.beginPath(); c.arc(x, y, 3.5 + Math.sin(g.t * 10) * 1, 0, TAU); c.fill();
+        c.font = '800 11px Oxanium, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'bottom';
+        c.lineWidth = 3; c.strokeStyle = 'rgba(6,8,14,0.85)'; c.strokeText(g.name, x, y - 18); c.fillStyle = hot; c.fillText(g.name, x, y - 18);
+        c.restore();
+        if (g.draw) g.draw(c);
+      } });
+    return g;
+  }
+
   /* ----------------------------------------------------------- motion */
   function dash(f, vx, vy, t) { f.dash = { t, vx, vy }; f.root.grounded = false; f.root.plat = null; }
   function leap(f, vx, vy) { f.root.vx = vx; f.root.vy = vy; f.root.grounded = false; f.root.plat = null; }
@@ -556,7 +586,7 @@ const Spells = (() => {
   return {
     bind, clear, add, define, has, cast, active, update, draw, reflect, eraseBolts, removeOwnedBy,
     foes, foesIn, nearest, hitCircle, hitSeg, hitOne, solidAt, groundBelow,
-    swipe, bolt, zone, after, vfx, dash, leap, pull, speedBuff, manifest, fields, timeScaleAt,
+    swipe, bolt, zone, after, vfx, dash, leap, pull, speedBuff, manifest, gimmick, fields, timeScaleAt,
     glow, drawOrb, drawSlash, drawClaws, feather, star, ring, trail, limb, bolt2d, ribbon, shed, impact,
     get K() { return K; }, get ents() { return ents; },
   };

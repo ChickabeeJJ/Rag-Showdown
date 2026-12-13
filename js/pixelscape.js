@@ -419,72 +419,125 @@ const Pixelscape = (() => {
     });
     glow(S, vx, vb - vh + 10, 200, [255, 120, 50], 0.6);
     land(S, volcano, { top: C('#4a1e22'), mid: C('#3a161c'), low: C('#2a1016'), sunX: vx + 1, tex: 0.08, rim: C('#ff8a4a'), rimW: 1, seed: 7 });
-    // lava flows, painted per pixel as a field over the cone's face (not drawn as lines): each flow
-    // wanders with low-frequency noise, swells and pinches, splits into braids lower down and fans out
-    // at the foot. Inside: white-hot core, orange body, dark cooling crust plates broken by glowing
-    // cracks, a black levee at the edges and a heat halo around it. Bright pixels are tagged to
-    // pulse downhill (tag 5).
+    // lava flows, painted per pixel over the cone's face the way real flows read at night: most of a
+    // flow is black cooling crust broken into plates (a Voronoi cell field stretched downslope) whose
+    // cracks glow hotter the fresher the lava; an open molten channel runs down the upper middle and
+    // crusts over in stretches; fresh breakouts glow at the flow fronts; the cone around is lit warm
+    // and steam lifts off the toes. Channel pixels slide downhill (tag 5); cracks flicker (tag 6).
     { const halfW = y => { let lo = 0, hi = vw; for (let it = 0; it < 18; it++) { const m = (lo + hi) / 2; if (volcano(vx + m) <= y) lo = m; else hi = m; } return lo; };
       const yTop = volcano(vx) - 2, yBot = vb - 6, hwRow = new Map();
-      // [start across the face, seed, how far down (fraction), splits at (fraction, or 0)]
-      const FL = [[-0.5, 3, 1.0, 0.45], [-0.12, 7, 0.62, 0], [0.22, 11, 0.86, 0.55], [0.6, 17, 0.97, 0.38]];
-      const center = (f, t) => f[0] * (0.35 + 0.65 * t) + (fbm1(t * 2.4 + f[1], 90 + f[1]) - 0.5) * 0.5 * t + (fbm1(t * 11 + f[1], 40 + f[1]) - 0.5) * 0.05;
-      const width = (f, t) => (0.022 + 0.055 * t * t) * (0.55 + fbm1(t * 5 + f[1] * 2, 120 + f[1]) * 1.1);
-      each(S, vx - vw, yTop - 6, vx + vw, yBot + 10, (i, j, x, y) => {
+      // Voronoi: [nearest, second nearest, cell id] in cell units
+      const cell = (X, Y, sd) => {
+        const xi = Math.floor(X), yi = Math.floor(Y); let f1 = 9, f2 = 9, id = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const cx = xi + dx, cy = yi + dy, h = hash2(cx, cy, sd);
+          const px = cx + 0.15 + 0.7 * h, py = cy + 0.15 + 0.7 * hash2(cx, cy, sd + 1);
+          const d = Math.hypot(px - X, py - Y);
+          if (d < f1) { f2 = f1; f1 = d; id = h; } else if (d < f2) f2 = d;
+        }
+        return [f1, f2, id];
+      };
+      // [start across the face, seed, how far down it reached (fraction), braid split at (fraction or 0), width]
+      const FL = [[-0.2, 3, 1.0, 0.56, 1.15], [-0.62, 7, 0.78, 0, 0.85], [0.34, 11, 0.96, 0.64, 1.0], [0.72, 17, 0.44, 0, 0.7]];
+      const center = (f, t) => f[0] * (0.3 + 0.7 * t) + (fbm1(t * 2.1 + f[1], 90 + f[1]) - 0.5) * 0.42 * t + (fbm1(t * 9 + f[1], 40 + f[1]) - 0.5) * 0.06 * t;
+      // widths are set in world units (so flows near the narrow summit stay broad and merge into one
+      // overflowing sheet instead of thinning to threads), then expressed across the face
+      const width = (f, t, hw) => f[4] * (16 + 52 * t) * (0.65 + fbm1(t * 4 + f[1] * 2, 120 + f[1]) * 0.8) * (1 + Math.max(0, t - 0.9) * 3) / hw;
+      const toes = [], id0 = x => fbm1(x * 0.004, 87);
+      each(S, vx - vw, yTop - 6, vx + vw, yBot + 12, (i, j, x, y) => {
         if (y < volcano(x) + 1) return;
         let hw = hwRow.get(j); if (hw == null) { hw = halfW(y); hwRow.set(j, hw); }
-        if (hw < 4) return;
+        if (hw < 3) return;
         const t = sat((y - yTop) / (yBot - yTop)), u = (x - vx) / hw;
-        const ragged = (fbm2(x * 0.05, y * 0.05, 77, 2) - 0.5) * 0.9;   // irregular, lumpy banks
-        let v = -9;
+        const ragged = (fbm2(x * 0.045, y * 0.03, 77, 3) - 0.5) * 0.8;   // lumpy, irregular margins
+        let v = -9, F = null, cu = 0;
         for (const f of FL) {
-          if (t > f[2]) { // the toe of a flow that stopped short: a rounded, cooling lobe
-            if (t > f[2] + 0.05) continue;
-          }
-          const c = center(f, Math.min(t, f[2])), w = width(f, t) * (t > f[2] ? 1 - (t - f[2]) / 0.05 : 1);
+          const over = t - f[2];
+          if (over > 0.06) continue;
+          // the toe of a flow that stopped short is a blunt, lobed front
+          const lobe = over > 0 ? Math.sqrt(1 - over / 0.06) * (0.75 + 0.5 * fbm1(u * 30 + f[1], 7)) : 1;
+          const c = center(f, Math.min(t, f[2])), w = width(f, Math.min(t, f[2]), hw) * lobe;
           if (w <= 0) continue;
-          if (f[3] && t > f[3]) { // braids: the flow parts around a rise and runs on as two
-            const sp = (t - f[3]) * 0.55 * (0.6 + fbm1(f[1], 5)), w2 = w * 0.7;
-            v = Math.max(v, 1 - Math.abs(u - (c - sp)) / w2 + ragged * 0.6, 1 - Math.abs(u - (c + sp * 0.8)) / (w2 * 0.85) + ragged * 0.6);
+          let vv = 1 - Math.abs(u - c) / w, cc = c;
+          if (f[3] && t > f[3]) { // braids: the flow parts around a rise and runs on as two arms
+            const sp = (t - f[3]) * 0.5 * (0.7 + fbm1(f[1], 5) * 0.6), w2 = w * 0.62;
+            const va = 1 - Math.abs(u - (c - sp)) / w2, vb2 = 1 - Math.abs(u - (c + sp * 0.85)) / (w2 * 0.9);
+            if (va > vv) { vv = va; cc = c - sp; } if (vb2 > vv) { vv = vb2; cc = c + sp * 0.85; }
           }
-          v = Math.max(v, 1 - Math.abs(u - c) / w + ragged * 0.6);
+          vv += ragged * 0.5;
+          if (vv > v) { v = vv; F = f; cu = (u - cc) / Math.max(w, 1e-3); }
         }
-        if (v < -1.6) return;
-        if (v <= 0) { S.add(i, j, [255, 70, 20], 0.3 * (1 + v / 1.6) ** 2 * (1 - t * 0.4)); return; }
-        if (v < 0.16) { S.put(i, j, C('#1c0808')); return; }                    // black levee
-        const heat = sat(v * 0.75 + (1 - t) * 0.55 - 0.15);
-        const crust = fbm2(x * 0.07, y * 0.045 - x * 0.01, 81, 3);
-        const crustT = 0.5 + heat * 0.22;
-        if (crust > crustT && v < 0.92) {                                          // cooling crust plates
-          const crack = crust - crustT < 0.018;
-          S.put(i, j, crack ? mix(C('#ff7a20'), C('#ffd070'), heat) : mix(C('#2a0e0c'), C('#5a1a10'), heat * 0.6));
-          if (crack) S.tag[j * S.w + i] = 5;
+        if (v < -1.8) return;
+        if (v <= 0) { // the cone around a flow, lit warm from below and scorched
+          const k = (1 + v / 1.8) ** 2;
+          S.add(i, j, [255, 74, 22], 0.26 * k * (1 - t * 0.3));
           return;
         }
-        const col = heat > 0.8 ? mix(C('#ffc860'), C('#fff4c8'), (heat - 0.8) / 0.2) : heat > 0.45 ? mix(C('#ff5414'), C('#ffc860'), (heat - 0.45) / 0.35) : mix(C('#8a1c0a'), C('#ff5414'), heat / 0.45);
-        S.put(i, j, col);
-        if (heat > 0.3) S.tag[j * S.w + i] = 5;
+        const X = x / PX, Y = y / PX;
+        const age = t / F[2];                                         // 0 at the vent, 1 at the front
+        const toe = smooth(0.9, 1.0, age) * (F[2] < 0.99 ? 1 : 0.4);    // fresh breakouts at the front
+        const hb = sat((1 - age) * 0.55 + toe * 0.45 + (t < 0.1 ? 0.35 : 0));
+        if (v < 0.12) { S.put(i, j, mix(C('#120606'), C('#2a0c0a'), hb * 0.6)); return; }   // the black levee
+        // the open channel: centred, meandering, crusted over in stretches (skylights where it shows)
+        const chW = 0.15 + 0.1 * (1 - age), chOff = (fbm1(t * 7 + F[1], 300 + F[1]) - 0.5) * 0.3;
+        const ch = 1 - Math.abs(cu - chOff) / chW;
+        const open = fbm1(t * 6.5 + F[1] * 3, 200 + F[1]) > 0.38 - (1 - age) * 0.25;
+        if (ch > 0 && age < 0.86 && open) {
+          const streak = fbm2(X * 0.35, Y * 0.045, 61 + F[1], 2);                       // flow lines run downslope
+          const h = sat(ch * 0.8 + (1 - age) * 0.25 + (streak - 0.5) * 1.1 - 0.05);
+          S.put(i, j, h > 0.88 ? mix(C('#ffd468'), C('#fff0c0'), (h - 0.88) / 0.12) : h > 0.42 ? mix(C('#ff6418'), C('#ffd468'), (h - 0.42) / 0.46) : mix(C('#a8260c'), C('#ff6418'), h / 0.42));
+          S.tag[j * S.w + i] = 5;
+          return;
+        }
+        // crust plates, stretched along the flow; cracks open wider and hotter on fresher lava
+        const wx = (fbm2(x * 0.03, y * 0.03, 85, 2) - 0.5) * 2.6, wy = (fbm2(x * 0.03 + 9, y * 0.03, 86, 2) - 0.5) * 2.6;   // warped, so plates aren't a honeycomb
+        const [f1, f2, id] = cell(X / (3.6 + id0(x) * 2.4) + wx, Y / 6.4 + wy, 400 + F[1]);
+        const e = f2 - f1, crackW = 0.05 + hb * 0.24 + (ch > -0.6 ? 0.05 : 0);
+        const lit = fbm2(x * 0.035, y * 0.03, 88, 2) > 0.62 - hb * 0.5;      // only stretches of the crack network still glow
+        if (e < crackW && !lit) { S.put(i, j, C('#0e0505')); return; }
+        if (e < crackW) {
+          const k = sat(hb * 1.1 + 0.15) * (1 - e / crackW * 0.6);
+          S.put(i, j, k > 0.62 ? mix(C('#ff8a26'), C('#ffd060'), (k - 0.62) / 0.38) : mix(C('#5a1206'), C('#ff8a26'), k / 0.62));
+          if (k > 0.25) S.tag[j * S.w + i] = 6;
+          return;
+        }
+        if (id < hb * hb * 0.3) {                                         // a plate that hasn't skinned over yet
+          const k = sat(1 - f1 * 1.3) * (0.5 + hb * 0.5);
+          S.put(i, j, mix(C('#9a240a'), C('#ff7a22'), k));
+          S.tag[j * S.w + i] = 6;
+          return;
+        }
+        // cold plate: near-black, each plate its own tone, a faint warm underglow near hot cracks
+        const tone = 0.25 + id * 0.45 + (1 - f1) * 0.15;
+        S.put(i, j, mix(mix(C('#140808'), C('#3c1610'), tone), C('#7a200c'), sat(hb - 0.35) * 0.5 * (1 - e)));
+        if (F && age > 0.97 && hash2(i, j, 33) < 0.004) toes.push([x, y]);
       });
-      // the crater brims over: a glowing lip
-      glow(S, vx, yTop + 4, 70, [255, 140, 50], 0.5);
-      // where the flows meet the plain they pool and spread into a smoky, glowing apron
-      each(S, vx - vw, yBot - 24, vx + vw, yBot + 16, (i, j, x, y) => {
-        const n = fbm2(x * 0.02, y * 0.08, 93, 3), d = (y - (yBot - 4)) / 14;
-        if (Math.abs(d) > 1 || n < 0.55) return;
-        const k = (n - 0.55) / 0.45 * (1 - Math.abs(d));
-        if (k > 0.18) { S.put(i, j, mix(C('#5a1a10'), C('#ff7a28'), sat(k * 1.6))); if (k > 0.35) S.tag[j * S.w + i] = 5; }
-        else S.add(i, j, [255, 80, 20], k * 1.4);
+      // the crater brims over: a glowing lip and a low fountain of spatter
+      glow(S, vx, yTop + 4, 80, [255, 140, 50], 0.55);
+      for (let q = 0; q < 26; q++) { const a = -Math.PI / 2 + (hash(q, 41) - 0.5) * 1.4, r = 6 + hash(q, 42) * 34; S.putW(vx + Math.cos(a) * r, yTop + 2 + Math.sin(a) * r * 0.9, hash(q, 43) < 0.5 ? C('#ffd468') : C('#ff7a22')); }
+      // steam lifting off the hot fronts
+      for (const [tx, ty] of toes.slice(0, 6)) each(S, tx - 30, ty - 110, tx + 50, ty, (i, j, x, y) => {
+        const k = (ty - y) / 110, cx = tx + k * 30 + Math.sin(k * 5) * 6, d = 1 - Math.abs(x - cx) / (6 + k * 18);
+        if (d <= 0) return;
+        const n = fbm2(x * 0.05, y * 0.04, 97, 3);
+        if (n + d * 0.5 > 0.85) S.add(i, j, [210, 170, 160], 0.1 * (1 - k));
       }); }
     const steppe = x => H * 0.68 - ridged1(x * 0.0025, 19, 3) * 110;
     land(S, steppe, { top: C('#3a1a1e'), mid: C('#2c1418'), low: C('#1e0c10'), sunX: sx, tex: 0.1, rim: C('#ff7a3a'), seed: 19, litK: 3 });
-    // glowing seams through the steppe: a few long, smooth fissures (low-frequency, two-octave noise,
-    // so the lines run in calm curves instead of scribbling), each a bright core with a soft halo
+    // the steppe floor is an old lava field: big crust plates whose seams still glow faintly in patches
     each(S, S.x0, H * 0.5, S.x0 + S.w * PX, H, (i, j, x, y) => {
       if (y < steppe(x) + 10) return;
-      const n = fbm2(x * 0.0055, y * 0.011, 29, 2);
-      const d = Math.abs(n - 0.5);
-      if (d < 0.006) S.put(i, j, C('#ffa048'));
-      else if (d < 0.02) S.add(i, j, [255, 80, 20], 0.26 * (1 - (d - 0.006) / 0.014));
+      const m = fbm2(x * 0.004, y * 0.008, 29, 2);
+      if (m < 0.6) return;
+      const X = x / PX / 11, Y = y / PX / 4.5, xi = Math.floor(X), yi = Math.floor(Y);
+      let f1 = 9, f2 = 9;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const cx = xi + dx, cy = yi + dy, d = Math.hypot(cx + hash2(cx, cy, 501) - X, cy + hash2(cx, cy, 502) - Y);
+        if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+      }
+      const e = f2 - f1, k = sat((m - 0.6) * 4) * smooth(0.3, 0.7, fbm2(x * 0.02, y * 0.02, 89, 2));   // only broken stretches glow
+      if (e < 0.04 && k > 0.05) { S.put(i, j, mix(C('#3a0e08'), C('#e8641c'), k)); if (k > 0.55) S.tag[j * S.w + i] = 6; }
+      else if (e < 0.12) S.add(i, j, [255, 80, 20], 0.12 * k * (1 - (e - 0.04) / 0.08));
     });
     // the lava river and its glow
     // the lava river: banks that swell and pinch, dark crust floes riding the current, glowing seams
@@ -1062,7 +1115,7 @@ const Pixelscape = (() => {
       if (!t) continue;
       idx[q] = (j - j0) * bw + (i - i0); typ[q] = t;
       base[q * 3] = D[k * 4]; base[q * 3 + 1] = D[k * 4 + 1]; base[q * 3 + 2] = D[k * 4 + 2];
-      ph[q] = t === 4 ? hash2(i >> 3, j >> 3, 61) : t === 5 ? hash2(i >> 2, 0, 71) * 0.3 : hash2(i, j, 59);
+      ph[q] = t === 4 ? hash2(i >> 3, j >> 3, 61) : t === 5 ? hash2(i >> 2, 0, 71) * 0.3 : t === 6 ? hash2(i >> 2, j >> 2, 63) : hash2(i, j, 59);
       q++;
     }
     const ov = document.createElement('canvas'); ov.width = bw; ov.height = bh;
@@ -1081,6 +1134,7 @@ const Pixelscape = (() => {
         case 1: s = Math.sin(tt * 1.7 + A.ph[q] * 40); m = s > 0.82 ? 1.45 : s < -0.85 ? (A.calm ? 1 : 0.5) : 1; break;   // calm skies only brighten, never blink off
         case 2: s = Math.sin(i * 0.33 + j * 0.21 - tt * 5); m = s > 0.45 ? 1.25 : s < -0.55 ? 0.78 : 1; break;
         case 5: s = Math.sin(j * 0.42 - tt * 6.5 + A.ph[q] * 6.28 + i * 0.07); m = s > 0.62 ? 1.28 : s < -0.7 ? 0.8 : 1; break;   // lava sliding downhill
+        case 6: s = Math.sin(tt * 2.1 + A.ph[q] * 37); m = s > 0.74 ? 1.22 : s < -0.82 ? 0.84 : 1; break;   // crust cracks breathing
         case 3: m = (i + j * 2 + f) % 9 < 2 ? 1.4 : (i + j * 2 + f) % 9 === 4 ? 0.85 : 1; break;
         case 4: s = Math.sin(tt * 1.4 - i * 0.045 - j * 0.03); m = s > 0.8 ? 1.3 : s > 0.6 ? 1.12 : 1; break;   // a glint sweeping across
       }

@@ -535,6 +535,9 @@ const Game = (() => {
     breakFoe: t => breakFoe(t),
     nearestIsland: x => nearestIsland(x),
     state: () => state,
+    kill: (t, a) => { if (t && t.alive && !t.decor) { const c = t.center(); kill(t, a, Math.sign(c.x - (a ? a.root.x : c.x)) * 400 || 400, -400, P.PELVIS); } },
+    gems: (n, x, y) => grantEssence(n, x, y),
+    lowGrav: () => (run && run.twist === 'lowgrav' ? LOWGRAV : 1),
   };
   const usesEnergy = f => !!(f && (f.isPlayer || (f.ai && f.ai.rival)) && state === 'play');
   function gainEnergy(f, n) {
@@ -1083,6 +1086,7 @@ const Game = (() => {
       f.root.vx += f.facing * (fin ? 360 : st === 1 ? 240 : 170);
       if (fin) { const h = f.hand(); fx.ring(h.x, h.y, '#ffffff', 40, 0.16, 3); }
     }
+    if (f.gim && f.gim.cast && mv.slot !== 'ult') f.gim.cast(mv, act);
     if (mv.kind === 'spell') { Spells.cast(f, mv, act); return; }
     if (mv.kind === 'foe') { foeFire(f, mv, act); return; }
     switch (mv.kind) {
@@ -1810,6 +1814,14 @@ const Game = (() => {
   /* ------------------------------------------------------------- hits */
   // Spirit Rupture: the Unleash's marks burst in a spirit-coloured detonation once the barrage stops.
   // Rewards landing every hit of an Unleash (stacks scale the burst) and gives each one a clean final beat.
+  // an Unleash gimmick: a timed rule left on its caster (Spells.gimmick); it ends on time, on death or
+  // when the fight is over, and always runs its end() so anything it changed is put back
+  function gimTick(f, dt) {
+    const g = f.gim;
+    g.t += dt;
+    if (g.tick && f.alive) g.tick(dt);
+    if (f.gim === g && (g.t >= g.life || !f.alive || f.gone || (state !== 'play' && state !== 'won'))) { f.gim = null; if (g.end) g.end(); }
+  }
   function ruptureTick(t) {
     const m = t.ultMark;
     if (!m.by || m.by.gone) { t.ultMark = null; return; }
@@ -2079,8 +2091,10 @@ const Game = (() => {
     if (t.isPlayer) { if (isMe(t)) { hurtFlash = Math.min(1, hurtFlash + 0.5); Sfx.hurt(); } if (run) run.dmgTaken += dmg; }
     if (att && isMe(att) && enemyTarget && !o.quiet) addCombo();
     if (att && att.isPlayer && run) run.hits++;
+    // Unleash gimmicks: the caster's timed rule reacts to every hit it lands (gimmick hits don't re-trigger it)
+    if (att && att !== t && att.gim && att.gim.hit && dmg > 0 && !o.gimSrc && !o.rupture) att.gim.hit(t, o, dmg);
 
-    if (dead) kill(t, att, kx, ky, o.idx);
+    if (dead || (t.hp <= 0 && t.alive)) kill(t, att, kx, ky, o.idx);
   }
 
   // camera language per kind of hit: basic links get a small punch that grows through the chain,
@@ -2151,6 +2165,7 @@ const Game = (() => {
     if (t.decor) return;
     if (t.mode === 'dead' && !ringout) return;
     if (online && t.human) { onlineDown(t, kx, ky, idx, !!ringout); return; }
+    if (t.gim && t.gim.lethal && state === 'play' && !ringout && t.gim.lethal()) return;   // an Unleash gimmick cheats death
     if (t.isPlayer && t.secondLife > 0 && state === 'play' && !ringout) { secondLife(t); return; }
     if (t.isPlayer && run && run.feather && state === 'play') { useFeather(t); return; }
     t.die(kx, ky, idx);
@@ -2206,6 +2221,7 @@ const Game = (() => {
         for (const e of aliveEnemies()) { const ec = e.center(); e.die(0, -300, P.PELVIS); fx.burst(ec.x, ec.y, e.accent, 18, 300); fx.ring(ec.x, ec.y, e.accent, 90, 0.45, 8); }
       }
     }
+    if (att && att.gim && att.gim.kill && att !== t) att.gim.kill(t, ringout);
     hooks.onKill && hooks.onKill(t, ringout);
     if (state === 'play' && aliveEnemies().length === 0 && spawns.length === 0) waveCleared();
   }
@@ -5659,7 +5675,7 @@ const Game = (() => {
   }
 
   // snapshot: everything in the two tamers that steers the simulation, plus the clocks
-  const SNAP_RESET = ['ward', 'action', 'tether', 'engulf', 'zip', 'burrow', 'sling', 'puppet', 'vineSwing', 'basicVar', 'dash', 'stopOwner', 'mark', 'spikeBy', 'boundBy', 'link', 'hist'];
+  const SNAP_RESET = ['gim', 'ward', 'action', 'tether', 'engulf', 'zip', 'burrow', 'sling', 'puppet', 'vineSwing', 'basicVar', 'dash', 'stopOwner', 'mark', 'spikeBy', 'boundBy', 'link', 'hist'];
   const enc = v => (typeof v === 'number' && !isFinite(v) ? (v > 0 ? 'Inf' : v < 0 ? '-Inf' : 'NaN') : v);
   const dec = v => (v === 'Inf' ? Infinity : v === '-Inf' ? -Infinity : v === 'NaN' ? NaN : v);
   function snapFighter(f) {
@@ -5802,6 +5818,8 @@ const Game = (() => {
       if (endTimer <= 0) { const won = state === 'won'; state = 'done'; finish(won); }
     }
     if (state === 'idle') demoTick(realDt);
+    // the training ground keeps the Unleash charged so every ultimate can be tried back to back
+    if (mode === 'test' && player && state === 'play' && !player.action) player.bond = BOND_MAX;
     if (mode === 'test' && dummyTimer > 0 && state === 'play') {
       dummyTimer -= realDt;
       if (dummyTimer <= 0) { const d = spawnTestDummy(); fx.ring(d.center().x, d.center().y, '#ece6da', 90, 0.4, 8); Sfx.portal(); }
@@ -5884,6 +5902,7 @@ const Game = (() => {
       if (f.tagCd > 0) f.tagCd -= dt;
       if (!f.isPlayer) f.comboT = Math.max(0, (f.comboT || 0) - dt);
       if (f.ultMark) ruptureTick(f);
+      if (f.gim) gimTick(f, dt);
       if (f.energy != null) { wardTick(f, dt); spiritFrenzyTick(f, dt); if (state === 'play' && !f.ward && !(f.spiritFrenzyT > 0)) gainEnergy(f, (f.energyRegen || 1.6) * dt); }
       stepTick(f, dt);
       if (f.guardT > 0) f.guardT -= dt;
@@ -6296,7 +6315,7 @@ const Game = (() => {
     const g = f.ghosts || (f.ghosts = []);
     if (on && f.alive && time - (f.ghostAt || 0) > 0.028) {
       f.ghostAt = time;
-      g.push({ t: time, p: f.pts.map(q => [q.x, q.y]), col: AURA[f.el] || f.accent || '#ffffff' });
+      g.push({ t: time, p: f.pts.map(q => [q.x, q.y]), col: AURA[f.el] || f.accent || '#ffffff', m: swing && mv.slot === 'main' ? 0.62 : 1 });
       if (g.length > 6) g.shift();
     }
     while (g.length && time - g[0].t > GHOST_LIFE) g.shift();
@@ -6309,7 +6328,7 @@ const Game = (() => {
     for (const q of g) {
       const k = 1 - (time - q.t) / GHOST_LIFE;
       if (k <= 0) continue;
-      c.globalAlpha = 0.3 * k * k; c.strokeStyle = q.col; c.fillStyle = q.col; c.lineWidth = 10 * f.s;
+      c.globalAlpha = 0.3 * (q.m || 1) * k * k; c.strokeStyle = q.col; c.fillStyle = q.col; c.lineWidth = 10 * f.s;
       c.beginPath();
       for (const [a, b] of SEGS) { c.moveTo(q.p[a][0], q.p[a][1]); c.lineTo(q.p[b][0], q.p[b][1]); }
       c.stroke();
@@ -6625,7 +6644,7 @@ const Game = (() => {
       for (let i = 1; i < n - off; i++) {
         const k = i / (n - 1), k0 = (i - 1) / (n - 1);
         const [ax, ay] = inner(i - 1, k0), [bx, by] = inner(i, k);
-        c.globalAlpha = fade * ea * Math.pow(k, 1.6) * (L.dark ? 0.75 : 0.55);
+        c.globalAlpha = fade * ea * Math.pow(k, 1.6) * (L.dark ? 0.7 : 0.44);
         c.fillStyle = L.body;
         c.beginPath(); c.moveTo(tr[i - 1].x, tr[i - 1].y); c.lineTo(tr[i].x, tr[i].y); c.lineTo(bx, by); c.lineTo(ax, ay); c.closePath(); c.fill();
       }
@@ -6642,7 +6661,7 @@ const Game = (() => {
     // a soft bloom at the blade's head while it is cutting
     if (u <= 1) {
       const h = tr[n - 1];
-      c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.55 * fade;
+      c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4 * fade;
       Glow.draw(c, L.edge, h.x, h.y, (finisher ? 34 : 24) * f.s, 1);
     }
     c.restore();
@@ -6683,7 +6702,7 @@ const Game = (() => {
       const x0 = tipX - dx * (20 * f.s) + nx * o, y0 = tipY - dy * (20 * f.s) + ny * o;
       c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 - dx * l, y0 - dy * l); c.stroke();
     }
-    c.globalAlpha = fade * 0.6; Glow.draw(c, L.edge, tipX, tipY, (heavy ? 30 : 20) * f.s, 1);
+    c.globalAlpha = fade * 0.42; Glow.draw(c, L.edge, tipX, tipY, (heavy ? 26 : 17) * f.s, 1);
     c.restore();
   }
 

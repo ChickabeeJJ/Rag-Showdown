@@ -667,30 +667,21 @@ const UI = (() => {
   }
 
   /* -------------------------------------------------------------- rift */
+  // The Rift button drops straight into a dive. Only a suspended run asks first: continue it or start over.
   function openRift() {
     const R = Save.data.rift, sv = Game.riftSave;
-    const rules = [
-      ['rift', 'FLOOR BY FLOOR', 'Each floor is a short fight in a random realm. Foes get tougher, faster and smarter the deeper you go.'],
-      ['gem', 'PICK A RELIC', 'Clearing a floor heals you a little and offers three relics. Keep one: they stack for the whole run.'],
-      ['crown', 'TAMERS AND SPIRITS', 'Every 5th floor a rogue tamer waits, built like you. Every 10th, a Great Spirit.'],
-      ['skull', 'ONE LIFE', 'Fall or run out of health and the run ends. Gems are paid for every floor you clear.'],
-    ];
-    modal(`<div class="rift-intro">
-        <div class="ri-head"><span class="ri-ic">${ic('rift')}</span><div><small>ROGUELITE DIVE</small><h2>THE RIFT</h2></div><div class="ri-best"><small>BEST</small><b>FLOOR ${R.best}</b></div></div>
-        <div class="ri-rules">${rules.map(([i, t, p]) => `<div class="ol">${ic(i)}<div><b>${t}</b><p>${p}</p></div></div>`).join('')}</div>
-        ${sv ? `<div class="ri-saved ol"><span class="ri-ic">${ic('rift')}</span><div><small>RUN IN PROGRESS</small><b>FLOOR ${sv.rift.floor} · ${Math.round(sv.p.hp)} HP · ${sv.rift.relics.length} RELIC${sv.rift.relics.length === 1 ? '' : 'S'}</b></div></div>` : ''}
-        <div class="actions">${sv
-          ? `<button class="btn" id="riNew"><b>NEW RUN</b></button><button class="btn primary" id="riCont">${ic('play')}<b>CONTINUE</b></button>`
-          : `<button class="btn" id="riLo"><b>LOADOUT</b></button><button class="btn primary" id="riGo">${ic('play')}<b>DIVE IN</b></button>`}</div>
+    if (!sv) { closeModal(); barWipe(() => launch({ mode: 'rift' })); return; }
+    modal(`<div class="rift-intro rift-cont">
+        <div class="ri-head"><span class="ri-ic">${ic('rift')}</span><div><small>THE RIFT · BEST FLOOR ${R.best}</small><h2>CONTINUE PREVIOUS RUN?</h2></div></div>
+        <div class="ri-saved ol"><span class="ri-ic">${ic('rift')}</span><div><small>RUN IN PROGRESS</small><b>FLOOR ${sv.rift.floor} · ${Math.round(sv.p.hp)} HP · ${sv.rift.relics.length} RELIC${sv.rift.relics.length === 1 ? '' : 'S'}</b></div></div>
+        <div class="actions"><button class="btn" id="riNew"><b>NEW RUN</b></button><button class="btn primary" id="riCont">${ic('play')}<b>CONTINUE</b></button></div>
       </div>`, sh => {
       Icons.hydrate(sh);
-      const lo = sh.querySelector('#riLo'), go = sh.querySelector('#riGo'), cont = sh.querySelector('#riCont'), nw = sh.querySelector('#riNew');
-      if (lo) lo.onclick = () => { Sfx.click(); openLoadout(() => openRift()); };
-      if (go) go.onclick = () => { Sfx.click(); closeModal(); barWipe(() => launch({ mode: 'rift' })); };
-      if (cont) cont.onclick = () => { Sfx.click(); closeModal(); barWipe(() => resumeRift()); };
-      if (nw) nw.onclick = () => {
+      const cont = sh.querySelector('#riCont'), nw = sh.querySelector('#riNew');
+      cont.onclick = () => { Sfx.click(); closeModal(); barWipe(() => resumeRift()); };
+      nw.onclick = () => {
         Sfx.click();
-        if (nw.dataset.armed) { Save.data.riftRun = null; Save.save(); refreshHome(); openRift(); return; }
+        if (nw.dataset.armed) { Save.data.riftRun = null; Save.save(); refreshHome(); closeModal(); barWipe(() => launch({ mode: 'rift' })); return; }
         nw.dataset.armed = 1; nw.classList.add('danger'); nw.querySelector('b').textContent = 'ABANDON FLOOR ' + sv.rift.floor + '?';
       };
     }, 'rift');
