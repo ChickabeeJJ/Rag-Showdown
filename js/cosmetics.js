@@ -261,11 +261,11 @@ const Cosmetics = (() => {
       ctx.save(); ctx.beginPath();
       for (let i = 1; i < P.length; i++) Looks.capsule(ctx, { x: P[i - 1][0], y: P[i - 1][1] }, { x: P[i][0], y: P[i][1] }, W0 / 2);
       ctx.clip();
-      for (let pass = 1; pass < 6; pass++) {
+      for (let pass = 1; pass <= (typeof Fighter !== 'undefined' ? Fighter.PASSES : 5); pass++) {
         for (let i = 1; i < P.length; i++) {
           if (typeof Fighter !== 'undefined') Fighter.limbPass(ctx, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], W0, col, lx, ly, pass);
         }
-        if (pass === 2 && hasLooks && q.roles.length) Looks.mark(ctx, P.map(v => ({ x: v[0], y: v[1] })), W0, q.roles[0] === 'torso' ? 'torso' : 'limb', el, u, q.back);
+        if (pass === (typeof Fighter !== 'undefined' ? Fighter.BASE_PASS : 2) && hasLooks && q.roles.length) Looks.mark(ctx, P.map(v => ({ x: v[0], y: v[1] })), W0, q.roles[0] === 'torso' ? 'torso' : 'limb', el, u, q.back);
       }
       ctx.restore();
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';

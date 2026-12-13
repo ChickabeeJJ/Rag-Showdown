@@ -994,24 +994,9 @@ const UI = (() => {
     const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div><div><b>${res.unleashes || 0}</b><small>UNLEASHES</small></div></div>
       <div class="medals">${grade ? `<span class="grade g${grade}"><b>${grade}</b><small>GRADE</small></span>` : ''}${medal('ward', res.parries, 'PERFECT WARDS')}${medal('dash', res.steps, 'PERFECT STEPS')}${medal('crush', res.breaks, 'BREAKS')}${medal('heal', res.purified, 'PURIFIED')}</div>`;
     const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} ${res.mode === 'rift' ? 'DEPTH' : 'CLEAR'} BONUS</small>` : ''}</div>`;
-    const bonusOffer = (Platform.rewardedAvailable && res.essence > 0 && !res.doubled)
-      ? `<button class="btn" id="rBonus">${ic('gem', 'gem')}<b>2× GEMS · AD (+${res.essence})</b></button>` : '';
-    const bindBonus = s => {
-      const bb = s.querySelector('#rBonus');
-      if (!bb) return;
-      bb.onclick = () => {
-        Sfx.click(); bb.disabled = true; bb.classList.add('is-off');
-        Platform.rewarded(ok => {
-          if (!ok) { bb.disabled = false; bb.classList.remove('is-off'); toast('NO AD AVAILABLE RIGHT NOW'); return; }
-          const extra = res.essence;
-          Save.data.essence += extra; Save.save();
-          res.doubled = true;
-          document.querySelectorAll('.essence-val').forEach(el => { el.textContent = fmt(Save.data.essence); });
-          const pn = $('payoutNum'); if (pn) pn.textContent = '+' + (res.essence * 2);
-          bb.remove(); Sfx.unlock(); toast(`+${extra} BONUS GEMS!`);
-        });
-      };
-    };
+    // no ads anywhere: no ad-for-reward offers
+    const bonusOffer = '';
+    const bindBonus = () => {};
     if (res.mode === 'rift') {
       const relics = res.relics.length ? `<div class="rp-owned center">${res.relics.map(id => RELIC_BY_ID[id]).map(r => `<span class="relic-chip sm" style="--c:${RARITY_COL[r.rarity]}" title="${r.name}">${ic(r.icon)}</span>`).join('')}</div>` : '';
       modal(`
@@ -1137,16 +1122,14 @@ const UI = (() => {
   const MOUSE = '<svg class="mouse" viewBox="0 0 26 36"><rect x="2" y="2" width="22" height="32" rx="11" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 2.6V15H2.6v-2A10.4 10.4 0 0 1 13 2.6z" fill="var(--acc)"/><path d="M13 3v12M2.5 15h21" stroke="currentColor" stroke-width="2"/></svg>';
   const GOAL = '<svg class="goal" viewBox="0 0 80 44"><g fill="#8fd46b"><rect x="2" y="22" width="9" height="9"/><rect x="12" y="22" width="9" height="9"/><rect x="22" y="22" width="9" height="9"/><rect x="32" y="22" width="9" height="9"/></g><g fill="#6b5848"><rect x="12" y="32" width="9" height="9"/><rect x="22" y="32" width="9" height="9"/></g><g stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"><circle cx="14" cy="5" r="3.2" fill="#fff"/><path d="M14 8v7M14 15l-3 6M14 15l3 6M14 11l6-2"/></g><g stroke="#ff5a6a" stroke-width="3" stroke-linecap="round" fill="none"><circle cx="58" cy="14" r="3.2" fill="#ff5a6a"/><path d="M56 17l-4 6M52 23l-5 3M52 23l1 6M55 19l5-4"/></g><path d="M66 20q10 6 8 20" stroke="#fff" stroke-width="2.4" fill="none" stroke-dasharray="3 3"/><path d="M69 37l5 5 4-6" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>';
   const JOY = '<svg class="joyv" viewBox="0 0 64 44"><circle cx="32" cy="22" r="19" fill="rgba(255,255,255,.08)" stroke="currentColor" stroke-width="2.4"/><circle class="k" cx="32" cy="22" r="9" fill="var(--acc)"/><path d="M8 22H2m4-4-4 4 4 4M56 22h6m-4-4 4 4-4 4" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // four quick steps; Step, Ward and Unleash are taught later by one-time tips in the first fights
   const TUT = [
-    { label: 'MOVE', key: () => cap(key('KeyA')) + cap(key('KeyD')), touchKey: () => JOY, focus: '.joy', done: t => t.moved > 0 },
-    { label: 'DOUBLE JUMP', key: () => cap('SPACE') + cap('SPACE'), focus: '.orb-jump', icon: 'up', done: t => t.jumped >= 2 },
-    { label: 'HIT THE DUMMY', key: () => MOUSE, focus: '.orb-main', icon: 'palm', count: t => `${Math.min(3, t.hits)}/3`, done: t => t.hits >= 3 },
+    { label: 'MOVE & JUMP', key: () => cap(key('KeyA')) + cap(key('KeyD')) + cap('SPACE'), touchKey: () => JOY, focus: '.joy, .orb-jump', done: t => t.moved > 0.25 && t.jumped >= 1 },
+    { label: 'HIT THE DUMMY', key: () => MOUSE, focus: '.orb-main', icon: 'palm', count: t => `${Math.min(2, t.hits)}/2`, done: t => t.hits >= 2 },
     { label: 'CAST A SPELL', key: () => cap(KEYS[1]) + cap(KEYS[2]), focus: '.orb-p1, .orb-p2', icon: 'burst', done: t => t.powers >= 1 },
-    { label: 'SPIRIT STEP (DASH)', key: () => cap('SHIFT'), focus: '.orb-step', icon: 'dash', done: t => (t.steps || 0) >= 1 },
-    { label: 'HOLD TO WARD', key: () => cap('F') + '<span class="tut-or">OR</span>' + MOUSE.replace('M13 2.6V15H2.6v-2A10.4 10.4 0 0 1 13 2.6z', 'M13 2.6V15h10.4v-2A10.4 10.4 0 0 0 13 2.6z'), focus: '.orb-ward', icon: 'ward', done: t => (t.wards || 0) >= 1 },
-    { label: 'UNLEASH YOUR SPIRIT', key: () => cap('R'), focus: '.orb-ult', icon: 'star', prep: () => { const p = Game.dev.player(); if (p) p.bond = p.bondMax || 100; }, done: t => (t.unleashes || 0) >= 1 },
-    { label: 'KNOCK THE DUMMY OFF', key: () => GOAL, touchKey: () => GOAL, done: t => (t.ringouts || 0) >= 1 },
+    { label: 'KNOCK THE DUMMY OFF', key: () => GOAL, touchKey: () => GOAL, prep: () => { const p = Game.dev.player(); if (p) p.bond = p.bondMax || 100; }, done: t => (t.ringouts || 0) >= 1 },
   ];
+
   let tutIdx = 0, tutLast = 0, tutWait = 0;
   function startTutorial() {
     lastStart = { mode: 'tutorial' };
@@ -1194,7 +1177,7 @@ const UI = (() => {
         setTimeout(endTutorial, 1300);
         return;
       }
-      tutWait = 0.55;
+      tutWait = 0.3;
     }
   }
   function endTutorial() {
@@ -1513,8 +1496,10 @@ const UI = (() => {
     if (!d.net || typeof d.net !== 'object') d.net = {};
     const cgName = Platform.user && cleanName(Platform.user.username);
     if (cgName) return cgName;
-    if (!d.net.name) { d.net.name = 'Tamer-' + String(1000 + Math.floor(Math.random() * 9000)); Save.save(); }
-    return d.net.name;
+    // no custom names: the CrazyGames username when signed in, otherwise a fixed Guest number
+    if (!/^Guest\d{4}$/.test(d.net.guest || '')) { d.net.guest = 'Guest' + String(1000 + Math.floor(Math.random() * 9000)); Save.save(); }
+    if (d.net.name) { delete d.net.name; Save.save(); }
+    return d.net.guest;
   };
   function netProfile() {
     const d = Save.data, own = Save.unlockedElements().map(e => e.id);
@@ -1526,11 +1511,11 @@ const UI = (() => {
     if (Platform.isOfflineMode) { toast('ONLINE 1V1 IS UNAVAILABLE IN OFFLINE MODE'); return; }
     if (!Net.available()) { modal(`<h2>ONLINE 1V1</h2><p class="tip">This browser can't make the direct connections online duels need. Try an up-to-date Chrome, Edge, Firefox or Safari.</p><div class="actions"><button class="btn primary" id="oClose"><b>OK</b></button></div>`, s => { s.querySelector('#oClose').onclick = () => { Sfx.click(); closeModal(); }; }); return; }
     const P = netProfile(), own = Save.unlockedElements();
-    const lockName = Platform.disableChat || !!(Platform.user && Platform.user.username);
+    const cgUser = !!(Platform.user && Platform.user.username);
     modal(`
       <h2>ONLINE 1V1</h2>
       <p class="sub">LIVE DUEL · BEST OF 3 · NO UPGRADES, EVEN FOOTING</p>
-      <label class="on-field"><small>YOUR NAME${lockName ? ' <em>PLATFORM</em>' : ''}</small><input id="oName" maxlength="16" autocomplete="off" spellcheck="false" value="${P.name.replace(/"/g, '')}" ${lockName ? 'readonly' : ''}></label>
+      <div class="on-field"><small>PLAYING AS${cgUser ? ' <em>CRAZYGAMES</em>' : ''}</small><div class="on-name" id="oName">${P.name.replace(/[<>&"]/g, '')}</div></div>
       <div class="on-field"><small>YOUR SPIRIT <em id="oSpName">${ELEMENT_BY_ID[P.spirit].name.toUpperCase()}</em></small>
         <div class="on-spirits" id="oSpirits">${own.map(e => `<button class="on-sp${e.id === P.spirit ? ' on' : ''}" data-id="${e.id}" title="${e.name}" style="--c:${e.color}">${hex(e.id)}</button>`).join('')}</div></div>
       <div class="on-actions">
@@ -1542,12 +1527,7 @@ const UI = (() => {
       </div>
       <p class="on-note">Matches connect you directly to your opponent's browser. <button class="linkish" id="oPriv">Privacy</button></p>
       <div class="actions"><button class="btn ghost" id="oBack"><b>BACK</b></button></div>`, s => {
-      const save = () => {
-        if (lockName) return;
-        const d = Save.data; d.net = d.net || {};
-        d.net.name = cleanName(s.querySelector('#oName').value) || d.net.name; Save.save();
-      };
-      s.querySelector('#oName').onchange = save;
+      const save = () => {};
       s.querySelectorAll('.on-sp').forEach(b => b.onclick = () => {
         Sfx.click();
         s.querySelectorAll('.on-sp').forEach(x => x.classList.toggle('on', x === b));
@@ -1880,6 +1860,17 @@ const UI = (() => {
     Net.on('lost', () => onNetLost());
     Game.hooks.onRhythm = (mv, o = {}) => Rhythm.start(mv, pct => Game.endRhythm(pct, o.owner), o);
     Game.hooks.onBoss = e => banner(e.ai.boss.name.toUpperCase(), 'boss');
+    // the moves the short tutorial skips are taught once, in the first fights, when they matter
+    const tip = (id, text) => {
+      if (Game.mode !== 'stage') return;
+      const T = Save.data.tips || (Save.data.tips = {});
+      if (T[id]) return;
+      T[id] = 1; Save.save();
+      setTimeout(() => toast(text), 400);
+    };
+    const touchUI = () => document.body.classList.contains('touch');
+    Game.hooks.onBondFull = () => tip('unleash', touchUI() ? 'UNLEASH READY: TAP THE STAR' : 'UNLEASH READY: PRESS R');
+    Game.hooks.onThreat = () => tip('dodge', touchUI() ? 'FOE WINDING UP: TAP STEP OR HOLD WARD' : 'FOE WINDING UP: SHIFT TO STEP, HOLD F TO WARD');
     Game.hooks.onToast = (t, big) => (big ? banner(t.toUpperCase()) : toast(t.toUpperCase()));
     Game.hooks.onWave = (i, n, boss) => { if (!boss && (Game.mode === 'stage' || Game.mode === 'rift') && i > 0) banner(i === n - 1 ? 'FINAL WAVE' : `WAVE ${i + 1}`); };
     Game.hooks.onKill = (e, ringout) => { if (ringout) toast('RING OUT! +2'); };

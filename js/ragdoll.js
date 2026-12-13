@@ -36,6 +36,8 @@ class Fighter {
   // the world-space point light comes from (the realm's sun), and the realm's rim-light tint
   static SUN = { x: 1200, y: 200, rim: '#ffd7a0' };
   static _ramps = new Map();
+  static PASSES = 8;   // limbPass bands, darkest-wide first; the base tone is pass 4
+  static BASE_PASS = 4;
   // a 3-step ramp for a body colour: shadows shift cool, highlights warm, rim in realm light
   static ramp(col) {
     const key = col + Fighter.SUN.rim;
@@ -43,8 +45,11 @@ class Fighter {
     if (!R) {
       // a soft, luminous hue-shifted ramp: gentle cool shadows (never harsh dark), warm highlights,
       // and a bright reflected bounce picking up the realm's rim light on the shadow side
-      const dark = mixHex(col, '#46507d', 0.22);
-      R = { dark, core: mixHex(col, '#384068', 0.30), half: mixHex(col, '#646e99', 0.11), hi: mixHex(col, '#fff6e0', 0.45),
+      // graduated: every band sits only a small step from its neighbour, so the form turns
+      // smoothly from the lit edge to the shadow side instead of jumping between three tones
+      const dark = mixHex(col, '#46507d', 0.22), half = mixHex(col, '#646e99', 0.11), hi = mixHex(col, '#fff6e0', 0.45);
+      R = { dark, core: mixHex(col, '#3e466f', 0.26), half, hi,
+        q1: mixHex(dark, half, 0.5), q2: mixHex(half, col, 0.5), q3: mixHex(col, hi, 0.4),
         rim: mixHex(col, Fighter.SUN.rim, 0.7), bounce: mixHex(dark, Fighter.SUN.rim, 0.44) };
       if (Fighter._ramps.size > 400) Fighter._ramps.clear();
       Fighter._ramps.set(key, R);
@@ -59,14 +64,19 @@ class Fighter {
     if (nx * lx + ny * ly < 0) { nx = -nx; ny = -ny; }
     const R = Fighter.ramp(col);
     let c, wd, o, t0 = 0, t1 = 1;
-    if (pass === 1) { c = R.half; wd = W0 * 0.72; o = W0 * 0.14; }
-    else if (pass === 2) { c = col; wd = W0 * 0.5; o = W0 * 0.25; }
-    else if (pass === 3) { if (W0 <= 7) return; c = R.core; wd = W0 * 0.17; o = -W0 * 0.29; }
-    else if (pass === 4) { if (W0 <= 8 || nl < W0 * 0.6) return; c = R.bounce; wd = W0 * 0.11; o = -W0 * 0.45; }
-    else { if (W0 <= 7 || nl < W0 * 0.9) return; c = R.hi; wd = W0 * 0.16; o = W0 * 0.3; t0 = 0.2; t1 = 0.55; }
+    if (pass === 1) { c = R.q1; wd = W0 * 0.86; o = W0 * 0.07; }
+    else if (pass === 2) { c = R.half; wd = W0 * 0.72; o = W0 * 0.14; }
+    else if (pass === 3) { c = R.q2; wd = W0 * 0.61; o = W0 * 0.195; }
+    else if (pass === 4) { c = col; wd = W0 * 0.5; o = W0 * 0.25; }
+    else if (pass === 5) { if (W0 <= 7) return; c = R.q3; wd = W0 * 0.27; o = W0 * 0.3; t0 = 0.08; t1 = 0.7; }
+    else if (pass === 6) { if (W0 <= 7) return; c = R.core; wd = W0 * 0.14; o = -W0 * 0.3; }
+    else if (pass === 7) { if (W0 <= 8 || nl < W0 * 0.6) return; c = R.bounce; wd = W0 * 0.1; o = -W0 * 0.45; }
+    else { if (W0 <= 7 || nl < W0 * 0.9) return; c = R.hi; wd = W0 * 0.14; o = W0 * 0.32; t0 = 0.2; t1 = 0.52; }
     ctx.strokeStyle = c; ctx.lineWidth = wd;
     const dx = bx - ax, dy = by - ay;
+    const ga = ctx.globalAlpha; if (pass === 5) ctx.globalAlpha = ga * 0.6;   // the soft lit band lets markings show through
     ctx.beginPath(); ctx.moveTo(ax + dx * t0 + nx * o, ay + dy * t0 + ny * o); ctx.lineTo(ax + dx * t1 + nx * o, ay + dy * t1 + ny * o); ctx.stroke();
+    ctx.globalAlpha = ga;
   }
   constructor(o) {
     this.s = o.scale || 1;
@@ -907,12 +917,12 @@ class Fighter {
       ctx.beginPath();
       for (const [a, b, w] of list) Looks.capsule(ctx, pt(a), pt(b), w * s / 2);
       ctx.clip();
-      for (let pass = 1; pass < 6; pass++) {
+      for (let pass = 1; pass <= Fighter.PASSES; pass++) {
         for (const [a, b, w, col] of list) { const A = pt(a), B = pt(b); Fighter.limbPass(ctx, A.x, A.y, B.x, B.y, w * s, col, lx, ly, pass); }
         // the spirit's markings sit on the skin, under the form shadow and highlight;
         // marked per body chain (torso; shoulder-elbow-hand; hip-knee-foot), so patterns run
         // unbroken across the joints
-        if (pass === 2 && marked && role) {
+        if (pass === Fighter.BASE_PASS && marked && role) {
           let ch = null;
           const flush = () => { if (ch) Looks.mark(ctx, ch.pts, ch.w * s, 'limb', this.el, u, role === 'back'); ch = null; };
           for (const it of list) {
@@ -965,9 +975,13 @@ class Fighter {
         const R = Fighter.ramp(body);
         ctx.save();
         ctx.beginPath(); ctx.roundRect(hd.x - hr, hd.y - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fillStyle = R.dark; ctx.fill(); ctx.clip();
-        ctx.fillStyle = R.half; ctx.beginPath(); ctx.roundRect(hd.x - hr * 0.92 + lx * hr * 0.12, hd.y - hr * 0.96 + ly * hr * 0.12, hr * 1.84, hr * 1.92, hr * 0.75); ctx.fill();
-        ctx.fillStyle = body; ctx.beginPath(); ctx.roundRect(hd.x - hr * 0.74 + lx * hr * 0.3, hd.y - hr * 0.78 + ly * hr * 0.3, hr * 1.48, hr * 1.56, hr * 0.62); ctx.fill();
-        ctx.fillStyle = R.hi; ctx.beginPath(); ctx.arc(hd.x + lx * hr * 0.6, hd.y + ly * hr * 0.6, hr * 0.2, 0, TAU); ctx.fill();
+        // nested tones, each a small step lighter and shifted toward the light: a smooth turn
+        for (const [col, k, o] of [[R.q1, 0.96, 0.06], [R.half, 0.9, 0.13], [R.q2, 0.82, 0.21], [body, 0.72, 0.3]]) {
+          ctx.fillStyle = col; ctx.beginPath();
+          ctx.roundRect(hd.x - hr * k + lx * hr * o, hd.y - hr * k * 1.05 + ly * hr * o, hr * k * 2, hr * k * 2.1, hr * k * 0.8); ctx.fill();
+        }
+        ctx.globalAlpha *= 0.6; ctx.fillStyle = R.q3; ctx.beginPath(); ctx.arc(hd.x + lx * hr * 0.45, hd.y + ly * hr * 0.45, hr * 0.42, 0, TAU); ctx.fill(); ctx.globalAlpha /= 0.6;
+        ctx.fillStyle = R.hi; ctx.beginPath(); ctx.arc(hd.x + lx * hr * 0.6, hd.y + ly * hr * 0.6, hr * 0.18, 0, TAU); ctx.fill();
         ctx.strokeStyle = R.bounce; ctx.lineWidth = hr * 0.16;
         const ra = Math.atan2(-ly, -lx);
         ctx.beginPath(); ctx.arc(hd.x, hd.y, hr * 0.98, ra - 0.7, ra + 0.7); ctx.stroke();

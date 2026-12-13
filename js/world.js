@@ -183,9 +183,7 @@ class Island {
       const px = X - pl;
       let d = Math.round(cap * (0.86 + 0.28 * vn(px / st.lump, 1)));
       if (st.lip === 'snow') d += Math.round(Math.max(0, Math.sin(px * 0.55 + seed) * 1.3));
-      const edge = Math.min(px, iw - 1 - px);
-      const sideDrip = st.drip && edge < 3 ? Math.round(h1(X, 11) * cap * 0.85) : 0;
-      d = Math.max(2, d + sideDrip);
+      d = Math.max(2, d);
       lipCol[X] = d;
       for (let k = 0; k < d; k++) {
         const Y = pt + k, i = Y * W + X;
@@ -193,7 +191,7 @@ class Island {
         let c;
         if (k === 0) c = C.hi;
         else if (k >= d - 1) c = C.lipDark;
-        else c = (h1(i, 4) < st.speck * 0.6) ? C.lip2 : C.lip;
+        else c = C.lip;
         if (st.lip === 'ash' && k > 0 && k < d - 1 && h1(i, 21) < 0.05) c = C.glow;
         if (st.lip === 'marble' && k === d - 2) c = C.trim;
         buf[i] = c;
@@ -201,21 +199,6 @@ class Island {
       // clean 1px cast shadow right beneath the lip
       const Y = pt + d, i = Y * W + X;
       if (solid[i]) buf[i] = ramp[ramp.length - 2];
-    }
-
-    // --- neat carved sanctuary rune diamonds centered cleanly along the upper stone tier
-    const runeY = pt + cap + Math.max(3, Math.round(tp * 0.24));
-    if (runeY + 2 < pt + ih - 2) {
-      const step = Math.max(12, Math.round(tp * 0.85));
-      const startX = pl + Math.floor(((iw - 6) % step) / 2) + 4;
-      for (let cx = startX; cx < pl + iw - 4; cx += step) {
-        const cIdx = runeY * W + cx;
-        if (!solid[cIdx - W] || !solid[cIdx + W] || !solid[cIdx - 2] || !solid[cIdx + 2]) continue;
-        // neat symmetrical 5x3 diamond glyph with bright core
-        buf[cIdx] = C.runeHi;
-        buf[cIdx - 1] = C.rune; buf[cIdx + 1] = C.rune;
-        buf[cIdx - W] = C.rune; buf[cIdx + W] = C.rune;
-      }
     }
 
     // --- growth on top: tufts, snow mounds, crystals, coral
@@ -245,29 +228,7 @@ class Island {
       }
     }
 
-    // --- hanging growth under exposed undersides
-    for (let X = 0; X < W; X++) {
-      const Y0 = colBot[X];
-      if (Y0 < 0 || h1(X, 41) > st.hangP) continue;
-      const len = 2 + Math.floor(h1(X, 42) * h1(X, 43) * st.hangLen);
-      const kind = st.hang;
-      for (let k = 1; k <= len; k++) {
-        const Y = Y0 + k;
-        if (Y >= H) break;
-        if (kind === 'icicle' || kind === 'crystal') {
-          const w = Math.max(0, Math.round((1 - k / len) * 1.6));
-          for (let j = 0; j <= w; j++) put(X + j, Y, j === 0 ? C.hangHi : C.hang);
-        } else if (kind === 'root' || kind === 'kelp' || kind === 'tendril') {
-          const sway = kind === 'root' ? Math.round(Math.sin(k * 0.7 + X) * 0.7) : Math.round(Math.sin(k * 0.5 + X * 1.3));
-          if (kind === 'tendril' && dz(X, Y) < k / len) continue;
-          put(X + sway, Y, k === len && kind !== 'root' ? C.hangHi : C.hang);
-        } else if (kind === 'drip') {
-          if (k < len) put(X, Y, C.hang); else { put(X, Y, C.hangHi); put(X, Y + 1, C.hang); }
-        } else if (kind === 'trickle') {
-          if (k % 2 || k === len) put(X, Y + Math.floor(k / 2), C.hang);
-        }
-      }
-    }
+    // (no hanging growth: island undersides stay clean)
 
     // --- 1 px subtle, nearly invisible non-black realm-tinted edge (soft translucent alpha, ZERO black)
     const packA = (c, a) => ((a & 255) << 24 | c[2] << 16 | c[1] << 8 | c[0]) >>> 0;

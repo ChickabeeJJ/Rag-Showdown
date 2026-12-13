@@ -8,7 +8,7 @@
    - multiplayer SDK: isInstantMultiplayer, inviteLink, showInviteButton /
      hideInviteButton, getInviteParam / inviteParams, addJoinRoomListener,
      updateRoom / leftRoom
-   - midgame & rewarded ads with tap-blocker, audio mute & watchdog timers
+   - no ads: the ad module is never called (midgame / rewarded are no-ops)
    - user accounts (optional sign-in, never gates play) & cloud data module
    ========================================================================= */
 
@@ -33,8 +33,8 @@ const Platform = (() => {
   const joinRoomListeners = [];
   const PREFIX = 'ragshowdown_spirits_';   // kept so existing saves carry over
 
-  // Ads run only on CrazyGames (off-portal / standalone never requests ads).
-  const ADS_ENABLED = true;
+  // No ads, on CrazyGames or anywhere else: the ad module is never called.
+  const ADS_ENABLED = false;
   const safe = (fn, fallback) => { try { return fn(); } catch (e) { return fallback; } };
   const cleanRoomCode = v => {
     const c = String(v || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);

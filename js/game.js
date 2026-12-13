@@ -6061,6 +6061,8 @@ const Game = (() => {
     Spells.draw(c, 'back');
     for (const s of spawns) drawPortal(c, s, worldTop);
     drawShrine(c);
+    drawGoalGuide(c);
+    drawCastShadows(c);
     for (const p of pickups) drawPickup(c, p);
 
     c.globalCompositeOperation = 'lighter';
@@ -6110,6 +6112,7 @@ const Game = (() => {
     }
     drawTwistScreen(c);
     if (cam.z > 1.001 && state === 'play') drawOffscreen(c);
+    if (state === 'play') drawGoalEdge(c);
     drawVignettes(c);
     drawCine(c);
   }
@@ -6189,6 +6192,76 @@ const Game = (() => {
   }
 
   // edge arrows for foes outside the zoomed camera
+  // soft graduated ground shadows under every fighter: nested ellipses in stepped alpha (a
+  // pixel-art gradient once the pipeline quantises it), shrinking and fading with height
+  function castShadow(c, x, y, w) {
+    let best = null;
+    for (const isl of islands) {
+      if (x < isl.left || x > isl.right || isl.top < y - 6 || isl.top - y > 340) continue;
+      if (!best || isl.top < best.top) best = isl;
+    }
+    if (!best) return;
+    const k = clamp(1 - (best.top - y) / 340, 0, 1);
+    if (k <= 0.02) return;
+    const W = w * (0.5 + 0.5 * k), cx = clamp(x, best.left + W * 0.3, best.right - W * 0.3);
+    c.fillStyle = '#0a0b16';
+    for (const [r, a] of [[1, 0.08], [0.82, 0.09], [0.62, 0.1], [0.42, 0.13], [0.24, 0.12]]) {
+      c.globalAlpha = a * k;
+      c.beginPath(); c.ellipse(cx, best.top + 1, W * r, W * r * 0.2, 0, 0, TAU); c.fill();
+    }
+  }
+  function drawCastShadows(c) {
+    c.save();
+    const one = f => { if (!f || f.gone || f.decor === 'ghost' || f.mode === 'dead') return; castShadow(c, f.root.x, f.root.y, 30 * (f.s || 1) * (f.kind === 'boss' || f.kind === 'brute' ? 1.5 : 1)); };
+    for (const e of enemies) if (e.alive || e.mode !== 'dead') one(e);
+    one(player);
+    c.restore();
+  }
+  // where the current beacon / shrine is (null when the stage has none)
+  function goalSpot() {
+    const G = run && run.goal;
+    if (!G || !G.isl || (G.kind !== 'shrine' && G.kind !== 'beacons') || mode !== 'stage') return null;
+    return { x: G.isl.x + G.ox, y: G.isl.top - (G.kind === 'beacons' ? 54 : 30) };
+  }
+  // three small chevrons marching from the hero toward the beacon (world space)
+  function drawGoalGuide(c) {
+    const g = goalSpot();
+    if (!g || !player || !player.alive || state !== 'play') return;
+    const pc = player.center(), dx = g.x - pc.x, dy = g.y - pc.y, d = Math.hypot(dx, dy);
+    if (d < 140) return;
+    const ux = dx / d, uy = dy / d, a = Math.atan2(dy, dx), fade = clamp((d - 140) / 120, 0, 1);
+    c.save();
+    for (let i = 0; i < 3; i++) {
+      const k = ((time * 1.6 + i / 3) % 1), r = 62 + k * 60;
+      const x = pc.x + ux * r, y = pc.y - 10 + uy * r;
+      c.globalAlpha = fade * Math.sin(k * Math.PI) * 0.95;
+      c.save(); c.translate(x, y); c.rotate(a); c.scale(1.45, 1.45);
+      c.fillStyle = 'rgba(10, 26, 30, 0.85)';
+      c.beginPath(); c.moveTo(10, 0); c.lineTo(-4, -9); c.lineTo(-1, 0); c.lineTo(-4, 9); c.closePath(); c.fill();
+      c.fillStyle = '#2ef2b8';
+      c.beginPath(); c.moveTo(7.5, 0); c.lineTo(-3, -6.5); c.lineTo(-0.5, 0); c.lineTo(-3, 6.5); c.closePath(); c.fill();
+      c.restore();
+    }
+    c.restore();
+  }
+  // a teal edge arrow with a beacon gem when the goal is off screen (screen space)
+  function drawGoalEdge(c) {
+    const g = goalSpot();
+    if (!g) return;
+    const cw = view.cw, ch = view.ch, m = 30;
+    const sx = g.x * cam.k + cam.ox, sy = g.y * cam.k + cam.oy;
+    if (sx > 0 && sx < cw && sy > 0 && sy < ch) return;
+    const x = clamp(sx, m, cw - m), y = clamp(sy, m + 110, ch - m - 60), a = Math.atan2(sy - y, sx - x);
+    const pulse = 1 + Math.sin(time * 6) * 0.08;
+    c.save(); c.translate(x, y);
+    c.fillStyle = 'rgba(10, 26, 30, 0.82)'; c.beginPath(); c.arc(0, 0, 18 * pulse, 0, TAU); c.fill();
+    c.strokeStyle = '#2ef2b8'; c.lineWidth = 2; c.stroke();
+    c.fillStyle = '#2ef2b8';
+    c.beginPath(); c.moveTo(0, -8); c.lineTo(5.5, 0); c.lineTo(0, 8); c.lineTo(-5.5, 0); c.closePath(); c.fill();
+    c.rotate(a);
+    c.beginPath(); c.moveTo(29 * pulse, 0); c.lineTo(20, -7); c.lineTo(20, 7); c.closePath(); c.fill();
+    c.restore();
+  }
   function drawOffscreen(c) {
     const cw = view.cw, ch = view.ch, m = 26;
     for (const e of enemies) {
@@ -7250,6 +7323,7 @@ const Game = (() => {
     else f.draw(c, time);
   }
   function drawTelegraph(c, e) {
+    if (hooks.onThreat && !online && player && Math.abs(e.root.x - player.root.x) < 420) hooks.onThreat();
     const hd = e.head();
     const k = Math.min(1, e.action.t / e.action.move.windup);
     if (typeof PixelFont !== 'undefined') {
