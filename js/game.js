@@ -538,6 +538,7 @@ const Game = (() => {
     kill: (t, a) => { if (t && t.alive && !t.decor) { const c = t.center(); kill(t, a, Math.sign(c.x - (a ? a.root.x : c.x)) * 400 || 400, -400, P.PELVIS); } },
     gems: (n, x, y) => grantEssence(n, x, y),
     lowGrav: () => (run && run.twist === 'lowgrav' ? LOWGRAV : 1),
+    ringOut: t => { if (t && t.alive && !t.gone && !t.isPlayer) ringOut(t); },
   };
   const usesEnergy = f => !!(f && (f.isPlayer || (f.ai && f.ai.rival)) && state === 'play');
   function gainEnergy(f, n) {
@@ -936,6 +937,7 @@ const Game = (() => {
     if (!mv || !f.canAct || (f.action && !cancel)) return false;
     if ((f.cds[mv.id] || 0) > 0) return false;
     if (f.brokenT > 0) return false;
+    if (f.hold && !f.hold.free) return false;   // in an Unleash's grip
     // fair pressure: a fresh foe gets a beat before it may attack, a foe that just whiffed is
     // open to punishment, and nothing shoots or casts until it has been on screen for a moment
     if (f.team === 'enemy' && f.ai && !f.ai.rival && f.kind !== 'boss') {
@@ -1893,6 +1895,7 @@ const Game = (() => {
     const bv = att && att.isPlayer && enemyTarget && o.slot === 'main' && att.basicVar && time - att.basicVar.t < 0.9 ? att.basicVar.v : null;
     if (att && att.isPlayer && enemyTarget && o.slot === 'main') att.basicHitAt = time;
     if (bv === 'spike') dmg *= 1.2; else if (bv === 'lunge') dmg *= 1.25; else if (bv === 'launch') dmg *= 1.1;
+    if (t.puppet && t.puppet.charm && att && att.team === 'enemy' && att !== t) dmg *= 1.3;   // Foxfire Charm: friends hit the charmed harder
     let jugDecay = 1;
     if (att && att.isPlayer && enemyTarget) {
       if (t.root.grounded && t.mode === 'active') { t.jug = 0; t.jugLast = null; }
@@ -3370,7 +3373,13 @@ const Game = (() => {
     }
     const fighters = player ? enemies.concat([player]) : enemies;
     for (const f of fighters) {
-      if (f.puppet && f.alive) {
+      if (f.puppet && f.alive && f.puppet.charm) {
+        // foxfire charm: a heart-flame bobbing over the head instead of strings
+        const h = f.pts[P.HEAD], bob = Math.sin(time * 6 + f.root.x * 0.01) * 4, col = f.puppet.col || '#ff9ad8';
+        c.save(); c.globalCompositeOperation = 'lighter'; Glow.draw(c, col, h.x, h.y - 40 + bob, 26, 0.7); c.restore();
+        c.fillStyle = '#ffffff'; c.beginPath(); c.arc(h.x - 4, h.y - 42 + bob, 4.5, 0, TAU); c.arc(h.x + 4, h.y - 42 + bob, 4.5, 0, TAU); c.fill();
+        c.beginPath(); c.moveTo(h.x - 8.5, h.y - 40 + bob); c.lineTo(h.x, h.y - 30 + bob); c.lineTo(h.x + 8.5, h.y - 40 + bob); c.fill();
+      } else if (f.puppet && f.alive) {
         // marionette strings from the hero's hand to the puppet's limbs
         const h = f.puppet.owner.hand();
         c.strokeStyle = 'rgba(240,210,168,0.75)'; c.lineWidth = 1.5;
@@ -5675,7 +5684,7 @@ const Game = (() => {
   }
 
   // snapshot: everything in the two tamers that steers the simulation, plus the clocks
-  const SNAP_RESET = ['gim', 'ward', 'action', 'tether', 'engulf', 'zip', 'burrow', 'sling', 'puppet', 'vineSwing', 'basicVar', 'dash', 'stopOwner', 'mark', 'spikeBy', 'boundBy', 'link', 'hist'];
+  const SNAP_RESET = ['gim', 'hold', 'ward', 'action', 'tether', 'engulf', 'zip', 'burrow', 'sling', 'puppet', 'vineSwing', 'basicVar', 'dash', 'stopOwner', 'mark', 'spikeBy', 'boundBy', 'link', 'hist'];
   const enc = v => (typeof v === 'number' && !isFinite(v) ? (v > 0 ? 'Inf' : v < 0 ? '-Inf' : 'NaN') : v);
   const dec = v => (v === 'Inf' ? Infinity : v === '-Inf' ? -Infinity : v === 'NaN' ? NaN : v);
   function snapFighter(f) {
@@ -5957,6 +5966,18 @@ const Game = (() => {
           fx.ring(c.x, c.y, '#8dfc9a', 90, 0.35, 8);
           if (f.alive) applyHit(E.owner, f, { mv: E.mv, el: 'slime', dmg: E.mv.dmg, knock: E.mv.knock, lift: E.mv.lift, dirX: Math.sign(c.x - E.owner.root.x) || 1, dirY: 0, idx: P.PELVIS, px: c.x, py: c.y });
           Sfx.splash();
+        }
+      }
+      if (f.hold) {
+        // an Unleash has this fighter in its grip (lifted, sunk, orbiting, cocooned...): the move
+        // steers H.x/H.y (the target for its centre) and the body follows; it lets go on its own
+        const H = f.hold;
+        H.t -= dt;
+        if (H.t <= 0 || !f.alive || f.gone || (H.owner && !H.owner.alive)) { f.hold = null; if (H.end && f.alive) H.end(f); }
+        else {
+          const c = f.center(), k = H.snap ? 1 : 1 - Math.exp(-(H.k || 12) * dt);
+          teleport(f, f.root.x + (H.x - c.x) * k, f.root.y + (H.y - c.y) * k);
+          f.action = null; if (f.input) { f.input.x = 0; f.input.jump = false; }
         }
       }
       if (f.secondLife > 0) { f.secondLife -= dt; if (Math.random() < dt * 12) { const q = f.center(); fx.add({ x: q.x + rand(-18, 18), y: q.y + rand(-30, 30), vy: -rand(40, 100), color: pick(['#b8f5ff', '#ffffff']), size: rand(3, 6), life: 0.5 }); } }

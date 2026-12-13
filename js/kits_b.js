@@ -159,36 +159,6 @@ KIT('lightning', {
         });
       },
     },
-    {
-      id: 'sky_judgment', name: 'Sky Judgment', pose: 'summon', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 20, knock: 560, lift: 0.9,
-      desc: 'Eight lightning strikes hunt foes in a rapid barrage, every one Shocking, then the Judgment: one bolt chains from you through every foe on the field.',
-      svg: `<path d="M3 6a5 3 0 0 1 9-1 4 3 0 0 1 8 2c0 2-2 3-4 3H6C4 10 3 8 3 6z" ${IF}/><path d="M8 12l-2 5h3l-2 5M15 12l-2 5h3l-2 5" ${IS} stroke-width="1.8"/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#2a2448', 0.35, 2.8);
-        S_.after(0.12 + 8 * 0.17 + 0.35, () => {
-          // the Judgment: a chain from the tamer through every foe, nearest first
-          let from = f.center(); const left = S_.foes(f).slice(); const chain = [];
-          while (left.length && chain.length < 8) { left.sort((a, b) => dist(a.center().x, a.center().y, from.x, from.y) - dist(b.center().x, b.center().y, from.x, from.y)); const t = left.shift(); chain.push([from, t.center()]); S_.hitOne(f, t, X.o({ dmg: 14, knock: 520, lift: 0.7, st: { shock: 1 } })); from = t.center(); }
-          for (const [p, q] of chain) { S_.K.fx.arc(p.x, p.y, q.x, q.y, '#ffffff', 0.3); S_.K.fx.arc(p.x, p.y, q.x, q.y, X.col, 0.45); }
-          if (chain.length) { S_.K.shake(14); Sfx.zap(); Sfx.boom(0.9); }
-        });
-        for (let i = 0; i < 8; i++) S_.after(0.12 + i * 0.17, () => {
-          const fs = S_.foes(f);
-          const t = fs.length ? fs[i % fs.length] : null;
-          const x = t ? t.center().x + rand(-20, 20) : act.tx + rand(-200, 200);
-          const g = KA.ground(x, t ? t.root.y : act.ty) ?? (t ? t.root.y : act.ty);
-          Sfx.telegraph();
-          S_.vfx({ life: 0.3, draw(c, e, u) { S_.ring(c, x, g, 70 * (1 - u * 0.5), X.col, 3, 0.4 + u * 0.6); c.fillStyle = rgba(X.col, 0.15 + u * 0.2); c.fillRect(x - 6, -100, 12, g + 100); } });
-          S_.after(0.3, () => {
-            S_.hitCircle(f, x, g - 50, 80, X.o({ away: true, st: { shock: 0.6 } }), new Set());
-            S_.K.shake(9); Sfx.zap(); Sfx.boom(0.5);
-            S_.K.fx.burst(x, g, '#ffffff', 14, 380, { kind: 'spark' });
-            S_.vfx({ life: 0.28, draw(c, e, u) { KA.skyBolt(c, x, g, X.col, 1 - u, 6); S_.glow(c, X.col, x, g - 30, 120, 0.7 * (1 - u)); } });
-          });
-        });
-      },
-    },
   ],
 });
 
@@ -267,36 +237,6 @@ KIT('nature', {
         });
       },
     },
-    {
-      id: 'forest_heart', name: 'Forest Heart', pose: 'pray', windup: 0.55, active: 0.2, recover: 0.4,
-      dmg: 18, knock: 420, lift: 1.1,
-      desc: 'An ancient tree rises behind you and its sap heals you for a quarter of your health. Its roots burst under every foe, Rooting them, then Uproot: the roots heave and hurl every caught foe into the air.',
-      svg: `<path d="M12 22v-8M12 14 8 18M12 15l4 3" ${IS}/><circle cx="12" cy="8" r="6" ${IF}/><circle cx="7" cy="11" r="3" ${IF}/><circle cx="17" cy="11" r="3" ${IF}/>`,
-      cast(f, mv, act, X) {
-        S_.K.heal(f, f.maxHp * 0.25); Sfx.heal(); Sfx.rumble();
-        const bx = f.root.x - f.facing * 60, by = f.root.y;
-        S_.add({ layer: 'back', life: 2.6, owner: f, update() { if (this.t >= this.life) return false; },
-          draw(c) {
-            const u = clamp(this.t / 0.5, 0, 1), a = Math.min(1, (this.life - this.t) * 2), H = 420 * easeOut(u);
-            c.globalAlpha = 0.8 * a;
-            c.fillStyle = mixHex(X.deep, '#3a2a1a', 0.5);
-            c.beginPath(); c.moveTo(bx - 40, by); c.quadraticCurveTo(bx - 20, by - H * 0.5, bx - 14, by - H * 0.75); c.lineTo(bx + 14, by - H * 0.75); c.quadraticCurveTo(bx + 20, by - H * 0.5, bx + 40, by); c.fill();
-            S_.glow(c, X.col, bx, by - H * 0.85, 260 * u, 0.5 * a);
-            for (let i = 0; i < 9; i++) { c.fillStyle = rgba(i % 2 ? X.col : X.deep, 0.7); c.beginPath(); c.arc(bx + Math.cos(i * 0.7) * 120 * u, by - H * 0.85 + Math.sin(i * 1.3) * 70 * u, 70 * u, 0, TAU); c.fill(); }
-            c.globalAlpha = 1;
-          } });
-        S_.after(0.45, () => {
-          for (const t of S_.foes(f)) {
-            const tc = t.root, g = KA.ground(tc.x, tc.y) ?? tc.y;
-            S_.hitOne(f, t, X.o({ dirX: 0, dirY: -1, st: { root: 1.3 } }));
-            // Uproot: the roots heave the caught foe skyward
-            S_.after(1.25, () => { if (!t.alive || t.gone) return; const q = t.center(); S_.hitOne(f, t, X.o({ dmg: 14, knock: 640, lift: 1.3, dirX: Math.sign(q.x - f.center().x) || 1, dirY: -1 })); S_.K.fx.chunks(tc.x, g, '#6a4a2a', 12, 420, 7); S_.K.fx.ring(tc.x, g - 20, X.col, 100, 0.35, 6); S_.K.shake(8); Sfx.thud && Sfx.thud(); });
-            S_.vfx({ life: 1.4, draw(c, e, u) { if (!t.alive) return; c.globalAlpha = 1 - Math.max(0, u - 0.8) / 0.2; KA.vines(c, t, X.deep, u); KA.spike(c, tc.x - 16, g + 3, 50 * Math.min(1, u * 8), 14, mixHex(X.deep, '#5a3a1a', 0.5), -8); KA.spike(c, tc.x + 14, g + 3, 40 * Math.min(1, u * 8), 12, mixHex(X.deep, '#5a3a1a', 0.5), 8); c.globalAlpha = 1; } });
-          }
-          S_.K.shake(10);
-        });
-      },
-    },
   ],
 });
 
@@ -364,41 +304,6 @@ KIT('steel', {
           },
           draw(c, p) { S_.trail(c, p, X.col, 8, 0.35); KA.crescent(c, p.x, p.y, p.rot, 24, '#ffffff'); KA.crescent(c, p.x, p.y, p.rot + Math.PI, 24, rgba(X.col, 0.9)); },
         });
-      },
-    },
-    {
-      id: 'thousand_cuts', name: 'Thousand Cuts', pose: 'spin', windup: 0.4, active: 0.2, recover: 0.3, lock: true,
-      dmg: 9, knock: 300, lift: 0.4,
-      desc: 'Vanish and blink between foes, cutting eight times. A heartbeat later every cut opens at once.',
-      svg: `<path d="M3 5 21 19M3 19 21 5M12 2v20M2 12h20" ${IS} stroke-width="1.6"/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#0b0d14', 0.5, 1.8);
-        f.invuln = Math.max(f.invuln, 1.8);
-        const cuts = [], home = { x: f.root.x, y: f.root.y };
-        for (let i = 0; i < 8; i++) S_.after(i * 0.11, () => {
-          if (!f.alive) return;
-          const fs = S_.foes(f), t = fs.length ? fs[i % fs.length] : null;
-          if (!t) return;
-          const c = t.center(), s = i % 2 ? 1 : -1, ang = rand(-0.6, 0.6);
-          S_.K.teleport(f, c.x + s * 60, t.root.y - 2); f.facing = -s;
-          cuts.push({ t, x: c.x, y: c.y, ang, s });
-          S_.hitOne(f, t, X.o({ dmg: mv.dmg * 0.4, knock: 40, lift: 0.05, quiet: true, brk: 1.5 }));
-          Sfx.swing('steel', false);
-        });
-        S_.after(0.95, () => {
-          for (const k of cuts) if (k.t.alive) S_.hitOne(f, k.t, X.o({ dirX: k.s * -1, dirY: -0.5 }));
-          S_.K.shake(14); Sfx.boom(0.8); S_.K.slowmo(0.3);
-          if (f.alive && !cuts.length) S_.K.teleport(f, home.x, home.y);
-        });
-        S_.vfx({ life: 1.3, draw(c, e) {
-          for (const k of cuts) {
-            const open = e.t > 0.95 ? 1 - (e.t - 0.95) / 0.35 : 0.6;
-            c.save(); c.translate(k.x, k.y); c.rotate(k.ang);
-            c.strokeStyle = e.t > 0.95 ? X.col : '#ffffff'; c.globalAlpha = Math.max(0, open); c.lineWidth = e.t > 0.95 ? 8 : 2;
-            c.beginPath(); c.moveTo(-110, 0); c.lineTo(110, 0); c.stroke();
-            c.restore(); c.globalAlpha = 1;
-          }
-        } });
       },
     },
   ],
@@ -505,36 +410,6 @@ KIT('venom', {
           } });
       },
     },
-    {
-      id: 'hydra', name: 'Hydra', pose: 'summon', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 22, knock: 640, lift: 0.8,
-      desc: 'Three great serpent heads burst from the ground behind you and strike at foes one after another, drenching them in venom.',
-      svg: `<path d="M12 22v-8c0-3-2-5-2-8M12 14c-3 0-6-2-7-6M12 14c3 0 6-2 7-6" ${IS} stroke-width="2.4"/><circle cx="10" cy="5" r="2" ${IF}/><circle cx="5" cy="7" r="2" ${IF}/><circle cx="19" cy="7" r="2" ${IF}/>`,
-      cast(f, mv, act, X) {
-        const base = { x: f.root.x - f.facing * 50, y: f.root.y };
-        Sfx.rumble();
-        const heads = [-1, 0, 1].map(i => ({ ox: i * 60, tx: null, ty: null, u: 0, strike: -1 }));
-        heads.forEach((hd, i) => S_.after(0.35 + i * 0.35, () => {
-          const fs = S_.foes(f); const t = fs.length ? fs[i % fs.length] : null;
-          const c = t ? t.center() : { x: act.tx, y: act.ty };
-          hd.tx = c.x; hd.ty = c.y; hd.strike = 0;
-          S_.after(0.14, () => { S_.hitCircle(f, hd.tx, hd.ty, 85, X.o({ away: true, st: { poison: { dps: 6, dur: 4 } } }), new Set()); S_.K.shake(8); Sfx.impact('venom', true); S_.K.fx.burst(hd.tx, hd.ty, X.col, 14, 300, { kind: 'drop', add: false, g: 900 }); });
-        }));
-        S_.add({ layer: 'back', life: 2, owner: f, update() { for (const hd of heads) if (hd.strike >= 0) hd.strike += 1 / 60; if (this.t >= this.life) return false; },
-          draw(c) {
-            const rise = easeOut(clamp(this.t / 0.35, 0, 1)), a = Math.min(1, (this.life - this.t) * 3);
-            c.globalAlpha = a;
-            heads.forEach((hd, i) => {
-              const rx = base.x + hd.ox, ry = base.y - 220 * rise - (i === 1 ? 60 : 0);
-              let hx = rx + Math.sin(this.t * 3 + i) * 14, hy = ry;
-              if (hd.strike >= 0) { const s = hd.strike < 0.14 ? easeOut(hd.strike / 0.14) : Math.max(0, 1 - (hd.strike - 0.3) / 0.4); hx = lerp(hx, hd.tx, s); hy = lerp(hy, hd.ty, s); }
-              S_.limb(c, base.x + hd.ox * 0.4, base.y + 10, hx, hy, 34, 18, X.deep, 18, this.t * 4 + i);
-              KA.serpentHead(c, hx, hy, Math.atan2(hy - ry + 1, hx - rx + f.facing) || (f.facing > 0 ? 0 : Math.PI), 70, mixHex(X.deep, X.col, 0.3), hd.strike >= 0 && hd.strike < 0.2 ? 0.7 : 0.25);
-            });
-            c.globalAlpha = 1;
-          } });
-      },
-    },
   ],
 });
 
@@ -623,47 +498,6 @@ KIT('arcane', {
           let x = clamp(act.tx, 40, W - 40); const g = KA.ground(x, act.ty);
           S_.K.teleport(f, x, (g ?? act.ty) - 2); burst(a.x, a.y); burst(x, g ?? act.ty);
         }
-      },
-    },
-    {
-      id: 'nine_tailed_night', name: 'Nine-Tailed Night', pose: 'spin', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 13, knock: 480, lift: 0.7,
-      desc: 'Night falls and nine colossal tails unfurl from you, sweeping out one after another. Every tail Confuses.',
-      svg: `<path d="M12 14c-6 0-9-4-9-9M12 14c6 0 9-4 9-9M12 14c-4 2-7 4-8 8M12 14c4 2 7 4 8 8M12 14V4" ${IS} stroke-width="2.2"/><circle cx="12" cy="14" r="2.6" ${IF}/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#2a0f3a', 0.45, 2.6);
-        const tails = [];
-        for (let i = 0; i < 9; i++) S_.after(i * 0.15, () => {
-          if (!f.alive) return;
-          const a0 = -Math.PI / 2 + (i % 2 ? 1 : -1) * (0.3 + i * 0.12), sweep = (i % 2 ? 1 : -1) * 1.9;
-          const tail = { a0, sweep, t: 0, set: new Set() };
-          tails.push(tail);
-          Sfx.whoosh();
-        });
-        S_.add({ layer: 'back', life: 2.2, owner: f,
-          update(dt) {
-            if (!f.alive) return false;
-            const c = f.center();
-            for (const tl of tails) {
-              tl.t += dt;
-              const u = clamp(tl.t / 0.35, 0, 1);
-              tl.ang = tl.a0 + tl.sweep * easeInOut(u);
-              if (u < 1) S_.hitSeg(f, c.x, c.y, c.x + Math.cos(tl.ang) * 330, c.y + Math.sin(tl.ang) * 330, 40, X.o({ away: false, dirX: Math.sign(Math.cos(tl.ang)) || 1, dirY: -0.6, st: { confuse: 1.6 } }), tl.set);
-            }
-            if (this.t >= this.life) return false;
-          },
-          draw(c) {
-            const ce = f.center();
-            for (const tl of tails) {
-              if (tl.ang == null) continue;
-              const a = clamp(1 - (tl.t - 0.6) / 0.5, 0, 1);
-              if (a <= 0) continue;
-              c.globalAlpha = a;
-              S_.limb(c, ce.x, ce.y, ce.x + Math.cos(tl.ang) * 330, ce.y + Math.sin(tl.ang) * 330, 46, 8, rgba(mixHex(X.col, '#ffffff', 0.25), 0.7), 26, tl.t * 6);
-              S_.glow(c, X.col, ce.x + Math.cos(tl.ang) * 300, ce.y + Math.sin(tl.ang) * 300, 50, 0.6);
-              c.globalAlpha = 1;
-            }
-          } });
       },
     },
   ],

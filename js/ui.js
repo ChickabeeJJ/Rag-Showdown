@@ -672,8 +672,8 @@ const UI = (() => {
     const R = Save.data.rift, sv = Game.riftSave;
     if (!sv) { closeModal(); barWipe(() => launch({ mode: 'rift' })); return; }
     modal(`<div class="rift-intro rift-cont">
-        <div class="ri-head"><span class="ri-ic">${ic('rift')}</span><div><small>THE RIFT · BEST FLOOR ${R.best}</small><h2>CONTINUE PREVIOUS RUN?</h2></div></div>
-        <div class="ri-saved ol"><span class="ri-ic">${ic('rift')}</span><div><small>RUN IN PROGRESS</small><b>FLOOR ${sv.rift.floor} · ${Math.round(sv.p.hp)} HP · ${sv.rift.relics.length} RELIC${sv.rift.relics.length === 1 ? '' : 'S'}</b></div></div>
+        <div class="ri-head"><small>THE RIFT · BEST FLOOR ${R.best}</small><h2>CONTINUE PREVIOUS RUN?</h2></div>
+        <div class="ri-saved ol"><div class="ri-floor"><small>FLOOR</small><b>${sv.rift.floor}</b></div><div><small>RUN IN PROGRESS</small><div class="ri-chips"><span>${Math.round(sv.p.hp)} HP</span><span>${sv.rift.relics.length} RELIC${sv.rift.relics.length === 1 ? '' : 'S'}</span></div></div></div>
         <div class="actions"><button class="btn" id="riNew"><b>NEW RUN</b></button><button class="btn primary" id="riCont">${ic('play')}<b>CONTINUE</b></button></div>
       </div>`, sh => {
       Icons.hydrate(sh);

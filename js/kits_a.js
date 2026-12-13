@@ -124,22 +124,6 @@ const HOLLOW_BOLT = Spells.define({
 });
 
 /* ================================================================ GRYPHON */
-function gryphonPass(f, X, mv, y, dir) {
-  const hitSet = new Set();
-  const x0 = dir > 0 ? -400 : W + 400;
-  Sfx.whoosh();
-  S_.add({
-    layer: 'front', life: 1.5, owner: f, x: x0, y,
-    update(dt) {
-      this.x += dir * 2700 * dt;
-      this.y += Math.sin(this.t * 6) * 40 * dt;
-      S_.hitSeg(f, this.x - 150, this.y, this.x + 150, this.y, 70, X.o({ dirX: dir, dirY: -1, away: false }), hitSet);
-      if (Math.random() < 0.8) S_.K.fx.add({ kind: 'leaf', x: this.x - dir * rand(60, 160), y: this.y + rand(-60, 60), vx: -dir * rand(100, 300), vy: rand(-50, 80), g: 200, color: mixHex(X.aura, '#ffffff', 0.4), size: rand(5, 9), life: 0.7, rot: rand(0, 6), vr: rand(-6, 6), add: false });
-      if ((dir > 0 && this.x > W + 500) || (dir < 0 && this.x < -500)) return false;
-    },
-    draw(c) { KA.bird(c, this.x, this.y, dir, 190, X.aura, this.t); },
-  });
-}
 
 KIT('wind', {
   blurb: 'A storm-winged hunter. Rakes with its talons, dives on prey from the sky and fires razor feathers that tear back to you. Unleash: three spectral gryphons sweep the arena.',
@@ -209,17 +193,6 @@ KIT('wind', {
         }
       },
     },
-    {
-      id: 'storm_of_wings', name: 'Storm of Wings', pose: 'roar', windup: 0.45, active: 0.2, recover: 0.4,
-      dmg: 18, knock: 560, lift: 1.0,
-      desc: 'Your gryphon manifests and makes three thunderous passes across the arena, flinging every foe in its path into the sky.',
-      svg: `<path d="M2 12c4-1 7-4 9-9 0 5 2 8 4 9-2 1-4 4-4 9-2-5-5-8-9-9z" ${IF}/><path d="M14 8c3 0 5-2 7-4M14 16c3 0 5 2 7 4" ${IS}/>`,
-      cast(f, mv, act, X) {
-        const cy = f.center().y;
-        [cy - 30, cy - 170, cy + 50].forEach((y, i) => S_.after(i * 0.38, () => gryphonPass(f, X, mv, y, i % 2 ? -f.facing : f.facing)));
-        S_.K.shake(6);
-      },
-    },
   ],
 });
 function featherEmbed(f, X, mv, x, y, ang, t) {
@@ -268,10 +241,18 @@ KIT('fire', {
         const h = f.hand(), fin = act.comboStep === 2;
         Sfx.cast('fire');
         const sp = fin ? 900 : 1100;
+        // muzzle flare: a puff of flame and a spray of embers off the hand
+        for (let i = 0; i < (fin ? 9 : 5); i++) { const a = f.aim + rand(-0.5, 0.5), v = rand(140, 360);
+          S_.K.fx.add({ kind: i % 2 ? 'ember' : 'flame', x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - rand(40, 120), color: pick(['#ffd36b', '#ff8a3d', '#ff5a1f']), size: rand(5, 9), life: rand(0.18, 0.32), drag: 3, add: true }); }
         S_.bolt(f, {
           x: h.x, y: h.y, vx: Math.cos(f.aim) * sp, vy: Math.sin(f.aim) * sp, r: fin ? 12 : 8, life: 0.9, homing: fin ? 3 : 0, seek: 500,
           hit: X.o(fin ? { dmg: mv.dmg * 1.6, st: { burn: { dps: 4, dur: 2.5 } }, knock: 320 } : {}),
-          tick(p, dt) { if (!fin) { const n = -p.vy, m = p.vx, l = Math.hypot(n, m) || 1; const w = Math.cos(p.age * 26) * 260 * dt; p.x += n / l * w; p.y += m / l * w; } },
+          tick(p, dt) {
+            if (!fin) { const n = -p.vy, m = p.vx, l = Math.hypot(n, m) || 1; const w = Math.cos(p.age * 26) * 260 * dt; p.x += n / l * w; p.y += m / l * w; }
+            // a trail of licking flames and embers that rise off the dart as it flies
+            if (Math.random() < dt * (fin ? 55 : 34)) S_.K.fx.add({ kind: 'flame', x: p.x + rand(-4, 4), y: p.y + rand(-4, 4), vx: -p.vx * 0.06 + rand(-25, 25), vy: -p.vy * 0.06 - rand(50, 130), color: pick(['#ff6a2a', '#ff8a3d', '#ffb347']), size: rand(fin ? 7 : 5, fin ? 11 : 8), life: rand(0.18, 0.3), add: true });
+            if (Math.random() < dt * (fin ? 30 : 18)) S_.K.fx.add({ kind: 'ember', x: p.x, y: p.y, vx: rand(-50, 50), vy: -rand(60, 170), color: pick(['#ffe08a', '#ffb347']), size: rand(3, 5), life: rand(0.35, 0.6), drag: 1.5 });
+          },
           draw(c, p) {
             // an ember dart: a heat-haze ribbon, a layered flame head with a white-hot core,
             // and cinders shed behind it; the third is a burning phoenix plume
@@ -289,7 +270,9 @@ KIT('fire', {
             c.fillStyle = '#fff8e0'; c.beginPath(); c.ellipse(p.x + ca * 2, p.y + sa * 2, fin ? 5 : 3.5, fin ? 3.5 : 2.5, ang, 0, TAU); c.fill();
             S_.shed(p, fin ? 0.025 : 0.04, () => S_.K.fx.add({ kind: 'spark', x: p.x, y: p.y, vx: -p.vx * 0.08 + rand(-40, 40), vy: -p.vy * 0.08 - rand(30, 90), color: pick(['#ffd36b', '#ff8a3d', '#ffffff']), size: rand(2, 4), life: rand(0.2, 0.4), drag: 2 }));
           },
-          onEnd(p, x, y) { S_.impact(x, y, '#ff8a3d', fin, p); S_.K.fx.burst(x, y, '#ffb347', fin ? 12 : 5, 200); },
+          onEnd(p, x, y) { S_.impact(x, y, '#ff8a3d', fin, p); S_.K.fx.burst(x, y, '#ffb347', fin ? 12 : 5, 200);
+            // the dart bursts into a little fountain of embers that float up and fade
+            for (let i = 0; i < (fin ? 14 : 7); i++) S_.K.fx.add({ kind: 'ember', x: x + rand(-6, 6), y: y + rand(-6, 6), vx: rand(-160, 160), vy: -rand(120, 360), color: pick(['#ffd36b', '#ff8a3d', '#ff5a1f', '#fff0b0']), size: rand(4, 8), life: rand(0.3, 0.55), drag: 2.2 }); },
         });
       },
     },
@@ -361,42 +344,8 @@ KIT('fire', {
         });
       },
     },
-    {
-      id: 'sunfall_phoenix', name: 'Sunfall Phoenix', pose: 'roar', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 30, knock: 760, lift: 0.9,
-      desc: 'The phoenix rises from you and dives through your aim, setting a long stretch of ground ablaze. You are reborn: heal a fifth of your health.',
-      svg: `<circle cx="17" cy="6" r="4" ${IF}/><path d="M2 21c3-5 6-8 11-10-2 3-2 5-1 7-3-1-6 0-10 3z" ${IF}/><path d="M14 13l3 3M11 16l2 4" ${IS}/>`,
-      cast(f, mv, act, X) {
-        K_heal(f, f.maxHp * 0.2);
-        const dir = act.tx >= f.root.x ? 1 : -1;
-        const g = KA.ground(act.tx, act.ty) ?? f.root.y;
-        const sx = act.tx - dir * 700, sy = g - 720;
-        const vx = (act.tx - sx), vy = (g - sy), l = Math.hypot(vx, vy);
-        const hitSet = new Set();
-        let landed = false;
-        S_.add({
-          layer: 'front', life: 1.4, owner: f, x: sx, y: sy,
-          update(dt) {
-            this.x += vx / l * 2100 * dt; this.y += vy / l * 2100 * dt;
-            if (this.y > g - 20 && !landed) {
-              landed = true;
-              S_.K.shake(16); Sfx.boom(1.4);
-              // the ground burns
-              S_.zone(f, { x: this.x, y: g, w: 560, h: 120, rect: true, life: 3.2, period: 0.3, hit: X.o({ dmg: 5, knock: 60, lift: 0.4, st: { burn: { dps: 5, dur: 2 } }, quiet: true, brk: 0.5 }),
-                draw(c, z) { const a = Math.min(1, (z.life - z.t) * 2); for (let i = 0; i < 18; i++) { const x = z.x - z.w / 2 + (i + 0.5) * z.w / 18; flameTongue(c, x, z.y - 14, -Math.PI / 2 + Math.sin(z.t * 5 + i) * 0.15, 46 + Math.sin(z.t * 9 + i * 2) * 12, 10, rgba(i % 2 ? '#ffd36b' : '#ff5a1f', 0.75 * a), z.t + i); } } });
-              S_.hitCircle(f, this.x, g - 60, 220, X.o({ away: true, st: { burn: { dps: 6, dur: 3 } } }), hitSet);
-            }
-            S_.hitCircle(f, this.x, this.y, 90, X.o({ dirX: dir, dirY: 0.4, st: { burn: { dps: 6, dur: 3 } } }), hitSet);
-            if (this.y > g + 400) return false;
-          },
-          draw(c) { KA.bird(c, this.x, this.y, dir, 240, '#ff8a3d', this.t, 'fire'); },
-        });
-      },
-    },
   ],
 });
-function K_heal(f, n) { S_.K.heal(f, n); }
-
 /* ================================================================ KRAKEN */
 KIT('water', {
   blurb: 'The deep\'s many-armed lord. Slaps with a whipping tentacle, clouds the water with ink and drags foes from below. Its curse, Drench, soaks foes so lightning bites harder. Unleash: a maelstrom swallows the arena.',
@@ -463,33 +412,6 @@ KIT('water', {
           if (g == null) return;
           tentacleRise(f, X, mv, x, g, i);
         }));
-      },
-    },
-    {
-      id: 'maelstrom', name: 'Maelstrom', pose: 'summon', windup: 0.45, active: 0.2, recover: 0.4,
-      dmg: 30, knock: 900, lift: 1.2,
-      desc: 'A whirlpool opens around you and drags every nearby foe into its spin, then the Kraken\'s arms crash down on the centre.',
-      svg: `<path d="M12 12m-2 0a2 2 0 1 0 4 0 4 4 0 1 0-8 0 6 6 0 1 0 12 0 8 8 0 1 0-16 0" ${IS}/>`,
-      cast(f, mv, act, X) {
-        const c0 = f.center(), x = c0.x, y = c0.y;
-        S_.zone(f, {
-          x, y, r: 330, life: 2.6, period: 0.25, layer: 'back',
-          onTick(z, t) { S_.hitOne(f, t, X.o({ dmg: 3, knock: 0, lift: 0, quiet: true, st: { soak: 2 }, brk: 1.2 })); },
-          step(z, dt) { for (const t of S_.foesIn(f, z.x, z.y, z.r)) { const c = t.center(), dx = c.x - z.x, dy = c.y - z.y, d = Math.hypot(dx, dy) || 1; S_.pull(t, z.x - dy / d * 120, z.y + dx / d * 120, 900); } },
-          onEnd(z) {
-            S_.hitCircle(f, z.x, z.y, 260, X.o({ away: true }), new Set());
-            S_.K.shake(18); Sfx.boom(1.5); S_.K.fx.ring(z.x, z.y, X.col, 300, 0.6, 14);
-            S_.vfx({ life: 0.5, draw(c, e, u) { for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; const r0 = 360 * (1 - u * 0.8); S_.limb(c, z.x + Math.cos(a) * r0, z.y + Math.sin(a) * r0 - 100, z.x + Math.cos(a) * 30, z.y + Math.sin(a) * 30, 40, 10, rgba(X.deep, 0.85 * (1 - u)), 20, a); } } });
-          },
-          draw(c, z) {
-            const a = Math.min(1, z.t * 3, (z.life - z.t) * 3);
-            for (let i = 0; i < 5; i++) {
-              const r = z.r * (1 - i * 0.18), sp = z.t * (2 + i);
-              c.strokeStyle = rgba(i % 2 ? X.col : X.deep, 0.5 * a); c.lineWidth = 8 - i;
-              c.beginPath(); c.ellipse(z.x, z.y, r, r * 0.42, 0, sp, sp + Math.PI * 1.4); c.stroke();
-            }
-          },
-        });
       },
     },
   ],
@@ -606,37 +528,6 @@ KIT('earth', {
         });
       },
     },
-    {
-      id: 'titans_wake', name: 'Titan\'s Wake', pose: 'roar', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 34, knock: 1000, lift: 1.3,
-      desc: 'A colossal spirit behemoth stampedes across the arena at your feet\' level, launching everything in its path.',
-      svg: `<path d="M2 18c2-6 6-9 12-9 4 0 6 2 8 5v4z" ${IF}/><path d="M17 10c1-3 3-5 5-6-1 2-1 4-2 5M14 9c0-3 1-5 3-6" ${IS}/><path d="M5 18v3M9 18v3M15 18v3M19 18v3" ${IS} stroke-width="2.6"/>`,
-      cast(f, mv, act, X) {
-        const dir = f.facing, gy = f.root.y, x0 = dir > 0 ? -500 : W + 500;
-        const hitSet = new Set();
-        S_.add({
-          layer: 'front', life: 2.2, owner: f, x: x0,
-          update(dt) {
-            this.x += dir * 2100 * dt;
-            S_.K.shake(10);
-            for (const t of S_.foes(f)) {
-              if (hitSet.has(t)) continue;
-              const c = t.center();
-              if (Math.abs(c.x - this.x) < 160 && c.y > gy - 320 && c.y < gy + 140) { hitSet.add(t); S_.hitOne(f, t, X.o({ dirX: dir, dirY: -0.5 })); }
-            }
-            if (Math.random() < 0.9) S_.K.fx.add({ kind: 'smoke', x: this.x - dir * rand(40, 200), y: gy - rand(0, 60), vx: -dir * rand(40, 140), vy: -rand(20, 80), color: '#b9a080', size: rand(20, 36), life: 0.9, drag: 1, add: false });
-            if ((dir > 0 && this.x > W + 600) || (dir < 0 && this.x < -600)) return false;
-          },
-          draw(c) {
-            S_.glow(c, X.col, this.x, gy - 150, 280, 0.35);
-            c.globalAlpha = 0.85;
-            KA.beast(c, this.x, gy + 10, dir, 340, rgba(mixHex(X.deep, '#3a2a20', 0.3), 0.85), this.t, 'behemoth');
-            c.globalAlpha = 1;
-          },
-        });
-        Sfx.rumble();
-      },
-    },
   ],
 });
 
@@ -727,42 +618,6 @@ KIT('frost', {
           if (t) taken.add(t);
           spiritWolf(f, X, mv, t, i);
         }
-      },
-    },
-    {
-      id: 'endless_winter', name: 'Endless Winter', pose: 'roar', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 12, knock: 300, lift: 0.6,
-      desc: 'A whiteout blizzard: ice pillars erupt under every foe every half second, freezing them solid, then the storm collapses into a Shatter that blasts every foe (frozen ones twice as hard).',
-      svg: `<path d="M12 2v20M3 7l18 10M21 7 3 17" ${IS}/><path d="M12 2l-2 3h4zM12 22l-2-3h4z" ${IF}/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#cfe8ff', 0.26, 3);
-        const snow = Array.from({ length: 130 }, () => ({ x: rand(-100, W + 100), y: rand(-200, H), s: rand(1, 3) }));
-        S_.add({
-          layer: 'front', life: 2.6, owner: f, acc: 0.15,
-          update(dt) {
-            for (const p of snow) { p.x -= 600 * dt * p.s * 0.6; p.y += 180 * dt * p.s; if (p.x < -120) p.x = W + 100; if (p.y > H + 50) p.y = -100; }
-            this.acc -= dt;
-            if (this.acc <= 0) {
-              this.acc = 0.5;
-              for (const t of S_.foes(f)) {
-                const c = t.root, g = KA.ground(c.x, c.y) ?? c.y;
-                const frozen = t.status.chill > 0;
-                S_.hitOne(f, t, X.o({ dirX: 0, dirY: -1, st: frozen ? { freeze: 1.1 } : { chill: 2 } }));
-                S_.vfx({ life: 0.6, draw(cc, e, u) { const h = 130 * (u < 0.2 ? easeOut(u / 0.2) : 1); cc.globalAlpha = 1 - Math.max(0, u - 0.6) / 0.4; KA.spike(cc, c.x - 18, g + 4, h * 0.7, 26, '#bfe9ff', -6); KA.spike(cc, c.x, g + 4, h, 34, '#e6f8ff', 0); KA.spike(cc, c.x + 20, g + 4, h * 0.6, 24, '#9fd8f5', 6); } });
-              }
-            }
-            if (this.t >= this.life) {
-              // Shatter: the storm implodes; every foe is blasted, frozen ones take the full break
-              for (const t of S_.foes(f)) { const c = t.center(), fr = t.status.freeze > 0; S_.hitOne(f, t, X.o({ dmg: fr ? 22 : 11, knock: fr ? 680 : 420, lift: 0.8 })); S_.K.fx.chunks(c.x, c.y, '#d8f6ff', fr ? 18 : 8, 460, 8); S_.K.fx.ring(c.x, c.y, '#e6f8ff', fr ? 150 : 90, 0.4, 6); }
-              S_.K.shake(12); Sfx.freeze(); Sfx.boom(0.8);
-              return false;
-            }
-          },
-          draw(c) {
-            c.strokeStyle = 'rgba(240,250,255,0.55)'; c.lineWidth = 2;
-            c.beginPath(); for (const p of snow) { c.moveTo(p.x, p.y); c.lineTo(p.x + 14 * p.s, p.y - 4 * p.s); } c.stroke();
-          },
-        });
       },
     },
   ],

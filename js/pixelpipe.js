@@ -141,7 +141,7 @@ vec3 G(vec2 q) { return texture2D(uGlow, q).rgb; }
 // filmic shoulder: values pass straight through up to the knee, then roll off smoothly toward
 // white instead of clipping, so stacked light burns out like film rather than flattening
 vec3 shoulder(vec3 x) {
-  vec3 k = vec3(0.78);
+  vec3 k = vec3(0.68);
   vec3 o = k + (1.0 - k) * (1.0 - exp(-(x - k) / (1.0 - k)));
   return mix(x, o, step(k, x));
 }
@@ -191,12 +191,13 @@ void main() {
       float rimK = clamp(r1 * 0.75 + r2 * 0.35, 0.0, 1.0);
       float far = 1.0 - min(1.0, A(px - uLight * 2.0).a * 1.6);
       float lum = luma(col);
-      col = mix(col, col * vec3(0.74, 0.79, 0.97), far * 0.36);
-      col += uRim * rimK * (0.16 + 0.24 * (1.0 - lum));
+      col = mix(col, col * vec3(0.7, 0.76, 0.96), far * 0.4);
+      // the rim is a thin warm edge, not a wash: it fades on already-bright pixels so FX and pale bodies never blow out
+      col += uRim * rimK * (0.09 + 0.14 * (1.0 - lum)) * (1.0 - 0.6 * smoothstep(0.55, 0.9, lum));
       // spell light: fire, lightning and glows nearby actually light the bodies around them,
       // tinting the skin they fall on (multiplied by its colour, so it reads as light, not haze)
-      vec3 near = b2 * 0.25 + b3 * 0.25;
-      col += near * (col * 1.5 + 0.06);
+      vec3 near = b2 * 0.16 + b3 * 0.16;
+      col += near * (col * 1.1 + 0.02);
       // bounce: the environment's own colour, picked up from just below and above the pixel,
       // settles every body into the realm's palette
       if (hi) {
@@ -238,15 +239,15 @@ void main() {
     gl_FragColor = vec4(clamp(col + floor(g * 5.0 + th) / 5.0, 0.0, 1.0), 1.0);
     return;
   }
-  col += g;
+  col += g * 0.85;
   // bloom: light spills past its edges in three widening rings
-  col += b1 * 0.085 + b2 * 0.06 + b3 * 0.035;
+  col += b1 * 0.06 + b2 * 0.045 + b3 * 0.03;
   if (hi) {
     // anamorphic streaks: bright light smears into a thin, cool horizontal flare
     vec3 st = G(uv + t * vec2(9.0, 0.0)) + G(uv + t * vec2(-9.0, 0.0));
     vec3 st2 = G(uv + t * vec2(20.0, 0.0)) + G(uv + t * vec2(-20.0, 0.0));
     vec3 st3 = G(uv + t * vec2(36.0, 0.0)) + G(uv + t * vec2(-36.0, 0.0));
-    vec3 streak = st * 0.05 + st2 * 0.032 + st3 * 0.018;
+    vec3 streak = st * 0.035 + st2 * 0.022 + st3 * 0.012;
     col += streak * vec3(0.7, 0.86, 1.25);
     // god rays: march from the pixel toward the sun, gathering the bright sky it passes; islands,
     // trees and fighters in the way block it, so their silhouettes cut shafts through the light
@@ -284,23 +285,23 @@ void main() {
   }
   // ------------------------------------------------------------------- grade
   // exposure into a filmic shoulder: stacked light rolls off to white instead of clipping
-  col = shoulder(col * 1.04) / 0.985;
+  col = shoulder(col) / 0.97;
   float l = luma(col);
   // a touch more colour, held back in the deepest shadows so they stay rich instead of muddy
-  col = mix(vec3(l), col, 1.1 + 0.04 * smoothstep(0.15, 0.6, l));
+  col = mix(vec3(l), col, 1.1 + 0.1 * smoothstep(0.12, 0.55, l) * (1.0 - smoothstep(0.75, 0.95, l)));
   // split tone: shadows lean cool and violet, highlights take the realm's sun colour
   float shd = (1.0 - l) * (1.0 - l);
-  col += vec3(-0.014, 0.0, 0.035) * shd + (uRim - vec3(0.8)) * 0.07 * l * l;
+  col += vec3(-0.022, 0.004, 0.045) * shd + (uRim - vec3(0.8)) * 0.06 * l * l;
   // a soft toe lifts pure black a hair (film never quite reaches it), then a filmic S-curve
   col = clamp(col, 0.0, 1.0);
-  col = col * 0.975 + 0.012;
-  col = mix(col, col * col * (3.0 - 2.0 * col), 0.24);
+  col = col * 0.98 + 0.006;
+  col = mix(col, col * col * (3.0 - 2.0 * col), 0.36);
   // impact punch: a beat of extra contrast on heavy hits
   col = mix(col, clamp((col - 0.5) * 1.18 + 0.5, 0.0, 1.0), uImpact * 0.6);
   // vignette, tinted toward the cool shadow colour rather than plain black
   vec2 vq = (uv - 0.5) * vec2(1.0, 0.85);
   float v = smoothstep(0.1, 0.46, dot(vq, vq));
-  col *= mix(vec3(1.0), vec3(0.6, 0.58, 0.7), v * 0.85);
+  col *= mix(vec3(1.0), vec3(0.62, 0.6, 0.72), v * 0.72);
   // film grain, refreshed at 24 frames a second and strongest in the midtones
   float n = fract(sin(dot(mod(px, 128.0) + floor(uTime * 24.0) * 17.0, vec2(12.9898, 78.233))) * 43758.5453);
   col += (n - 0.5) * (0.012 + 0.018 * (1.0 - abs(l - 0.5) * 2.0));

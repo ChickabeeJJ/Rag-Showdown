@@ -90,31 +90,6 @@ KIT('smoke', {
         });
       },
     },
-    {
-      id: 'prism_ambush', name: 'Prism Ambush', pose: 'whip', windup: 0.45, active: 0.2, recover: 0.4,
-      dmg: 16, knock: 520, lift: 0.6,
-      desc: 'Five prism copies of you appear beside your foes and lash out together, Exposing them. You step out of the last one.',
-      svg: `<path d="M12 3 21 20H3z" ${IS}/><path d="M12 3v17M7 12l10 0" ${IS} stroke-width="1.2"/>`,
-      cast(f, mv, act, X) {
-        const cols = ['#ff5a7a', '#ffd34d', '#5affb0', '#5ab4ff', '#c07aff'];
-        const fs = S_.foes(f);
-        const spots = [];
-        for (let i = 0; i < 5; i++) { const t = fs.length ? fs[i % fs.length] : null; if (!t) break; const s = i % 2 ? 1 : -1; spots.push({ t, x: t.root.x - s * 120, y: t.root.y, dir: s, col: cols[i] }); }
-        Sfx.portal();
-        S_.vfx({ life: 1.1, draw(c, e, u) {
-          for (const s of spots) {
-            const a = u < 0.15 ? u / 0.15 : 1 - Math.max(0, u - 0.7) / 0.3;
-            KA.ghost(c, s.x, s.y, 1, s.col, 0.7 * a, s.dir);
-            if (u > 0.35 && u < 0.7 && s.t.alive) { const tc = s.t.center(); c.globalAlpha = a; KA.tongue(c, s.x + s.dir * 10, s.y - 90, tc.x, tc.y, s.col, 6); c.globalAlpha = 1; }
-          }
-        } });
-        S_.after(0.4, () => {
-          for (const s of spots) if (s.t.alive) { S_.hitOne(f, s.t, X.o({ dirX: s.dir, dirY: -0.5, st: { confuse: 1.5 } })); s.t.exposed = Math.max(s.t.exposed || 0, 6); }
-          const last = spots[spots.length - 1]; if (last && f.alive) { S_.K.teleport(f, last.x, last.y - 2); f.facing = last.dir; }
-          S_.K.shake(10); Sfx.boom(0.7);
-        });
-      },
-    },
   ],
 });
 
@@ -203,46 +178,6 @@ KIT('spirit', {
         void x; void y;
       },
     },
-    {
-      id: 'soul_moon', name: 'Soul Moon', pose: 'pray', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 10, knock: 160, lift: 0.4,
-      desc: 'A giant moth spreads its wings across the sky and every foe falls into a trance, frozen and Exposed. Then the Harvest: soul-light is torn out of each one in a burst that hurts them and heals you for every foe caught.',
-      svg: `<circle cx="12" cy="7" r="4" ${IF}/><path d="M12 12c-4-3-9-2-9 2s5 6 9 2zM12 12c4-3 9-2 9 2s-5 6-9 2z" ${IF}/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#0c1830', 0.4, 2.6);
-        Sfx.portal();
-        for (const t of S_.foes(f)) {
-          S_.hitOne(f, t, X.o({ knock: 0, lift: 0, st: { root: 2.3, dazzle: 2.3, leech: 0.5 } }));
-          t.exposed = Math.max(t.exposed || 0, 3.4);
-          const tc = t.center();
-          S_.vfx({ life: 2.2, draw(c, e) { if (!t.alive) return; const cc = t.center(); for (let i = 0; i < 3; i++) { const q = e.t * 3 + i * 2.1; c.fillStyle = '#fff3b0'; c.beginPath(); c.arc(cc.x + Math.cos(q) * 26, cc.y - 70 + Math.sin(q) * 8, 3, 0, TAU); c.fill(); } } });
-          void tc;
-        }
-        S_.K.heal(f, f.maxHp * 0.08);
-        // the Harvest: at 2.2 s each entranced foe has its soul torn out toward you
-        S_.after(2.2, () => {
-          const fs = S_.foes(f); const fc = f.center();
-          for (const t of fs) {
-            const q = t.center();
-            S_.hitOne(f, t, X.o({ dmg: 16, knock: 380, lift: 0.9, dirX: Math.sign(q.x - fc.x) || 1, dirY: -0.6 }));
-            S_.K.fx.ring(q.x, q.y, '#fff3b0', 90, 0.4, 6); S_.K.fx.arc(q.x, q.y, fc.x, fc.y, '#fff3b0', 0.4);
-            const wisp = { x: q.x, y: q.y };
-            S_.vfx({ life: 0.5, draw(c, e, u) { const k = u * u, cc = f.center(); const x = lerp(wisp.x, cc.x, k), y = lerp(wisp.y, cc.y, k) - Math.sin(u * Math.PI) * 80; S_.glow(c, '#fff3b0', x, y, 40, 0.8); c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x, y, 6, 0, TAU); c.fill(); } });
-          }
-          if (fs.length) S_.K.heal(f, f.maxHp * Math.min(0.2, 0.04 * fs.length));
-          S_.K.shake(8); Sfx.heal();
-        });
-        S_.add({ layer: 'back', life: 2.5, owner: f, update() { if (this.t >= this.life) return false; },
-          draw(c) {
-            const a = Math.min(1, this.t * 2, (this.life - this.t) * 2);
-            S_.glow(c, '#fff3b0', W / 2, 150, 200, 0.5 * a);
-            c.globalAlpha = 0.5 * a; c.fillStyle = X.col;
-            const fl = Math.sin(this.t * 2) * 0.1;
-            for (const s of [-1, 1]) { c.beginPath(); c.moveTo(W / 2, 170); c.bezierCurveTo(W / 2 + s * 300, 20 - fl * 200, W / 2 + s * 620, 120, W / 2 + s * 520, 300); c.bezierCurveTo(W / 2 + s * 380, 380, W / 2 + s * 120, 300, W / 2, 190); c.fill(); }
-            c.globalAlpha = a; c.fillStyle = '#fffbe6'; c.beginPath(); c.arc(W / 2, 150, 60, 0, TAU); c.fill(); c.globalAlpha = 1;
-          } });
-      },
-    },
   ],
 });
 
@@ -294,43 +229,6 @@ KIT('moon', {
           c.save(); c.translate(hx, hy); c.rotate(ang + Math.PI / 2); c.fillStyle = '#f7f0e6'; c.beginPath(); c.roundRect(-34, -22, 68, 44, 10); c.fill(); c.strokeStyle = X.deep; c.lineWidth = 3; c.stroke(); c.restore();
           c.globalAlpha = 1;
         } });
-      },
-    },
-    {
-      id: 'full_moon', name: 'Full Moon', pose: 'rise', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 12, knock: 420, lift: 0.7,
-      desc: 'The full moon rises and rains twelve seeking crescents, then falls itself: Lunar Crash slams into the thickest knot of foes and flings them skyward.',
-      svg: `<circle cx="12" cy="9" r="6" ${IF}/><path d="M5 19a3 3 0 0 0 4 2M11 20a3 3 0 0 0 4 2M17 18a3 3 0 0 0 4 2" ${IS}/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#101438', 0.35, 3);
-        const mx = W / 2, my = 120;
-        // where the moon will fall: the foe with the most other foes around it (decided when it drops)
-        const crash = { x: mx, y: my, t0: 2.25, fall: 0.3, done: false };
-        S_.after(crash.t0, () => {
-          const fs = S_.foes(f); let best = null, bn = -1;
-          for (const t of fs) { const q = t.center(); const n = fs.filter(o => dist(o.center().x, o.center().y, q.x, q.y) < 260).length; if (n > bn) { bn = n; best = q; } }
-          const gx = best ? best.x : act.tx, gy = KA.ground(gx, best ? best.y : act.ty) ?? (best ? best.y + 60 : act.ty);
-          crash.tx = gx; crash.ty = gy; Sfx.telegraph();
-          S_.after(crash.fall, () => {
-            crash.done = true;
-            S_.hitCircle(f, gx, gy - 60, 210, X.o({ dmg: 26, knock: 820, lift: 1.1, away: true, st: { dazzle: 1 } }), new Set());
-            S_.K.shake(20); Sfx.boom(1.5);
-            S_.K.fx.ring(gx, gy - 40, '#ffffff', 240, 0.4, 10); S_.K.fx.ring(gx, gy - 40, X.col, 320, 0.6, 6);
-            S_.K.fx.burst(gx, gy - 40, '#f2f4ff', 26, 560, { kind: 'star' }); S_.K.fx.chunks(gx, gy, '#c8ccf0', 18, 480, 7);
-          });
-        });
-        S_.add({ layer: 'back', life: crash.t0 + crash.fall + 0.05, owner: f, update() { if (this.t >= this.life) return false; },
-          draw(c) {
-            let a = Math.min(1, this.t * 2), y = my + (1 - easeOut(Math.min(1, this.t * 1.5))) * 200, x = mx, R = 90;
-            if (this.t > crash.t0 && crash.tx != null) { const k = Math.pow(Math.min(1, (this.t - crash.t0) / crash.fall), 2); x = lerp(mx, crash.tx, k); y = lerp(my, crash.ty - 80, k); R = 90 + k * 40; S_.ring(c, crash.tx, crash.ty, 210 * (1 - k * 0.5), X.col, 3, 0.6); }
-            S_.glow(c, X.col, x, y, 260, 0.5 * a); c.globalAlpha = a; c.fillStyle = '#f2f4ff'; c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill(); c.fillStyle = 'rgba(160,165,220,0.5)'; for (const [dx, dy, r] of [[-30, -20, 16], [25, 10, 22], [-10, 35, 10]]) { c.beginPath(); c.arc(x + dx * R / 90, y + dy * R / 90, r * R / 90, 0, TAU); c.fill(); } c.globalAlpha = 1; } });
-        for (let i = 0; i < 12; i++) S_.after(0.35 + i * 0.13, () => {
-          const ang = Math.PI / 2 + rand(-0.8, 0.8);
-          S_.bolt(f, { x: mx + rand(-60, 60), y: my + 40, vx: Math.cos(ang) * 900, vy: Math.sin(ang) * 900, r: 16, life: 1.6, homing: 5, seek: 1600, hit: X.o({}), reflectable: false,
-            draw(c, p) { S_.trail(c, p, X.col, 8, 0.4); KA.crescent(c, p.x, p.y, Math.atan2(p.vy, p.vx), 20, '#ffffff'); },
-            onEnd(p, x, y) { S_.K.fx.burst(x, y, X.col, 8, 200, { kind: 'star' }); } });
-          Sfx.whoosh();
-        });
       },
     },
   ],
@@ -412,40 +310,6 @@ KIT('slime', {
         for (let i = 0; i < 22; i++) { const q = ang + rand(-0.5, 0.5), v = rand(250, 600); S_.K.fx.add({ kind: 'smoke', x: n.x, y: n.y, vx: Math.cos(q) * v, vy: Math.sin(q) * v, color: pick([X.col, X.deep, '#c8e86a']), size: rand(16, 30), life: 0.8, drag: 2.5, add: false }); }
       },
     },
-    {
-      id: 'great_toad', name: 'Great Toad', pose: 'summon', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 28, knock: 820, lift: 1.0,
-      desc: 'A colossal toad heaves out of the ground behind you. Its tongue snatches up to three foes one by one, swallows them, and spits them out hard.',
-      svg: `<path d="M2 18c0-6 4-10 10-10s10 4 10 10z" ${IF}/><circle cx="7" cy="8" r="3" ${IF}/><circle cx="17" cy="8" r="3" ${IF}/><path d="M6 15h12" stroke="rgba(0,0,0,.35)" stroke-width="2" fill="none"/>`,
-      cast(f, mv, act, X) {
-        const bx = f.root.x - f.facing * 140, by = f.root.y, mouth = { x: bx + f.facing * 70, y: by - 150 };
-        Sfx.rumble(); S_.K.shake(8);
-        const grabs = [];
-        S_.foes(f).slice(0, 3).forEach((t, i) => S_.after(0.45 + i * 0.6, () => {
-          if (!t.alive) return;
-          const g = { t, u: 0 }; grabs.push(g);
-          Sfx.whoosh();
-          S_.after(0.22, () => { if (!t.alive) return; t.hidden = true; t.status.freeze = Math.max(t.status.freeze, 0.7); t.action = null; S_.K.teleport(t, mouth.x, mouth.y + 60); });
-          S_.after(0.8, () => { if (!t.alive) { t.hidden = false; return; } t.hidden = false; S_.hitOne(f, t, X.o({ dirX: f.facing, dirY: -0.7, st: { poison: { dps: 5, dur: 3 } } })); Sfx.splash(); S_.K.fx.burst(mouth.x, mouth.y, X.col, 18, 380, { kind: 'drop', add: false, g: 900 }); });
-        }));
-        S_.add({ layer: 'back', life: 2.6, owner: f,
-          update(dt) { for (const g of grabs) g.u += dt; if (this.t >= this.life) { for (const g of grabs) if (g.t.hidden) g.t.hidden = false; return false; } },
-          draw(c) {
-            const rise = easeOut(clamp(this.t / 0.4, 0, 1)), a = Math.min(1, (this.life - this.t) * 3), y = by + (1 - rise) * 220;
-            c.globalAlpha = a;
-            c.fillStyle = mixHex(X.deep, '#1a3a1a', 0.3); c.beginPath(); c.ellipse(bx, y - 90, 170, 110, 0, Math.PI, TAU); c.fill();
-            c.beginPath(); c.ellipse(bx, y - 10, 170, 40, 0, 0, Math.PI); c.fill();
-            for (const s of [-1, 1]) { c.fillStyle = mixHex(X.deep, '#1a3a1a', 0.3); c.beginPath(); c.arc(bx + s * 70, y - 190, 34, 0, TAU); c.fill(); c.fillStyle = '#ffe94d'; c.beginPath(); c.arc(bx + s * 70, y - 192, 20, 0, TAU); c.fill(); c.fillStyle = '#000'; c.fillRect(bx + s * 70 - 3, y - 206, 6, 28); }
-            c.strokeStyle = 'rgba(0,0,0,0.4)'; c.lineWidth = 4; c.beginPath(); c.moveTo(bx - 120, y - 120); c.quadraticCurveTo(bx, y - 90, bx + 120, y - 120); c.stroke();
-            for (const g of grabs) {
-              if (g.u > 0.3 || !g.t.alive) continue;
-              const tc = g.t.center(), s = g.u < 0.15 ? g.u / 0.15 : 1 - (g.u - 0.15) / 0.15;
-              KA.tongue(c, mouth.x, mouth.y, lerp(mouth.x, tc.x, s), lerp(mouth.y, tc.y, s), '#ff7aa8', 14);
-            }
-            c.globalAlpha = 1;
-          } });
-      },
-    },
   ],
 });
 
@@ -523,40 +387,6 @@ KIT('time', {
             for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; c.fillStyle = X.col; c.fillRect(z.x + Math.cos(q) * (z.r - 12) - 2, z.y + Math.sin(q) * (z.r - 12) - 2, 4, 4); }
             KA.clockHand(c, z.x, z.y, z.t * 0.6 - Math.PI / 2, z.r * 0.55, X.col, 8);
             KA.clockHand(c, z.x, z.y, z.t * 0.15, z.r * 0.35, X.deep, 10);
-            c.globalAlpha = 1;
-          } });
-      },
-    },
-    {
-      id: 'clockwork_owl', name: 'Clockwork Owl', pose: 'pray', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 7, knock: 200, lift: 0.3,
-      desc: 'Time stops for every foe for three seconds while a great clock\'s hands sweep the arena twelve times. Damage piles up while time is stopped, then lands all at once.',
-      svg: `<circle cx="12" cy="13" r="8" ${IS}/><path d="M12 13V8M12 13l4 2" ${IS} stroke-width="2.4"/><path d="M7 5 5 2M17 5l2-3" ${IS}/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#2a2414', 0.4, 3.2);
-        Sfx.rift();
-        for (const t of S_.foes(f)) { t.stopT = 3 * (t.kind === 'boss' ? 0.6 : 1); t.stored = 0; t.stopBonus = 1.3; t.stopOwner = f; t.status.freeze = t.stopT; t.action = null; }
-        const cx = W / 2, cy = H / 2 - 40, R = 520;
-        S_.add({ layer: 'back', life: 3, owner: f, n: 0,
-          update() {
-            const turn = this.t / 0.25;
-            if (Math.floor(turn) > this.n && this.n < 12) {
-              this.n++;
-              for (const t of S_.foes(f)) S_.hitOne(f, t, X.o({ quiet: true, brk: 1.4 }));
-              Sfx.telegraph();
-            }
-            if (this.t >= this.life) return false;
-          },
-          draw(c) {
-            const a = Math.min(1, this.t * 3, (this.life - this.t) * 3);
-            c.globalAlpha = 0.45 * a;
-            S_.ring(c, cx, cy, R, X.col, 6, 1);
-            for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; c.fillStyle = X.col; c.beginPath(); c.arc(cx + Math.cos(q) * (R - 30), cy + Math.sin(q) * (R - 30), i % 3 ? 6 : 12, 0, TAU); c.fill(); }
-            KA.clockHand(c, cx, cy, this.t * TAU / 0.25 / 12 * 1 - Math.PI / 2 + this.t * TAU / 3, R * 0.9, mixHex(X.col, '#ffffff', 0.4), 22);
-            KA.clockHand(c, cx, cy, this.t * TAU / 3 - Math.PI / 2, R * 0.55, X.deep, 30);
-            c.globalAlpha = 0.6 * a;
-            const owl = typeof familiarImage === 'function' ? familiarImage('time', mixHex(X.col, '#ffffff', 0.3)) : null;
-            if (owl && owl.complete && owl.naturalWidth) c.drawImage(owl, cx - 110, cy - 110, 220, 220);
             c.globalAlpha = 1;
           } });
       },

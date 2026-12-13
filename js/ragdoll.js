@@ -893,7 +893,7 @@ class Fighter {
     const wl = Math.max(fl, shimmer);
     const body0 = wl > 0 ? mixHex(baseBody, '#ffffff', wl) : open ? mixHex(baseBody, '#3a3656', 0.4) : baseBody;
     // Spirit Frenzy: the skin warms toward the spirit's light, pulsing
-    const body = frz && wl <= 0 ? mixHex(body0, AURA[this.el], 0.2 + Math.sin(time * 9) * 0.06) : body0;
+    const body = frz && wl <= 0 ? mixHex(body0, AURA[this.el], 0.14 + Math.sin(time * 9) * 0.05) : body0;
     const shade = wl > 0 ? mixHex(baseShade, '#ffffff', wl) : baseShade;
     // key light from the realm's sun, a realm-tinted rim on the far side
     const ch = pts[P.NECK], SUN = Fighter.SUN;
@@ -1079,7 +1079,7 @@ class Fighter {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = fade * end;
-    Glow.draw(ctx, col, cx, cy - 10 * s, (100 + pulse * 18) * s * surge, 0.06 + pulse * 0.04);
+    Glow.draw(ctx, col, cx, cy - 10 * s, (100 + pulse * 18) * s * surge, 0.045 + pulse * 0.03);
     // after-images: the last few poses, kept while moving (skipped in performance mode)
     const tr = this._frzTrail || (this._frzTrail = []);
     if (!lite) {
@@ -1176,7 +1176,7 @@ class Fighter {
     const foot = Math.max(pts[P.FFOOT] ? pts[P.FFOOT].y : pv.y, pts[P.BFOOT] ? pts[P.BFOOT].y : pv.y);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of pts) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
-    this.frenzyLayer(ctx, x0 - 40 * s, y0 - 70 * s, x1 + 40 * s, Math.max(y1, foot) + 10 * s, fade * end * 0.45, c => {
+    this.frenzyLayer(ctx, x0 - 40 * s, y0 - 70 * s, x1 + 40 * s, Math.max(y1, foot) + 10 * s, fade * end * 0.32, c => {
       // flames wrapping the fists
       for (const [hp, i] of [[fh, 0], [bh, 1]]) {
         const ph = time * 8 + i * 1.7;

@@ -191,35 +191,6 @@ KIT('crimson', {
           } });
       },
     },
-    {
-      id: 'red_moon_frenzy', name: 'Red Moon Frenzy', pose: 'howl', windup: 0.5, active: 0.25, recover: 0.35,
-      dmg: 10, knock: 520, lift: 0.5,
-      desc: 'Howl beneath a blood-red moon: every nearby foe gets three Bleed stacks, and for six seconds you run faster, your mauls heal you, add two stacks each and pop for half again as much.',
-      svg: `<circle cx="15" cy="7" r="5" ${IF}/><path d="M3 21c1-5 3-8 6-9l1-4 2 3 3 1-2 3c0 3-2 5-4 6z" ${IF} opacity=".75"/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#3a0610', 0.4, 1.2);
-        S_.K.shake(10); Sfx.boom(0.8);
-        f.frenzyUntil = S_.K.time() + 6; S_.speedBuff(f, 1.3, 6);
-        const c0 = f.center();
-        for (const t of S_.foesIn(f, c0.x, c0.y, 300)) { S_.hitOne(f, t, X.o({ dirX: Math.sign(t.center().x - c0.x) || 1, dirY: -0.5 })); BLEED.add(f, t, 3, X); }
-        S_.add({ layer: 'back', life: 6, owner: f, cleanup: true,
-          update() { if (!f.alive) { f.frenzyUntil = 0; return false; } if (this.t >= this.life) return false; },
-          draw(c) {
-            const a = Math.min(1, this.t * 3, (this.life - this.t) * 2);
-            // the moon: rises in the sky behind the fight
-            const mx = W * 0.5, my = 120 - Math.min(1, this.t * 2) * 30;
-            S_.glow(c, '#ff2a4c', mx, my, 200, 0.45 * a);
-            c.globalAlpha = a; c.fillStyle = '#c8143a'; c.beginPath(); c.arc(mx, my, 62, 0, TAU); c.fill();
-            c.fillStyle = '#8e0c28'; for (const [ox, oy, r] of [[-18, -12, 12], [16, 10, 9], [4, -28, 6], [-6, 22, 7]]) { c.beginPath(); c.arc(mx + ox, my + oy, r, 0, TAU); c.fill(); }
-            // a red aura licks round the hunter
-            const fc = f.center();
-            S_.glow(c, '#ff2a4c', fc.x, fc.y, 70, 0.35 * a);
-            for (let i = 0; i < 5; i++) { const q = this.t * 5 + i * 1.26, r = 30 + Math.sin(this.t * 9 + i) * 6; c.fillStyle = rgba('#ff4d6a', 0.6); c.beginPath(); c.arc(fc.x + Math.cos(q) * r, fc.y + Math.sin(q) * r * 1.4, 3, 0, TAU); c.fill(); }
-            c.globalAlpha = 1;
-          } });
-        S_.vfx({ life: 0.6, draw(c, e, u) { for (let i = 0; i < 3; i++) S_.ring(c, c0.x, c0.y, 30 + u * 280 + i * 24, '#ff2a4c', 5 * (1 - u), 1 - u); } });
-      },
-    },
   ],
 });
 
@@ -328,35 +299,6 @@ KIT('shadow', {
           } });
       },
     },
-    {
-      id: 'eclipse', name: 'Eclipse', pose: 'roar', windup: 0.45, active: 0.2, recover: 0.4,
-      dmg: 20, knock: 640, lift: 0.7,
-      desc: 'The sun goes black. You blink from foe to foe, striking up to six of them from behind, and each strike leaves a shadow twin that cuts again before it fades.',
-      svg: `<circle cx="12" cy="12" r="8" ${IF}/><circle cx="14" cy="10" r="7" fill="#0c0814"/><path d="M3 20 9 14M15 20l6-6" ${IS}/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#000000', 0.6, 2.6);
-        const home = { x: f.root.x, y: f.root.y };
-        const list = S_.foes(f).slice(0, 6);
-        f.invuln = Math.max(f.invuln, 0.4 + list.length * 0.3);
-        list.forEach((t, i) => S_.after(0.2 + i * 0.28, () => {
-          if (!t.alive || !f.alive) return;
-          const tc = t.center(), side = Math.sign(tc.x - f.root.x) || 1;
-          const px = clamp(tc.x + side * 56, 30, W - 30);
-          const from = f.center();
-          S_.K.teleport(f, px, t.root.y - 2); f.facing = -side; f.root.vy = -80;
-          Sfx.blink(); S_.K.hitstop(0.05);
-          S_.hitOne(f, t, X.o({ dirX: -side, dirY: -0.5, st: { fear: 1.5 } }));
-          const gx = px, gy = t.root.y;
-          S_.vfx({ life: 0.3, draw(c, e, u) { c.globalAlpha = 1 - u; c.strokeStyle = X.col; c.lineWidth = 3; c.beginPath(); c.moveTo(from.x, from.y); c.lineTo(tc.x, tc.y); c.stroke(); c.globalAlpha = 1; clawArcs(c, tc.x, tc.y, side > 0 ? Math.PI : 0, 50, '#ffffff', 3, u, 4); } });
-          // the twin left behind cuts again
-          S_.after(0.35, () => {
-            if (t.alive) { S_.hitOne(f, t, X.o({ dmg: mv.dmg * 0.4, dirX: -side, dirY: -0.7, quiet: true })); S_.K.fx.burst(t.center().x, t.center().y, X.col, 10, 260); }
-          });
-          S_.vfx({ life: 0.7, draw(c, e, u) { KA.ghost(c, gx, gy, f.s, '#120c1c', 0.8 * (1 - u), -side); S_.glow(c, X.col, gx, gy - 50, 40, 0.4 * (1 - u)); } });
-        }));
-        if (!list.length) S_.vfx({ life: 0.6, draw(c, e, u) { S_.ring(c, home.x, home.y - 40, 30 + u * 200, X.col, 4, 1 - u); } });
-      },
-    },
   ],
 });
 
@@ -418,60 +360,6 @@ KIT('midas', {
           for (let i = 0; i < 14; i++) S_.K.fx.add({ kind: 'star', x, y: y - 60, vx: rand(-420, 420), vy: rand(-520, -100), g: 900, color: '#ffd34d', size: rand(4, 8), life: 0.8, add: true });
           Sfx.pickup(); S_.K.shake(6);
         });
-      },
-    },
-    {
-      id: 'golden_pyramid', name: 'Golden Pyramid', pose: 'raise', windup: 0.55, active: 0.2, recover: 0.4,
-      dmg: 30, knock: 760, lift: 1,
-      desc: 'Raise a golden pyramid out of the sky and bring it down over the biggest crowd of foes. Everything inside is sealed in gold, then the pyramid blows apart in a storm of coins.',
-      svg: `<path d="M12 3 22 20H2z" ${IF}/><path d="M12 3v17M7 12h10" stroke="rgba(0,0,0,.3)" stroke-width="1.4"/><circle cx="12" cy="11" r="1.8" ${ID}/>`,
-      cast(f, mv, act, X) {
-        // centre on the densest crowd (or the aim)
-        const fs = S_.foes(f);
-        let best = null, bn = -1;
-        for (const t of fs) { const c = t.center(); const n = S_.foesIn(f, c.x, c.y, 200).length; if (n > bn) { bn = n; best = t; } }
-        const x = clamp(best ? best.center().x : act.tx, 180, W - 180);
-        const g = (best && (KA.ground(x, best.root.y - 40) ?? best.root.y)) ?? KA.ground(x, act.ty) ?? f.root.y;
-        const HW = 190, HH = 260;
-        S_.K.tint('#3a2a04', 0.3, 2.6); Sfx.charge();
-        const inside = [];
-        S_.add({ layer: 'front', life: 2.4, owner: f, landed: false, blown: false,
-          update() {
-            const drop = clamp(this.t / 0.55, 0, 1);
-            if (!this.landed && drop >= 1) {
-              this.landed = true; S_.K.shake(12); Sfx.boom(1);
-              for (const t of S_.foes(f)) { const c = t.center(); if (Math.abs(c.x - x) < HW && c.y > g - HH && c.y < g + 30) { inside.push(t); S_.hitOne(f, t, X.o({ dmg: mv.dmg * 0.3, knock: 0, lift: 0, quiet: true })); KA.gild(t, 1.6); } }
-            }
-            if (this.landed && !this.blown) for (const t of inside) if (t.alive) S_.pull(t, x, g - 80, 300);
-            if (!this.blown && this.t > 2.05) {
-              this.blown = true;
-              S_.hitCircle(f, x, g - 90, 260, X.o({ away: true }), new Set());
-              S_.K.shake(16); Sfx.boom(1.3); S_.K.hitstop(0.08);
-              S_.K.fx.chunks(x, g - 110, '#ffd34d', 26, 700, 9);
-              for (let i = 0; i < 6; i++) KA.dropCoin(f, x + (i - 2.5) * 50, g - 120);
-              for (let i = 0; i < 24; i++) S_.K.fx.add({ kind: 'star', x, y: g - 110, vx: rand(-600, 600), vy: rand(-700, -100), g: 900, color: '#ffd34d', size: rand(5, 9), life: 0.9, add: true });
-            }
-            if (this.t >= this.life) return false;
-          },
-          draw(c) {
-            const drop = easeOut(clamp(this.t / 0.55, 0, 1)), y = lerp(-HH - 60, g, drop);
-            const a = this.blown ? Math.max(0, 1 - (this.t - 2.05) * 4) : 1;
-            if (a <= 0) return;
-            if (!this.landed) { c.fillStyle = rgba('#000000', 0.25 * drop); c.beginPath(); c.ellipse(x, g + 2, HW * drop, 12, 0, 0, TAU); c.fill(); }
-            S_.glow(c, '#ffd34d', x, y - HH * 0.5, 280, 0.35 * a);
-            c.globalAlpha = a;
-            c.fillStyle = rgba('#ffd34d', this.landed ? 0.55 : 0.85);
-            c.beginPath(); c.moveTo(x, y - HH); c.lineTo(x + HW, y); c.lineTo(x - HW, y); c.closePath(); c.fill();
-            c.fillStyle = rgba('#b07a10', this.landed ? 0.45 : 0.7); c.beginPath(); c.moveTo(x, y - HH); c.lineTo(x + HW, y); c.lineTo(x + HW * 0.25, y); c.closePath(); c.fill();
-            c.strokeStyle = rgba('#fff3b0', 0.8); c.lineWidth = 3; c.beginPath(); c.moveTo(x - HW, y); c.lineTo(x, y - HH); c.lineTo(x + HW, y); c.stroke();
-            c.strokeStyle = rgba('#b07a10', 0.6); c.lineWidth = 2;
-            for (let k = 1; k < 5; k++) { const yy = y - HH * k / 5, w = HW * (1 - k / 5); c.beginPath(); c.moveTo(x - w, yy); c.lineTo(x + w, yy); c.stroke(); }
-            // the eye
-            const ey = y - HH * 0.62, open = 0.5 + 0.5 * Math.sin(this.t * 3);
-            c.fillStyle = '#fff3b0'; c.beginPath(); c.ellipse(x, ey, 22, 10 * open + 2, 0, 0, TAU); c.fill();
-            c.fillStyle = '#5a3a06'; c.beginPath(); c.arc(x, ey, 6 * (open * 0.5 + 0.5), 0, TAU); c.fill();
-            c.globalAlpha = 1;
-          } });
       },
     },
   ],
@@ -627,61 +515,6 @@ KIT('crystal', {
         });
       },
     },
-    {
-      id: 'world_shell', name: 'World Shell', pose: 'raise', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 28, knock: 820, lift: 0.9,
-      desc: 'A colossal crystal shell falls from the sky onto the foe nearest your aim, trapping everything under it for two seconds before it bursts apart in a hail of shards.',
-      svg: `<path d="M3 19a9 9 0 0 1 18 0z" ${IF}/><path d="M7 19l2-6 3-4 3 4 2 6M12 9v10" stroke="rgba(0,0,0,.3)" stroke-width="1.2" fill="none"/><path d="M12 2v4" ${IS}/>`,
-      cast(f, mv, act, X) {
-        const t = S_.nearest(f, act.tx, act.ty, 1400);
-        const x = clamp(t ? t.center().x : act.tx, 160, W - 160);
-        const g = (t ? KA.ground(x, t.root.y - 40) : null) ?? KA.ground(x, act.ty - 40) ?? f.root.y;
-        const R = 170;
-        Sfx.charge();
-        const trapped = [];
-        S_.add({ layer: 'front', life: 2.8, owner: f, landed: false, burst: false,
-          update() {
-            if (!this.landed && this.t >= 0.5) {
-              this.landed = true; S_.K.shake(14); Sfx.boom(1.1); S_.K.hitstop(0.06);
-              for (const tt of S_.foes(f)) { const c = tt.center(); if (dist(c.x, c.y, x, g) < R + 20 && c.y < g + 30) { trapped.push(tt); S_.hitOne(f, tt, X.o({ dmg: mv.dmg * 0.45, knock: 120, lift: 0, dirX: 0, dirY: 1 })); } }
-              S_.eraseBolts(f.team, x, g, R + 10);
-            }
-            if (this.landed && !this.burst) {
-              S_.eraseBolts(f.team, x, g, R + 10);
-              for (const tt of trapped) if (tt.alive) { const c = tt.center(), d = dist(c.x, c.y, x, g - 40) || 1; if (d > R - 40) S_.pull(tt, x, g - 40, 380); }
-            }
-            if (!this.burst && this.t >= 2.4) {
-              this.burst = true;
-              S_.hitCircle(f, x, g - 60, R + 70, X.o({ away: true }), new Set());
-              S_.K.fx.chunks(x, g - 100, X.col, 30, 650, 8); S_.K.shake(14); Sfx.boom(1.2);
-              for (let i = 0; i < 10; i++) { const ang = -Math.PI + i / 9 * Math.PI; S_.bolt(f, { x, y: g - 60, vx: Math.cos(ang) * 950, vy: Math.sin(ang) * 950, r: 8, life: 0.5, hit: X.o({ dmg: 4, knock: 200 }),
-                draw(cc, pp) { cc.save(); cc.translate(pp.x, pp.y); cc.rotate(Math.atan2(pp.vy, pp.vx)); cc.fillStyle = X.col; cc.beginPath(); cc.moveTo(14, 0); cc.lineTo(-6, -5); cc.lineTo(-10, 0); cc.lineTo(-6, 5); cc.fill(); cc.restore(); } }); }
-            }
-            if (this.t >= this.life) return false;
-          },
-          draw(c) {
-            const drop = clamp(this.t / 0.5, 0, 1), y = lerp(-R * 1.4, g, drop * drop);
-            const a = this.burst ? Math.max(0, 1 - (this.t - 2.4) * 5) : 1;
-            if (a <= 0) return;
-            if (!this.landed) { c.fillStyle = rgba('#000000', 0.3 * drop); c.beginPath(); c.ellipse(x, g + 2, R * drop, 12, 0, 0, TAU); c.fill(); }
-            c.save(); c.globalAlpha = a;
-            c.beginPath(); c.arc(x, y, R, Math.PI, TAU); c.closePath();
-            c.fillStyle = rgba(X.deep, this.landed ? 0.45 : 0.8); c.fill();
-            c.clip();
-            // shell plates
-            for (let ring = 0; ring < 3; ring++) for (let i = 0; i < 5 + ring; i++) {
-              const q = Math.PI + (i + 0.5) / (5 + ring) * Math.PI, rr = R * (0.3 + ring * 0.28);
-              const px = x + Math.cos(q) * rr, py = y + Math.sin(q) * rr;
-              c.fillStyle = rgba(ring % 2 ? X.col : mixHex(X.col, '#ffffff', 0.3), this.landed ? 0.5 : 0.85);
-              c.beginPath(); for (let k = 0; k < 6; k++) { const qq = k / 6 * TAU; k ? c.lineTo(px + Math.cos(qq) * 22, py + Math.sin(qq) * 18) : c.moveTo(px + 22, py); } c.closePath(); c.fill();
-            }
-            c.restore();
-            c.globalAlpha = a; c.strokeStyle = mixHex(X.col, '#ffffff', 0.4); c.lineWidth = 4; c.beginPath(); c.arc(x, y, R, Math.PI, TAU); c.stroke();
-            if (this.landed && !this.burst) S_.glow(c, X.col, x, g - 60, R, 0.2 + 0.15 * Math.sin(this.t * 10));
-            c.globalAlpha = 1;
-          } });
-      },
-    },
   ],
 });
 
@@ -775,83 +608,6 @@ KIT('dragon', {
           } });
       },
     },
-    {
-      id: 'elder_wyrm', name: 'Elder Wyrm', pose: 'roar', windup: 0.55, active: 0.2, recover: 0.4,
-      dmg: 7, knock: 360, lift: 0.5,
-      desc: 'The Elder Wyrm coils across the sky and breathes a river of fire straight down as it passes. Everything under the flame burns, and the ground it scorches keeps burning.',
-      svg: `<path d="M2 8c3-3 6 0 8 2s5 3 7 0 3-4 5-3" ${IS} stroke-width="3"/><circle cx="21" cy="7" r="2" ${IF}/><path d="M21 9v4M19 13l2 6 2-6" ${IF}/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#3a0c06', 0.35, 3.2);
-        const dir = f.facing, N = 22, LIFE = 3.2, SPD = (W + 1200) / LIFE;
-        const scorched = [];
-        const pathY = (x, t) => 150 + Math.sin(x * 0.006 + t * 2) * 45;
-        Sfx.beam();
-        S_.add({ layer: 'front', life: LIFE, owner: f, tick: new Map(), lastScorch: -999,
-          update() {
-            const hx = (dir > 0 ? -300 : W + 300) + dir * this.t * SPD, hy = pathY(hx, this.t);
-            this.hx = hx; this.hy = hy;
-            if (hx > -40 && hx < W + 40) {
-              const g = KA.ground(hx, hy + 40) ?? H;
-              this.g = g;
-              for (const t of S_.foes(f)) {
-                const c = t.center();
-                if (Math.abs(c.x - hx) > 46 || c.y < hy) continue;
-                const last = this.tick.get(t) || -9; if (S_.K.time() - last < 0.3) continue;
-                this.tick.set(t, S_.K.time());
-                S_.hitOne(f, t, X.o({ dirX: dir * 0.4, dirY: -0.6, st: { burn: { dps: 6, dur: 3 } } }));
-              }
-              if (Math.abs(hx - this.lastScorch) > 130 && g < H) {
-                this.lastScorch = hx; scorched.push(hx);
-                S_.zone(f, { x: hx, y: g, w: 120, h: 70, rect: true, life: 2.2, period: 0.45, hit: X.o({ dmg: 2, knock: 0, lift: 0.2, quiet: true, st: { burn: { dps: 4, dur: 1.5 } } }),
-                  draw(c, z) { const a = Math.min(1, (z.life - z.t) * 2); for (let k = 0; k < 4; k++) { c.fillStyle = rgba(k % 2 ? '#ffe08a' : X.deep, 0.6 * a); c.beginPath(); c.ellipse(z.x - 45 + k * 30, z.y - 12 - Math.abs(Math.sin(z.t * 8 + k)) * 14, 9, 18, 0, 0, TAU); c.fill(); } } });
-                S_.K.shake(3);
-              }
-            } else this.g = null;
-            if (this.t >= this.life) return false;
-          },
-          draw(c) {
-            if (this.hx == null) return;
-            const a = Math.min(1, this.t * 3, (this.life - this.t) * 3);
-            // the breath: a column of fire from the jaws to the ground
-            if (this.g != null) {
-              const gx = this.hx + dir * 30, top = this.hy + 18;
-              c.globalAlpha = 0.55 * a; c.strokeStyle = X.deep; c.lineWidth = 64; c.beginPath(); c.moveTo(gx, top); c.lineTo(gx - dir * 20, this.g); c.stroke();
-              c.globalAlpha = 0.85 * a; c.strokeStyle = '#ffe08a'; c.lineWidth = 22; c.stroke();
-              c.globalAlpha = 1; S_.glow(c, X.col, gx, this.g, 110, 0.8 * a);
-              if (Math.random() < 0.8) S_.K.fx.add({ kind: 'flame', x: gx - dir * 20 + rand(-30, 30), y: this.g - 6, vx: rand(-200, 200), vy: rand(-300, -80), color: pick([X.col, '#ffe08a']), size: rand(8, 14), life: 0.4, drag: 1.5, add: true });
-            }
-            // body: segments trailing behind the head along the same wave
-            c.globalAlpha = a;
-            // one continuous body under the scales, thick at the neck and thin at the tail
-            const seg = i => { const sx = this.hx - dir * i * 30; return [sx, pathY(sx, this.t - i * 0.02), 38 * (1 - i / (N + 4))]; };
-            c.lineCap = 'round'; c.strokeStyle = mixHex(X.deep, '#000000', 0.2);
-            for (let i = N; i >= 1; i--) { const [ax, ay, ar] = seg(i), [bx, by] = seg(i - 1); c.lineWidth = ar * 2; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); }
-            for (let i = N; i >= 1; i--) {
-              const [sx, sy, r] = seg(i);
-              c.fillStyle = X.deep; c.beginPath(); c.ellipse(sx, sy - r * 0.2, r * 0.8, r * 0.7, 0, 0, TAU); c.fill();
-              // spine plates
-              c.fillStyle = X.col; c.beginPath(); c.moveTo(sx - 8, sy - r + 4); c.lineTo(sx, sy - r - 12 * (1 - i / N)); c.lineTo(sx + 8, sy - r + 4); c.fill();
-              // belly scales
-              c.fillStyle = rgba('#ffe08a', 0.5); c.beginPath(); c.ellipse(sx, sy + r * 0.5, r * 0.6, r * 0.3, 0, 0, TAU); c.fill();
-            }
-            // head: snout, jaw, horns and an eye
-            const hx = this.hx, hy = this.hy;
-            c.save(); c.translate(hx, hy); c.scale(dir, 1);
-            c.fillStyle = X.deep;
-            c.beginPath(); c.moveTo(-30, -24); c.lineTo(40, -14); c.lineTo(62, -2); c.lineTo(36, 6); c.lineTo(-24, 22); c.closePath(); c.fill();
-            c.beginPath(); c.moveTo(-14, 14); c.lineTo(48, 20 + Math.sin(this.t * 10) * 4); c.lineTo(30, 30); c.lineTo(-20, 26); c.closePath(); c.fill();
-            c.fillStyle = '#ffe08a'; for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(20 + k * 8, 8); c.lineTo(24 + k * 8, 16); c.lineTo(28 + k * 8, 8); c.fill(); }
-            c.fillStyle = mixHex(X.col, '#ffffff', 0.2);
-            c.beginPath(); c.moveTo(-22, -20); c.quadraticCurveTo(-50, -52, -74, -48); c.quadraticCurveTo(-48, -40, -32, -12); c.fill();
-            c.beginPath(); c.moveTo(-6, -20); c.quadraticCurveTo(-24, -58, -44, -62); c.quadraticCurveTo(-26, -46, -16, -16); c.fill();
-            c.fillStyle = '#ffe08a'; c.beginPath(); c.ellipse(14, -8, 7, 4, -0.2, 0, TAU); c.fill();
-            c.fillStyle = '#1a0604'; c.fillRect(13, -11, 3, 6);
-            c.restore();
-            S_.glow(c, X.col, hx + dir * 40, hy + 10, 70, 0.6 * a);
-            c.globalAlpha = 1;
-          } });
-      },
-    },
   ],
 });
 
@@ -927,46 +683,6 @@ KIT('light', {
           },
           draw(c, p) { S_.trail(c, p, '#fff3b0', 6, 0.6); c.save(); c.translate(p.x, p.y); c.rotate(Math.atan2(p.vy, p.vx)); c.fillStyle = '#fff'; c.fillRect(-46, -2, 50, 4); c.fillStyle = X.deep; c.beginPath(); c.moveTo(14, 0); c.lineTo(0, -6); c.lineTo(0, 6); c.fill(); c.restore(); S_.glow(c, X.deep, p.x, p.y, 30, 0.6); },
         });
-      },
-    },
-    {
-      id: 'high_noon', name: 'High Noon', pose: 'raise', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 11, knock: 420, lift: 0.8,
-      desc: 'The sun drops low over the arena and every foe\'s shadow turns to burning light. Three times the shadows flare and erupt in pillars of sunfire beneath them.',
-      svg: `<circle cx="12" cy="7" r="4" ${IF}/><ellipse cx="7" cy="20" rx="4" ry="1.6" ${IF}/><ellipse cx="17" cy="20" rx="4" ry="1.6" ${IF}/><path d="M7 18v-5M17 18v-5" ${IS}/>`,
-      cast(f, mv, act, X) {
-        Sfx.beam(); S_.K.tint('#fff3b0', 0.22, 3);
-        const ROUNDS = [0.9, 1.7, 2.5];
-        S_.add({ layer: 'back', life: 2.9, owner: f, fired: 0,
-          update() {
-            if (this.fired < ROUNDS.length && this.t >= ROUNDS[this.fired]) {
-              this.fired++;
-              Sfx.boom(0.7); S_.K.shake(8);
-              for (const t of S_.foes(f)) {
-                const x = t.root.x, g = KA.ground(x, t.root.y - 20) ?? t.root.y;
-                S_.hitCircle(f, x, g - 80, 70, X.o({ dirX: 0, dirY: -1, st: { dazzle: 1.5, burn: { dps: 4, dur: 1.5 } } }), new Set());
-                S_.vfx({ life: 0.5, draw(c, e, u) { const a = 1 - u, w = 70 * (1 - u * 0.5); c.globalAlpha = 0.6 * a; c.fillStyle = X.deep; c.fillRect(x - w / 2, g - 520, w, 520); c.globalAlpha = 0.9 * a; c.fillStyle = '#fffbe6'; c.fillRect(x - w / 5, g - 520, w * 0.4, 520); c.globalAlpha = 1; S_.glow(c, X.deep, x, g, 100, 0.8 * a); } });
-              }
-            }
-            if (this.t >= this.life) return false;
-          },
-          draw(c) {
-            const a = Math.min(1, this.t * 3, (this.life - this.t) * 3);
-            const sy = lerp(-80, 150, easeOut(Math.min(1, this.t / 0.8)));
-            S_.glow(c, '#fff3b0', W / 2, sy, 320, 0.6 * a);
-            c.globalAlpha = a; c.fillStyle = '#fffbe6'; c.beginPath(); c.arc(W / 2, sy, 54, 0, TAU); c.fill();
-            c.fillStyle = X.deep; c.beginPath(); c.arc(W / 2, sy, 42, 0, TAU); c.fill();
-            // each foe's shadow glows hotter until the next eruption
-            const next = ROUNDS[this.fired] ?? 99, prev = this.fired ? ROUNDS[this.fired - 1] : 0.3;
-            const heat = clamp((this.t - prev) / (next - prev), 0, 1);
-            for (const t of S_.foes(f)) {
-              const x = t.root.x, g = KA.ground(x, t.root.y - 20);
-              if (g == null) continue;
-              c.fillStyle = rgba(mixHex('#1a1206', '#fff3b0', heat), 0.75); c.beginPath(); c.ellipse(x, g + 1, 34 + heat * 10, 7, 0, 0, TAU); c.fill();
-              if (heat > 0.6) S_.ring(c, x, g, 44, '#fff3b0', 2, (heat - 0.6) * 2.5);
-            }
-            c.globalAlpha = 1;
-          } });
       },
     },
   ],

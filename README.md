@@ -40,44 +40,37 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
 - **Bond & Unleash**: dealing and taking damage fills the Bond dial (varied play faster). When it's full, **Unleash**: your spirit manifests for a screen-wide set piece and you're untouchable while it acts.
   - **Summoning**: a rune circle turns open under your feet, a thin light pillar rises from it, and motes spiral in as your beast forms above and behind you (translucent, so you stay readable in front). It lunges out with a shock ring.
   - **Spirit Rupture**: every Unleash hit stacks a mark on the foe. About a second after the last hit, each marked foe bursts in a spirit-coloured detonation that scales with its stacks (up to 12), knocks it away and refunds a little energy. Every Unleash, including the multi-hit ones, ends on a clear payoff beat.
-  - **Every Unleash leaves a gimmick**: after its opening set piece, each Unleash puts a timed **rule** on you that changes how the next few seconds play (`js/unleash.js`). Its name pops over you and a draining crest above your head shows the time left (it blinks as it runs out). Extra hits from a rule never refill the Bond that started it.
+  - **Every Unleash is its own set piece** (`js/ults.js`): each one is built around a single mechanic rather than a buff stacked on top. They run 2 to 4 s, aim at your cursor or touch point (tamers and Awakened bosses aim at their target), and end on a payoff beat.
 
-    | Spirit | Rule | What it does |
+    | Spirit | Unleash | What it does |
     |---|---|---|
-    | Gryphon | **Tailwind** (6 s) | two extra air jumps; every air jump hurls a gale blade ahead |
-    | Phoenix | **Rebirth** (8 s) | a killing blow revives you at 40% in a fire nova (once); the ground you run over burns |
-    | Kraken | **Undertow** (5 s) | foes near you are dragged in; every hit splashes the foes around it |
-    | Scorpion | **Mirage** (5 s) | foes lose sight of you and wander; hits deal half again and leave the victim reeling |
-    | Behemoth | **Immovable** (6 s) | no knockback, 40% less damage; each hit raises a stone spike under the foe |
-    | Frost Wolf | **Billiards** (6 s) | frozen foes you hit slide off as ice blocks that bowl over and freeze others |
-    | Thunderbird | **Overcharge** (6 s) | every hit arcs to the nearest other foe and Shocks it |
-    | Stag | **Sanctuary** (7 s) | a grove at the cast spot: you heal 4%/s inside, foes are slowed and rooted |
-    | Chameleon | **Mirror Legion** (6 s) | two prism copies fire a ray with every basic or spell you cast, Exposing foes |
-    | Mantis | **Ledger** (5 s) | hits are tallied over each foe, then paid again at once when time is up |
-    | Moth | **Soul Harvest** (6 s) | hits drain a fifth of their damage; each kill heals 8% and refills energy |
-    | Frog | **Gelatinous** (6 s) | half damage taken, attackers are flung away, your hits stick foes in slime |
-    | Viper | **Toxic Bloom** (6 s) | hits poison; a poisoned foe that falls bursts into a venom cloud (chains) |
-    | Red Wolf | **Bloodlust** | each kill during the Frenzy adds 1.5 s to it |
-    | Raven | **Erasure** (5 s) | a foe you hit below 20% health is wiped out (bosses and tamers resist) |
-    | Kitsune | **Turncoat** (6 s) | foes you hit are charmed for 3 s and fight for you (up to three) |
-    | Moon Hare | **Moonwalk** (6 s) | moon gravity and an extra jump; air hits spike foes down for a third more |
-    | Lion | **Spotlight** (5 s) | a burning sunbeam follows your aim, scorching and dazzling what it crosses |
-    | Panther | **Backstab** (6 s) | hits from behind cut twice; every third hit blinks you behind the target |
-    | Tortoise | **Prism Armor** (6 s) | a shell soaks up to a third of your health, then bursts for what it took |
-    | Sky Whale | **Zero-G** (5 s) | every foe floats, and your hits fling them twice as far |
-    | Bat | **Echolocation** (6 s) | every hit echoes twice, softer each time |
-    | Scarab | **Gold Rush** (6 s) | hit foes turn gold (extra gems), hits heal you, every fourth hit spills a gem |
-    | Owl | **Time Stop** (3 s) | the world freezes; your hits pile up until the clock restarts |
-    | Dragon | **Dragonfire** (5 s) | every basic also breathes a cone of fire |
+    | Gryphon | **Skyrider** | ride the gryphon toward your aim; foes you pass are dragged in the slipstream, then flung |
+    | Phoenix | **Pyre Egg** | an egg of fire hatches round you into a nova that hits harder the lower your health, then heals you per foe burned |
+    | Kraken | **Tentacle Crush** | up to six foes near your aim are lifted and slammed together; every extra foe adds damage |
+    | Scorpion | **Quicksand** | a sinking pit; the tail strikes the deepest foe each beat and the fully sunk are crushed |
+    | Behemoth | **Tectonic Slam** | three stomps: grounded foes are launched, airborne ones spiked down |
+    | Frost Wolf | **Avalanche** | a snowball sweeps the arena, rolling up every foe it meets; damage grows with its load |
+    | Thunderbird | **Storm Web** | lightning links you and every foe to its two nearest; after a charge each foe takes damage per link |
+    | Stag | **Overgrowth** | vines race over the islands and cocoon grounded foes, which burst and drop healing petals |
+    | Chameleon | **Hall of Mirrors** | you vanish and four prism decoys lure foes in, then explode |
+    | Mantis | **Iaido Lines** | slow-motion: trace three dash lines, blink along them, and every foe crossed is cut |
+    | Moth | **Soul Lanterns** | souls drift out into lanterns while the bodies hang limp; each lantern that reaches you hits its owner hard |
+    | Frog | **Bounce House** | the islands turn to slime and foes bounce higher, and hurt more, every landing |
+    | Viper | **Constrictor** | a serpent coils the largest group and squeezes three times; poisoned foes take double |
+    | Bloodhound | **Blood Hunt** | five auto-dash mauls that Bleed; a kill earns another dash, then 10 s of Frenzy |
+    | Raven | **Banishing Rift** | a rift at your aim swallows up to three foes and spits them into the abyss (tamers and bosses take heavy damage instead) |
+    | Kitsune | **Foxfire Charm** | a fan of foxfire charms up to four foes into fighting each other, taking +30% from their friends |
+    | Moon Hare | **Moonfall** | foes fall up into the sky, then crash down for damage that scales with the drop, in crescent shockwaves |
+    | Sun Lion | **Solar Lens** | a sun beam you steer for 3 s; its heat ramps on whoever stays in it, ending in a flare |
+    | Panther | **Shadow Bind** | your shadow pins every foe's shadow, hauls them in and finishes with one huge maul |
+    | Tortoise | **Crystal Bastion** | a dome that reflects bolts and pushes foes away, then shatters for everything it absorbed |
+    | Sky Whale | **Leviathan Orbit** | a detailed star whale crosses the sky; foes orbit it in two counter-rotating rings, collide, then are dived into the ground |
+    | Bat | **Sonar Return** | a sonar wave marks every foe; the echo hits harder the farther away each was |
+    | Scarab | **Midas Touch** | foes turn to gold statues; your hits chip gold (damage and gems) and break them |
+    | Owl | **Hour Reversal** | mark the moment, fight for 3 s, then snap back with the health you had while every hit you landed replays |
+    | Dragon | **Ring of the Wyrm** | a closing ring of fire herds foes to the centre, then erupts |
 
-  - **Fewer passive Unleashes**: the long, hands-off ones now have a finish:
-    - **Endless Winter** is shorter and denser (2.6 s, pillars every 0.5 s) and collapses into a **Shatter** that blasts every foe.
-    - **Sky Judgment** strikes faster and ends with one bolt that chains from you through every foe.
-    - **Colony** is a single hunting swarm that dives from foe to foe, then bursts and detonates every Mark.
-    - **Desert Tyrant** stabs four times, and each tail's shadow tracks its prey until it falls; the last stab is a huge venom crush.
-    - **Full Moon** ends in **Lunar Crash**, where the moon falls on the thickest knot of foes.
-    - **Soul Moon** ends in a **Harvest** that tears soul-light from every entranced foe and heals you per foe.
-    - **Forest Heart** heaves its roots to **Uproot** and hurl every caught foe skyward.
+    The round-8 gimmick layer (timed rules after each Unleash) is gone. Midas, Owl and Tortoise reuse its hit/death hooks silently, with no banner. Everything an Unleash changes on a foe (hold, charm, gild, freeze) is undone when it ends or the caster dies.
 - **Bosses Awaken** below half health: they get faster and use their own Unleash.
 - **Statuses** come from the kits themselves: burn, poison, chill and freeze, soak, root, shock, confuse, fear, sink, gild, leech and dazzle. Many spells set up partners: **combos** fire when one spirit's status is cashed in by another.
 - **Smarter foes**: foes watch your wind-ups and either raise a **Guard** (a bright arc on the side facing you: 35% damage and little knockback from the front, but their Break gauge fills 80% faster) or hop back; they jump or guard against incoming bolts, and they punish a whiffed swing or a shattered Ward at once. Only the two or three nearest melee foes press in at a time (attack tokens); the rest keep their distance and work round to your open side. Their reaction speed and odds scale with difficulty, and rogue tamers use Spirit Step themselves.
@@ -90,31 +83,31 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
 
 | Spirit | Basic | Spell I | Spell II | Unleash | Bond |
 | --- | --- | --- | --- | --- | --- |
-| **Gryphon** | Talon Rake (melee) | Skyhook Dive | Feather Volley | Storm of Wings | free |
-| **Phoenix** | Cinder Flick (ranged) | Ember Wreath | Ashen Rebirth | Sunfall Phoenix | 60 gems |
-| **Kraken** | Tide Slap (melee) | Ink Bomb | Grasping Deep | Maelstrom | 90 gems |
-| **Scorpion** | Pincer Snap (melee) | Stinger Strike | Dune Trap | Desert Tyrant | 110 gems |
-| **Behemoth** | Horn Crush (melee) | Stone Hide | Fault Line | Titan's Wake | 130 gems |
-| **Frost Wolf** | Rime Fangs (melee) | Frozen Path | Pack Howl | Endless Winter | 170 gems |
-| **Thunderbird** | Static Talons (melee) | Thunderclap | Storm Rod | Sky Judgment | 220 gems |
-| **Stag** | Antler Sweep (melee) | Wild Growth | Briar Lance | Forest Heart | 270 gems |
-| **Chameleon** | Tongue Lash (melee) | Vanish | Color Burst | Prism Ambush | 290 gems |
-| **Mantis** | Scythe Flurry (melee) | Mantis Stance | Razor Arc | Thousand Cuts | 320 gems |
-| **Moth** | Dust Wing (ranged) | Lantern Lure | Cocoon | Soul Moon | 350 gems |
-| **Frog** | Bog Spit (ranged) | Leap Frog | Swamp Bloat | Great Toad | 360 gems |
-| **Viper** | Fang Spit (ranged) | Coil Strike | Toxic Shed | Hydra | 380 gems |
-| **Bloodhound** | Rending Maul (melee, Bleed) | Blood Trail | Crimson Tether | Red Moon Frenzy | 400 gems |
-| **Raven** | Night Feathers (ranged) | Murder of Crows | Shadow Mantle | Event Horizon | 450 gems |
-| **Kitsune** | Foxfire Orbs (ranged) | Mirage Tails | Trickster Swap | Nine-Tailed Night | 520 gems |
-| **Moon Hare** | Moon Kick (melee) | Lunar Hop | Mochi Mallet | Full Moon | 580 gems |
-| **Sun Lion** | Solar Paw (melee) | Solar Mane | Halo Lance | High Noon | 600 gems |
-| **Panther** | Twin Claw (melee) | Umbral Dive | Night Snare | Eclipse | 620 gems |
-| **Tortoise** | Shell Roll (melee) | Prism Ward | Geode Ladder | World Shell | 680 gems |
-| **Sky Whale** | Tidal Pulse (ranged) | Weightless Song | Breach | Whale Fall | 760 gems |
-| **Bat** | Sonar Ping (ranged) | Echo Burst | Screech | Colony | 840 gems |
-| **Scarab** | Coin Toss (ranged) | Sun Disk | Gilded Cage | Golden Pyramid | 900 gems |
-| **Owl** | Hour Hand (melee) | Rewind | Slow Field | Clockwork Owl | 1150 gems |
-| **Dragon** | Dragon Talon (melee) | Draconic Breath | Sky Lift | Elder Wyrm | 1500 gems |
+| **Gryphon** | Talon Rake (melee) | Skyhook Dive | Feather Volley | Skyrider | free |
+| **Phoenix** | Cinder Flick (ranged) | Ember Wreath | Ashen Rebirth | Pyre Egg | 60 gems |
+| **Kraken** | Tide Slap (melee) | Ink Bomb | Grasping Deep | Tentacle Crush | 90 gems |
+| **Scorpion** | Pincer Snap (melee) | Stinger Strike | Dune Trap | Quicksand | 110 gems |
+| **Behemoth** | Horn Crush (melee) | Stone Hide | Fault Line | Tectonic Slam | 130 gems |
+| **Frost Wolf** | Rime Fangs (melee) | Frozen Path | Pack Howl | Avalanche | 170 gems |
+| **Thunderbird** | Static Talons (melee) | Thunderclap | Storm Rod | Storm Web | 220 gems |
+| **Stag** | Antler Sweep (melee) | Wild Growth | Briar Lance | Overgrowth | 270 gems |
+| **Chameleon** | Tongue Lash (melee) | Vanish | Color Burst | Hall of Mirrors | 290 gems |
+| **Mantis** | Scythe Flurry (melee) | Mantis Stance | Razor Arc | Iaido Lines | 320 gems |
+| **Moth** | Dust Wing (ranged) | Lantern Lure | Cocoon | Soul Lanterns | 350 gems |
+| **Frog** | Bog Spit (ranged) | Leap Frog | Swamp Bloat | Bounce House | 360 gems |
+| **Viper** | Fang Spit (ranged) | Coil Strike | Toxic Shed | Constrictor | 380 gems |
+| **Bloodhound** | Rending Maul (melee, Bleed) | Blood Trail | Crimson Tether | Blood Hunt | 400 gems |
+| **Raven** | Night Feathers (ranged) | Murder of Crows | Shadow Mantle | Banishing Rift | 450 gems |
+| **Kitsune** | Foxfire Orbs (ranged) | Mirage Tails | Trickster Swap | Foxfire Charm | 520 gems |
+| **Moon Hare** | Moon Kick (melee) | Lunar Hop | Mochi Mallet | Moonfall | 580 gems |
+| **Sun Lion** | Solar Paw (melee) | Solar Mane | Halo Lance | Solar Lens | 600 gems |
+| **Panther** | Twin Claw (melee) | Umbral Dive | Night Snare | Shadow Bind | 620 gems |
+| **Tortoise** | Shell Roll (melee) | Prism Ward | Geode Ladder | Crystal Bastion | 680 gems |
+| **Sky Whale** | Tidal Pulse (ranged) | Weightless Song | Breach | Leviathan Orbit | 760 gems |
+| **Bat** | Sonar Ping (ranged) | Echo Burst | Screech | Sonar Return | 840 gems |
+| **Scarab** | Coin Toss (ranged) | Sun Disk | Gilded Cage | Midas Touch | 900 gems |
+| **Owl** | Hour Hand (melee) | Rewind | Slow Field | Hour Reversal | 1150 gems |
+| **Dragon** | Dragon Talon (melee) | Draconic Breath | Sky Lift | Ring of the Wyrm | 1500 gems |
 
 **The reworked six** each have a mechanic no other spirit shares and their own animations (maul, howl, crouch-spring, coin-flip, raise, tuck-roll, brace, wingspread and mane-flare poses):
 - **Bloodhound:** mauls stack **Bleed**, which ticks twice as hard while the foe moves or is airborne. The third maul pops every stack with lifesteal. Red Moon Frenzy powers the mauls up for six seconds.
@@ -132,7 +125,7 @@ Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deal
 
 - **Beacon and shrine stages guide you:** three small teal chevrons march from your hero toward the active beacon (or shrine) and fade as you arrive, and when it is off screen a teal edge arrow with a beacon gem points the way.
 - Lantern Grove also has **stage 0**: a four-step tutorial the first time (move and jump, hit the dummy twice, cast a spell, knock the dummy off; Skip is always there). Spirit Step, Ward and Unleash are taught later by one-time tips in your first fights, the moment they matter (a foe winding up near you, your Unleash bar filling). After that it becomes a **Testing** ground with a dummy that respawns, to try spirits freely (no rewards). In Testing the Unleash is always fully charged, so every ultimate can be tried back to back.
-- Ten spirit realms with eight stages each: Lantern Grove, Pyre Steppes, Sunken Shrine, Howling Tundra, Thunder Roost, Blight Fen, The Hollow Dark, Glimmer Deeps, Bone Dunes and Sky Sanctum. Every realm has its own **pixel-art backdrop** (`js/pixelscape.js`), painted pixel by pixel: terrain heightfields lit per pixel toward the realm's light, noise clouds lit toward the sun, sphere-shaded moons, god rays, auroras and nebulae, atmospheric fog, then reduced to a limited palette with ordered dithering and scaled up with hard edges. Lantern Grove has giant trees strung with lanterns under a dusk sun. Pyre Steppes has an erupting volcano with a lit smoke plume. Its lava reads like real flows at night. Near the summit the flows merge into one overflowing sheet, then part into four that wander down the cone, braid around rises and end in blunt, lobed fronts. Most of each flow is black cooling crust broken into plates: a warped Voronoi field stretched downslope, each plate its own tone. Only stretches of the crack network still glow, wider and hotter on fresher lava. An open molten channel with flow streaks runs down the upper middle and crusts over in places, and a few plates near the vent haven't skinned over yet. Fresh breakouts glow at the fronts, steam lifts off them, and spatter flies at the crater lip. The cone around the flows is lit warm, and black levees line their banks. Channel pixels slide downhill and crack pixels breathe on their own slow flicker. The plain below is an old lava field whose seams glow faintly in broken patches, and the lava river has crusted floes and banks that swell and narrow. Sunken Shrine is underwater, with light shafts, a drowned temple with its great bell, and kelp. Howling Tundra has an aurora over snow-capped peaks and snowy pines. Its sky has 15% fewer stars than before, and they twinkle on a calm, even pulse, so the sky stays neat. Thunder Roost has storm anvils lit from within, a frozen bolt and stone roost spires. Blight Fen is a toxic swamp at dusk. A bruised violet sky sits over an acid-green horizon, with a colossal dead tree in the haze as its landmark. Gnarled acid trees stand on buttress roots, with moonlit bark grain, glowing veins and puffy clumped canopies lit acid-green at the rim. Pods hang from the trees and drip. Below lies a luminous acid mire with glowing slicks and bubble rings, and reeds and glowing toadstools line the near bank. The Hollow Dark has nebulae, a black eclipse and shattered rock with glowing seams. Glimmer Deeps has a stalactite ceiling, light through its holes and giant crystals. Bone Dunes has sharp lit dunes and a buried king's skeleton. Sky Sanctum has a cloud sea, floating spires and a haloed sun. Ridges catch rim light toward the sun and fade into haze, a vignette keeps the eye on the fight, and each realm has its own drifting particles (paper lanterns, cinders, snow, rain, spores and more). Each realm has its own arena layouts, and some have moving islands. None of them is a wide centre slab with matching pads either side: no island is wider than 440, no layout is mirror-symmetric, and each spreads over at least three heights. Every island can be reached from the spawn with a jump and a double jump, and anything overhanging another island sits at least 240 above it. The layouts are Cliffside Steps (a stair climbing right with a ledge over the start), Scatterfall (seven small stones at scattered heights), Twin Towers (two stacked columns over a low valley stone), Overhang (a long high shelf roofing two low stones), Zigzag (a chain that dips and climbs), Crescent (an arc curling up the right side), Offset Bridges (two long thin bridges at different heights), Drifting Reef (stones that sway and bob), Lopsided Cliff (a heavy cliff on the left, loose stones on the right), Falling Roots (a root raft drifting off the low end), Descent (steps falling away to the right) and Pillars (stone pillars of different heights). Bosses fight on the Broken Altar: two big floor stones with off-balance ledges above. Stage 8 is a Great Spirit boss: Old Mossback, The Ash Matron, Brinejaw, Wintermaw, Skyrender, Rotmother, The Pale Shepherd, The Gem Colossus, Ossuan or The Eclipse Sovereign. Bosses use their spirit's full kit and fight in **three phases**. At two thirds health a banner calls Phase two and new escorts arrive (a Shaman and a Bulwark in later realms). At one third the Final phase brings Stalkers, and the boss becomes enraged: it hits harder, moves faster and casts more often.
+- Ten spirit realms with eight stages each: Lantern Grove, Pyre Steppes, Sunken Shrine, Howling Tundra, Thunder Roost, Blight Fen, The Hollow Dark, Glimmer Deeps, Bone Dunes and Sky Sanctum. Every realm has its own **pixel-art backdrop** (`js/pixelscape.js`), painted pixel by pixel: terrain heightfields lit per pixel toward the realm's light, noise clouds lit toward the sun, sphere-shaded moons, god rays, auroras and nebulae, atmospheric fog, then reduced to a limited palette with ordered dithering and scaled up with hard edges. Lantern Grove has giant trees strung with lanterns under a dusk sun. Pyre Steppes has a stylised erupting volcano: a flat-topped, cel-shaded cone (lit left flank, shadowed right, dark outline and ledge strokes) with a glowing crater mouth and spatter blobs flying above it. Four bold lava rivers wander down the cone, each painted in clean bands (white-hot core, yellow, orange, red edge, dark bank), tapering downhill, branching and ending in pools; their core pixels keep sliding downhill. Puffy cel-shaded ash billows roll up and away downwind, each lobe lit from the upper left and glowing orange underneath from the crater. The lava river on the plain has the same clean bands with rounded dark floes. Sunken Shrine is underwater, with light shafts, a drowned temple with its great bell, and kelp. Howling Tundra has an aurora over snow-capped peaks and snowy pines. Its sky has 15% fewer stars than before, and they twinkle on a calm, even pulse, so the sky stays neat. Thunder Roost has storm anvils lit from within, a frozen bolt and stone roost spires. Blight Fen is a toxic swamp at dusk. A bruised violet sky sits over an acid-green horizon, with a colossal dead tree in the haze as its landmark. Gnarled acid trees stand on buttress roots, with moonlit bark grain, glowing veins and puffy clumped canopies lit acid-green at the rim. Pods hang from the trees and drip. Below lies a luminous acid mire with glowing slicks and bubble rings, and reeds and glowing toadstools line the near bank. The Hollow Dark has nebulae, a black eclipse and shattered rock with glowing seams. Glimmer Deeps has a stalactite ceiling, light through its holes and giant crystals. Bone Dunes has sharp lit dunes and a buried king's skeleton. Sky Sanctum has a cloud sea, floating spires and a haloed sun. Ridges catch rim light toward the sun and fade into haze, a vignette keeps the eye on the fight, and each realm has its own drifting particles (paper lanterns, cinders, snow, rain, spores and more). Each realm has its own arena layouts, and some have moving islands. None of them is a wide centre slab with matching pads either side: no island is wider than 440, no layout is mirror-symmetric, and each spreads over at least three heights. Every island can be reached from the spawn with a jump and a double jump, and anything overhanging another island sits at least 240 above it. The layouts are Cliffside Steps (a stair climbing right with a ledge over the start), Scatterfall (seven small stones at scattered heights), Twin Towers (two stacked columns over a low valley stone), Overhang (a long high shelf roofing two low stones), Zigzag (a chain that dips and climbs), Crescent (an arc curling up the right side), Offset Bridges (two long thin bridges at different heights), Drifting Reef (stones that sway and bob), Lopsided Cliff (a heavy cliff on the left, loose stones on the right), Falling Roots (a root raft drifting off the low end), Descent (steps falling away to the right) and Pillars (stone pillars of different heights). Bosses fight on the Broken Altar: two big floor stones with off-balance ledges above. Stage 8 is a Great Spirit boss: Old Mossback, The Ash Matron, Brinejaw, Wintermaw, Skyrender, Rotmother, The Pale Shepherd, The Gem Colossus, Ossuan or The Eclipse Sovereign. Bosses use their spirit's full kit and fight in **three phases**. At two thirds health a banner calls Phase two and new escorts arrive (a Shaman and a Bulwark in later realms). At one third the Final phase brings Stalkers, and the boss becomes enraged: it hits harder, moves faster and casts more often.
 - Your foes are the **Hollow Host**. Every role has one rule that changes how you fight it:
   - **Husk** (bone skull, open fanged jaw, one huge eye, spine spurs): pounces from mid-range and hunts in packs. When a Husk dies, every Husk near it goes into a 5 second **Frenzy** (faster, attacks more often, all press in at once).
   - **Lantern Hexer** (paper-lantern head, one burning eye, ragged cloak): never shoots. It curses the ground where you are about to be with a **Hex Sigil** that arms for about a second, then erupts in a pillar that launches you. Two sigils at most; it blinks to another island when cornered.
@@ -252,8 +245,8 @@ Your best Rift floor, Rift runs and favourite relics, and lifetime stats. Open i
 
 - **Home screen (the Sanctum)**: the live arena fills the screen with your hero in it.
   - **Mode deck:** four big slanted cards along the bottom: **Campaign** (a wide hot-red PLAY card with the next stage and one pip per stage of the current realm), **The Rift**, **Endless** and **Online 1v1**. ←/→ walk the deck and Enter picks.
-  - **Menu bar** beside the title: Stages, Spirits, Shop, Upgrades (a pulsing gold diamond when something is affordable), Records, Guide. It is a bevelled blade bar with a spirit-lit top edge. Each entry is a tile with its icon set in a chamfered, spirit-tinted socket, and thin separators run between the tiles. On hover or focus a tile lifts, its socket fills with the spirit colour and an underline grows. Where the labels can't fit beside the icons (narrow and phone screens), each tile stacks a small label under its icon instead of dropping it.
-  - **Duo plate** top right: your lead spirit, its kit and team, and CHANGE.
+  - **Menu bar** beside the title: Stages, Spirits, Shop, Upgrades (a pulsing gold diamond when something is affordable), Records, Guide. It is a bevelled blade bar with a spirit-lit top edge. Each entry is a tile with a bare spirit-coloured icon (no background socket), and thin separators run between the tiles. On hover or focus a tile lifts, its icon turns white and an underline grows. Up to 1240 px wide (tablets such as iPad landscape, CrazyGames embeds) each tile stacks a small label under its icon, so the bar never runs into the stars, gems and buttons on the right.
+  - **Duo plate** top right: your lead spirit, its kit and team, and CHANGE. On tablets it tightens (smaller kit chips and team slots) so it fits the screen edge.
   - **Landscape phones:** the rail becomes an icon column and the deck sits beside it.
   - **Portrait phones:** the title is centred, the PLAY card spans the width above the other three modes, the duo plate shrinks to a slim one-row chip (lead spirit and CHANGE) over the arena, and the rail becomes a bottom tab bar. On landscape phones the plate is the same slim chip.
 - **Title card**: a blade streak cuts each letter of SPIRIT in, BREAK slams down with a camera kick and a shockwave, then splits along a diagonal seam. While idle, the seam glows, embers drift up, letters glitch now and then, and every few seconds a glint runs along the seam and the word is cut again (`js/titlefx.js`).
@@ -264,7 +257,8 @@ Your best Rift floor, Rift runs and favourite relics, and lifetime stats. Open i
   - **Sunlight:** god rays march from each pixel toward the painted sun. Islands, trees and fighters in the way cut shafts through the light. When the sun is in frame and unblocked, a soft halo and three lens-flare ghosts line up through the frame.
   - **Light:** smooth glow with a three-ring bloom, cool anamorphic streaks on bright lights, and a filmic shoulder so stacked light rolls off to white instead of clipping.
   - **Atmosphere:** a realm-tinted mist rises from the abyss at the bottom of the frame.
-  - **Grade:** saturation that is held back in the deepest shadows, cool violet shadows and sun-coloured highlights, a lifted black, a filmic S-curve, a vignette tinted toward the shadow colour, and 24 fps film grain that is strongest in the midtones.
+  - **Grade:** a punchier, deeper look: a stronger filmic S-curve, deeper cool blue-violet shadows, sun-coloured highlights, saturation lifted in the midtones but held back in deep shadows and bright highlights, a lighter vignette tinted toward the shadow colour, and 24 fps film grain strongest in the midtones.
+  - **Never blown out:** the rim light fades on already-bright pixels, spell light on bodies, bloom, streaks and the glow layer were all turned down, and the filmic shoulder starts earlier, so move effects and fighters keep their colour instead of washing to white. Spirit Frenzy's mantle and halo are also softer.
   - **Lens:** a faint colour split at the frame edges that kicks hard on heavy hits, with a beat of extra contrast (both follow the Screen Shake setting).
   - **Backdrop:** every map's scenery is dimmed slightly (8%) so the fight reads first.
   - With the setting off you get the flat pixel look; the dim stays either way.
@@ -272,7 +266,7 @@ Your best Rift floor, Rift runs and favourite relics, and lifetime stats. Open i
 - **Performance Mode** (Settings, off by default): caps the render resolution at 1×, turns off bloom, streaks, god rays, the lens flare, bounce light and Frenzy after-images, halves particle bursts and ambient particles, lowers the particle cap from 460 to 150 and skips motion ghosts. Use it on older phones.
 - **Hollows**: bodies are a deep, near-black ink (66% for Brutes, 72% for the rest) tinted by their realm, so they read on light and dark maps alike. The only light on them is a faceted soul core in the chest with two faint veins (to the collar and toward the hip). Both are see-through, so they glow under the skin instead of reading as painted lines. Dark translucent smoke curls off the head and neck. Wrists, wings and armour are plain: wrist bands are muted into the body tone, flyer wing bones are a darker shade of the membrane, and the Warden's pauldron trim is steel. Grunts keep a lit jaw that flares on the wind-up and Wardens a glowing visor slit, both as attack tells. The core turns red when a foe enrages.
 - **Ranged basics**: all nine ranged M1 shots were redrawn with a shared kit: a translucent tapered ribbon along the flight path, a shaped head with a hot core, things shed along the path and a layered impact (a flash star, a ring and sparks thrown back).
-  - **Phoenix:** ember darts; the finisher is a burning plume.
+  - **Phoenix:** ember darts that flare off the hand, trail licking flames and rising embers, and burst into an ember fountain on impact; the finisher is a burning plume.
   - **Viper:** a squash-and-stretch venom glob that drips.
   - **Kitsune:** a three-tongue foxfire with orbiting sparks.
   - **Raven:** ink feathers that shed barbs.
@@ -333,7 +327,7 @@ js/kits_c.js      kits: Raven, Sky Whale, Bat, Scorpion
 js/kits_d.js      kits: Chameleon, Moth, Moon Hare, Frog, Owl
 js/kits_e.js      kits: Bloodhound, Panther, Scarab, Tortoise, Dragon, Sun Lion (the reworked six)
 js/kits_link.js   attaches each kit to its spirit
-js/unleash.js     Unleash gimmicks: the timed rule each Unleash leaves on its caster
+js/ults.js        the 25 Unleash set pieces (one mechanic each), installed over each kit's fourth move
 js/realms.js      realm themes, arenas, twists, enemy roles, stage goals, stages, endless waves
 js/rift.js        the Rift: relics, elite affixes, floor generator
 js/progress.js    save data, unlocks, loadout, upgrades

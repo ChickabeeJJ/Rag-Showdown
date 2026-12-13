@@ -274,6 +274,7 @@ const Spells = (() => {
     g.t = 0; g.f = f; f.gim = g;
     const col = g.col || AURA[f.el] || '#ffffff', hot = mixHex(col, '#ffffff', 0.6);
     const c0 = f.center();
+    if (g.silent) return g;                                   // internal window: no banner, no crest
     if (K && K.fx) { K.fx.text(c0.x, c0.y - 160, g.name, hot, 26, { dur: 1.3 }); K.fx.ring(c0.x, c0.y, col, 150, 0.45, 6); }
     add({ layer: 'front', life: g.life + 1, owner: f,
       update() { if (f.gim !== g || !f.alive) return false; },

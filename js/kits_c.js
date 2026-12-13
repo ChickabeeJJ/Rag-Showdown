@@ -119,30 +119,6 @@ KIT('void', {
         f.facing = Math.cos(f.aim) >= 0 ? 1 : -1;
       },
     },
-    {
-      id: 'event_horizon', name: 'Event Horizon', pose: 'summon', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 34, knock: 900, lift: 0.8,
-      desc: 'A black sun opens at your aim and drags every foe toward it for two seconds, then collapses on them. Survivors flee in terror.',
-      svg: `<circle cx="12" cy="12" r="5" ${IF}/><path d="M12 12m-9 0a9 4 0 1 0 18 0a9 4 0 1 0-18 0" ${IS}/>`,
-      cast(f, mv, act, X) {
-        const x = clamp(act.tx, 120, W - 120), y = clamp(act.ty, 120, H - 160);
-        Sfx.rift();
-        S_.K.tint('#0a0614', 0.4, 2.4);
-        S_.zone(f, { x, y, r: 420, life: 2.1, period: 0.3, layer: 'front',
-          onTick(z, t) { S_.hitOne(f, t, X.o({ dmg: 2, knock: 0, lift: 0, quiet: true, brk: 1.5 })); },
-          step(z) { for (const t of S_.foesIn(f, z.x, z.y, z.r)) S_.pull(t, z.x, z.y, 780); S_.eraseBolts(f.team, z.x, z.y, 90); },
-          onEnd(z) { S_.hitCircle(f, z.x, z.y, 180, X.o({ away: true, st: { fear: 2.5 } }), new Set()); S_.K.shake(18); Sfx.boom(1.4); S_.K.fx.ring(z.x, z.y, X.col, 240, 0.5, 14); },
-          draw(c, z) {
-            const u = clamp(z.t / 0.3, 0, 1), end = z.t > z.life - 0.15 ? (z.life - z.t) / 0.15 : 1, R = 70 * easeOut(u) * end;
-            S_.glow(c, X.col, z.x, z.y, R * 4, 0.45);
-            c.strokeStyle = rgba(X.col, 0.7); c.lineWidth = 3;
-            c.beginPath(); c.ellipse(z.x, z.y, R * 2.4, R * 0.55, z.t * 0.6, 0, TAU); c.stroke();
-            for (let i = 0; i < 18; i++) { const q = i / 18 * TAU + z.t * 3, rr = R * (1.4 + ((z.t * 2 + i * 0.37) % 1) * 3); c.fillStyle = rgba(X.col, 0.7); c.fillRect(z.x + Math.cos(q) * rr, z.y + Math.sin(q) * rr * 0.5, 3, 3); }
-            c.fillStyle = '#000'; c.beginPath(); c.arc(z.x, z.y, R, 0, TAU); c.fill();
-            S_.ring(c, z.x, z.y, R + 2, '#ffffff', 2, 0.8);
-          } });
-      },
-    },
   ],
 });
 
@@ -225,36 +201,6 @@ KIT('gravity', {
         }
       },
     },
-    {
-      id: 'whale_fall', name: 'Whale Fall', pose: 'summon', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 38, knock: 1000, lift: 1.1,
-      desc: 'The Sky Whale descends on your aim from the clouds. Its landing flattens a huge area and leaves foes floating in its wake.',
-      svg: `<path d="M2 10c5-6 13-6 17 0 1-2 2-3 3-3 0 2 0 4-1 6 1 2 1 4 1 6-1 0-2-1-3-3-4 6-12 6-17 0z" ${IF}/><circle cx="7" cy="11" r="1" ${ID}/>`,
-      cast(f, mv, act, X) {
-        const x = clamp(act.tx, 160, W - 160), g = KA.ground(x, act.ty) ?? act.ty;
-        S_.K.tint('#1a1840', 0.3, 1.6);
-        Sfx.rift();
-        S_.add({ layer: 'front', life: 1.5, owner: f,
-          update() {
-            if (this.t >= 0.9 && !this.hit) {
-              this.hit = true;
-              for (const t of S_.foesIn(f, x, g - 100, 380)) { S_.hitOne(f, t, X.o({ dirX: Math.sign(t.center().x - x) || 1, dirY: -1 })); }
-              S_.K.shake(24); Sfx.boom(1.8); S_.K.fx.ring(x, g, X.col, 420, 0.6, 16); S_.K.fx.burst(x, g, X.col, 40, 700, { kind: 'drop', add: false, g: 1200 });
-            }
-            if (this.t >= this.life) return false;
-          },
-          draw(c) {
-            const u = clamp(this.t / 0.9, 0, 1), y = lerp(-400, g - 120, u * u), a = this.t > 0.9 ? 1 - (this.t - 0.9) / 0.6 : 1;
-            S_.ring(c, x, g, 380 * (1 - u * 0.3), rgba(X.col, 0.5), 3, (1 - u) * 0.8 + 0.2);
-            c.globalAlpha = a; c.save(); c.translate(x, y); c.rotate(Math.PI / 2 * 0.15);
-            c.fillStyle = rgba(X.deep, 0.85); c.beginPath(); c.ellipse(0, 0, 330, 120, 0, 0, TAU); c.fill();
-            c.fillStyle = rgba(X.col, 0.6); c.beginPath(); c.ellipse(20, 40, 260, 60, 0, 0, Math.PI); c.fill();
-            c.fillStyle = rgba(X.deep, 0.85); c.beginPath(); c.moveTo(-300, 0); c.lineTo(-440, -90); c.lineTo(-400, 0); c.lineTo(-440, 90); c.fill();
-            c.fillStyle = '#fff'; c.beginPath(); c.arc(220, -20, 10, 0, TAU); c.fill();
-            c.restore(); c.globalAlpha = 1;
-          } });
-      },
-    },
   ],
 });
 
@@ -321,47 +267,6 @@ KIT('echo', {
         S_.vfx({ life: 0.45, draw(c, e, u) { KA.drawCone(c, n.x, n.y, ang, 320, 0.48, X.col, (1 - u) * 0.7); for (let i = 0; i < 5; i++) { const r = 30 + ((u * 2 + i * 0.2) % 1) * 300; c.strokeStyle = rgba('#ffffff', 1 - u); c.lineWidth = 2; c.beginPath(); c.arc(n.x, n.y, r, ang - 0.48, ang + 0.48); c.stroke(); } } });
       },
     },
-    {
-      id: 'colony', name: 'Colony', pose: 'summon', windup: 0.45, active: 0.2, recover: 0.4,
-      dmg: 4, knock: 120, lift: 0.2,
-      desc: 'The Colony takes wing as one hunting swarm: it dives from foe to foe, biting, draining and Marking everything it engulfs, then bursts apart in a sonic blast that detonates every Mark.',
-      svg: `<path d="M12 10 4 6 6 12 2 12 8 16h8l6-4h-4l2-6z" ${IF}/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#120a10', 0.4, 2.6);
-        const c0 = f.center();
-        const sw = { x: c0.x, y: c0.y - 40, vx: f.facing * 400, vy: -200, tgt: null, hop: 0 };
-        const bats = Array.from({ length: 90 }, (_, i) => ({ a: i / 90 * TAU * 7, r: 30 + (i * 37 % 100), sp: 3 + (i % 5) * 0.6, ph: i * 0.7, sz: 7 + (i % 4) * 2, x: c0.x, y: c0.y }));
-        const life = 2.4;
-        S_.add({ layer: 'front', life, owner: f, tick: new Map(),
-          update(dt) {
-            // the swarm hops to a new prey every 0.55 s (nearest unvisited first)
-            this.hopT = (this.hopT || 0) - dt;
-            if (this.hopT <= 0 || !sw.tgt || !sw.tgt.alive) { this.hopT = 0.55; const fs = S_.foes(f).sort((a, b) => (this.tick.has(a) ? 1 : 0) - (this.tick.has(b) ? 1 : 0) || dist(a.center().x, a.center().y, sw.x, sw.y) - dist(b.center().x, b.center().y, sw.x, sw.y)); sw.tgt = fs[0] || null; }
-            const tc = sw.tgt ? sw.tgt.center() : { x: act.tx, y: act.ty };
-            sw.vx += ((tc.x - sw.x) * 14 - sw.vx * 3.2) * dt; sw.vy += ((tc.y - sw.y) * 14 - sw.vy * 3.2) * dt;
-            sw.x += sw.vx * dt; sw.y += sw.vy * dt;
-            const R = this.t > life - 0.3 ? 1 + (this.t - (life - 0.3)) / 0.3 * 3 : 1;
-            for (const b of bats) { b.a += b.sp * dt; const tx = sw.x + Math.cos(b.a) * b.r * R, ty = sw.y + Math.sin(b.a * 1.3 + b.ph) * b.r * 0.6 * R; b.x += (tx - b.x) * Math.min(1, dt * 10); b.y += (ty - b.y) * Math.min(1, dt * 10); }
-            for (const t of S_.foesIn(f, sw.x, sw.y, 150)) {
-              const last = this.tick.get(t) || -9;
-              if (S_.K.time() - last < 0.2) continue;
-              this.tick.set(t, S_.K.time());
-              const tcc = t.center();
-              S_.hitOne(f, t, X.o({ quiet: true, dirX: Math.sign(sw.vx) || f.facing, dirY: -0.3, st: { leech: 0.5 } }));
-              sonarMark(t, 1);
-              S_.K.fx.burst(tcc.x, tcc.y, '#ff5a7a', 3, 160);
-            }
-            if (this.t >= this.life) {
-              // sonic burst: every Marked foe on the field takes a blast per Mark
-              S_.K.fx.ring(sw.x, sw.y, X.col, 260, 0.45, 8); S_.K.fx.ring(sw.x, sw.y, '#ffffff', 150, 0.3, 4);
-              for (const t of S_.foes(f)) { const n = t.sonarT > 0 ? t.sonar || 0 : 0; if (!n) continue; const q = t.center(); S_.hitOne(f, t, X.o({ dmg: 4 + n * 4, knock: 300 + n * 70, lift: 0.6, dirX: Math.sign(q.x - sw.x) || 1, dirY: -0.5 })); t.sonar = 0; S_.K.fx.ring(q.x, q.y, X.col, 60 + n * 14, 0.35, 5); }
-              S_.K.shake(10); Sfx.boom(0.7);
-              return false;
-            }
-          },
-          draw(c) { const a = Math.min(1, this.t * 4, (this.life - this.t) * 6 + 0.3); S_.glow(c, '#ff2a55', sw.x, sw.y, 170, 0.22 * a); c.globalAlpha = a; for (const b of bats) KA.bat(c, b.x, b.y, b.sz, '#1a1018', this.t, b.ph); c.globalAlpha = 1; } });
-      },
-    },
   ],
 });
 
@@ -421,47 +326,6 @@ KIT('sand', {
             c.fillStyle = rgba('#3a2a14', 0.5 * a); c.beginPath(); c.arc(0, 0, 30, 0, TAU); c.fill();
             c.restore();
           } });
-      },
-    },
-    {
-      id: 'desert_tyrant', name: 'Desert Tyrant', pose: 'summon', windup: 0.5, active: 0.2, recover: 0.4,
-      dmg: 24, knock: 760, lift: 0.9,
-      desc: 'A sandstorm scours and blinds every foe while the Desert Tyrant hunts: four tail stabs whose shadow tracks their prey until the moment it falls, the last one a huge venom-flooding crush.',
-      svg: `<path d="M3 20c0-8 3-14 9-15 5-1 8 3 7 7" ${IS} stroke-width="2.6"/><path d="M19 12l-3 4 5-1z" ${IF}/><path d="M2 9h5M1 13h4M3 17h3" ${IS} stroke-width="1.4"/>`,
-      cast(f, mv, act, X) {
-        S_.K.tint('#c2902f', 0.3, 3.2);
-        const grains = Array.from({ length: 140 }, () => ({ x: rand(0, W), y: rand(0, H), s: rand(0.6, 1.6) }));
-        S_.add({ layer: 'front', life: 3.1, owner: f, acc: 0.2,
-          update(dt) {
-            for (const g of grains) { g.x += 900 * g.s * dt * f.facing; g.y += Math.sin(this.t * 3 + g.x * 0.01) * 40 * dt; if (g.x > W + 20) g.x = -20; if (g.x < -20) g.x = W + 20; }
-            this.acc -= dt;
-            if (this.acc <= 0) { this.acc = 0.45; for (const t of S_.foes(f)) S_.hitOne(f, t, X.o({ dmg: 2.5, knock: 80, lift: 0.1, quiet: true, dirX: f.facing, st: { confuse: 0.6, dazzle: 0.6 } })); }
-            if (this.t >= this.life) return false;
-          },
-          draw(c) { const a = Math.min(1, this.t * 3, (this.life - this.t) * 2); c.fillStyle = rgba('#e8c88a', 0.7 * a); for (const g of grains) c.fillRect(g.x, g.y, 6 * g.s, 1.5 * g.s); } });
-        for (let i = 0; i < 4; i++) S_.after(0.45 + i * 0.62, () => {
-          const big = i === 3, fs = S_.foes(f).sort((a, b) => Math.abs(a.center().x - act.tx) - Math.abs(b.center().x - act.tx));
-          const t = fs.length ? fs[i % fs.length] : null;
-          // the shadow follows its prey for 0.32 s, then locks: step out at the last moment or eat it
-          const mark = { x: t ? t.center().x : act.tx, g: 0, lock: false };
-          mark.g = KA.ground(mark.x, t ? t.root.y : act.ty) ?? act.ty;
-          const R = big ? 135 : 85;
-          Sfx.telegraph();
-          S_.add({ layer: 'back', life: 0.32, owner: f, update(dt) { if (t && t.alive && !t.gone) { const q = t.center(); mark.x += (q.x - mark.x) * Math.min(1, dt * 12); mark.g = KA.ground(mark.x, t.root.y) ?? mark.g; } if (this.t >= this.life) return false; }, draw() {} });
-          S_.vfx({ life: 0.75, draw(c, e, u) {
-            const tx = mark.x, g = mark.g;
-            if (u < 0.45) { S_.ring(c, tx, g, R * (1.15 - u * 0.4), '#ff6b3d', 3, 0.5 + u); c.fillStyle = 'rgba(40,20,5,' + (0.25 + u * 0.4) + ')'; c.beginPath(); c.ellipse(tx, g, R * 0.7, R * 0.18, 0, 0, TAU); c.fill(); return; }
-            const s = easeOut(Math.min(1, (u - 0.45) / 0.12)), a = 1 - Math.max(0, u - 0.8) / 0.2, w = big ? 1.5 : 1;
-            c.globalAlpha = a; S_.limb(c, tx + f.facing * -500, -80, tx, lerp(-120, g - 30, s), 70 * w, 24 * w, X.deep, 30 * w, 0);
-            c.fillStyle = '#2a1a08'; c.beginPath(); c.moveTo(tx, lerp(-60, g + 10, s)); c.lineTo(tx - 20 * w, lerp(-120, g - 50 * w, s)); c.lineTo(tx + 20 * w, lerp(-120, g - 50 * w, s)); c.fill(); c.globalAlpha = 1;
-          } });
-          S_.after(0.42, () => {
-            const tx = mark.x, g = mark.g;
-            S_.hitCircle(f, tx, g - 40, R, X.o(big ? { dmg: 34, knock: 900, lift: 1, away: true, st: { poison: { dps: 8, dur: 4 }, sink: 1.5 } } : { away: true, st: { poison: { dps: 6, dur: 4 }, sink: 1.5 } }), new Set());
-            S_.K.shake(big ? 20 : 14); Sfx.boom(big ? 1.4 : 1); S_.K.fx.chunks(tx, g, '#d8b878', big ? 26 : 16, 420, 7);
-            if (big) { S_.K.fx.ring(tx, g - 20, '#ffcf6a', 220, 0.45, 9); S_.K.fx.ring(tx, g - 20, '#7ac943', 160, 0.6, 5); }
-          });
-        });
       },
     },
   ],
