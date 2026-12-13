@@ -162,11 +162,18 @@ KIT('lightning', {
     {
       id: 'sky_judgment', name: 'Sky Judgment', pose: 'summon', windup: 0.5, active: 0.2, recover: 0.4,
       dmg: 20, knock: 560, lift: 0.9,
-      desc: 'Eight lightning strikes fall in quick succession, each one hunting a foe. Every strike Shocks.',
+      desc: 'Eight lightning strikes hunt foes in a rapid barrage, every one Shocking, then the Judgment: one bolt chains from you through every foe on the field.',
       svg: `<path d="M3 6a5 3 0 0 1 9-1 4 3 0 0 1 8 2c0 2-2 3-4 3H6C4 10 3 8 3 6z" ${IF}/><path d="M8 12l-2 5h3l-2 5M15 12l-2 5h3l-2 5" ${IS} stroke-width="1.8"/>`,
       cast(f, mv, act, X) {
         S_.K.tint('#2a2448', 0.35, 2.8);
-        for (let i = 0; i < 8; i++) S_.after(0.12 + i * 0.26, () => {
+        S_.after(0.12 + 8 * 0.17 + 0.35, () => {
+          // the Judgment: a chain from the tamer through every foe, nearest first
+          let from = f.center(); const left = S_.foes(f).slice(); const chain = [];
+          while (left.length && chain.length < 8) { left.sort((a, b) => dist(a.center().x, a.center().y, from.x, from.y) - dist(b.center().x, b.center().y, from.x, from.y)); const t = left.shift(); chain.push([from, t.center()]); S_.hitOne(f, t, X.o({ dmg: 14, knock: 520, lift: 0.7, st: { shock: 1 } })); from = t.center(); }
+          for (const [p, q] of chain) { S_.K.fx.arc(p.x, p.y, q.x, q.y, '#ffffff', 0.3); S_.K.fx.arc(p.x, p.y, q.x, q.y, X.col, 0.45); }
+          if (chain.length) { S_.K.shake(14); Sfx.zap(); Sfx.boom(0.9); }
+        });
+        for (let i = 0; i < 8; i++) S_.after(0.12 + i * 0.17, () => {
           const fs = S_.foes(f);
           const t = fs.length ? fs[i % fs.length] : null;
           const x = t ? t.center().x + rand(-20, 20) : act.tx + rand(-200, 200);
@@ -263,10 +270,10 @@ KIT('nature', {
     {
       id: 'forest_heart', name: 'Forest Heart', pose: 'pray', windup: 0.55, active: 0.2, recover: 0.4,
       dmg: 18, knock: 420, lift: 1.1,
-      desc: 'An ancient tree rises behind you. Its roots burst under every foe, Rooting them, and its sap heals you for a third of your health.',
+      desc: 'An ancient tree rises behind you and its sap heals you for a quarter of your health. Its roots burst under every foe, Rooting them, then Uproot: the roots heave and hurl every caught foe into the air.',
       svg: `<path d="M12 22v-8M12 14 8 18M12 15l4 3" ${IS}/><circle cx="12" cy="8" r="6" ${IF}/><circle cx="7" cy="11" r="3" ${IF}/><circle cx="17" cy="11" r="3" ${IF}/>`,
       cast(f, mv, act, X) {
-        S_.K.heal(f, f.maxHp * 0.35); Sfx.heal(); Sfx.rumble();
+        S_.K.heal(f, f.maxHp * 0.25); Sfx.heal(); Sfx.rumble();
         const bx = f.root.x - f.facing * 60, by = f.root.y;
         S_.add({ layer: 'back', life: 2.6, owner: f, update() { if (this.t >= this.life) return false; },
           draw(c) {
@@ -281,8 +288,10 @@ KIT('nature', {
         S_.after(0.45, () => {
           for (const t of S_.foes(f)) {
             const tc = t.root, g = KA.ground(tc.x, tc.y) ?? tc.y;
-            S_.hitOne(f, t, X.o({ dirX: 0, dirY: -1, st: { root: 2.2 } }));
-            S_.vfx({ life: 2.2, draw(c, e, u) { if (!t.alive) return; c.globalAlpha = 1 - Math.max(0, u - 0.8) / 0.2; KA.vines(c, t, X.deep, u); KA.spike(c, tc.x - 16, g + 3, 50 * Math.min(1, u * 8), 14, mixHex(X.deep, '#5a3a1a', 0.5), -8); KA.spike(c, tc.x + 14, g + 3, 40 * Math.min(1, u * 8), 12, mixHex(X.deep, '#5a3a1a', 0.5), 8); c.globalAlpha = 1; } });
+            S_.hitOne(f, t, X.o({ dirX: 0, dirY: -1, st: { root: 1.3 } }));
+            // Uproot: the roots heave the caught foe skyward
+            S_.after(1.25, () => { if (!t.alive || t.gone) return; const q = t.center(); S_.hitOne(f, t, X.o({ dmg: 14, knock: 640, lift: 1.3, dirX: Math.sign(q.x - f.center().x) || 1, dirY: -1 })); S_.K.fx.chunks(tc.x, g, '#6a4a2a', 12, 420, 7); S_.K.fx.ring(tc.x, g - 20, X.col, 100, 0.35, 6); S_.K.shake(8); Sfx.thud && Sfx.thud(); });
+            S_.vfx({ life: 1.4, draw(c, e, u) { if (!t.alive) return; c.globalAlpha = 1 - Math.max(0, u - 0.8) / 0.2; KA.vines(c, t, X.deep, u); KA.spike(c, tc.x - 16, g + 3, 50 * Math.min(1, u * 8), 14, mixHex(X.deep, '#5a3a1a', 0.5), -8); KA.spike(c, tc.x + 14, g + 3, 40 * Math.min(1, u * 8), 12, mixHex(X.deep, '#5a3a1a', 0.5), 8); c.globalAlpha = 1; } });
           }
           S_.K.shake(10);
         });

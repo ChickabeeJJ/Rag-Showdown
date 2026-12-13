@@ -48,7 +48,7 @@ const Game = (() => {
   }
   function cineBars(t) { if (state !== 'idle') cine.barsHold = Math.max(cine.barsHold, t); }
   function cineLines(x, y, t, col = '#ffffff') { if (state === 'idle') return; if (t >= cine.lines) { cine.lx = x; cine.ly = y; cine.lcol = col; } cine.lines = Math.max(cine.lines, t); }
-  function cineImpact(x, y, t) { if (!cineOn()) return; cine.imp = Math.max(cine.imp, t); cine.ix = x; cine.iy = y; }
+  function cineImpact(x, y, t, col) { if (!cineOn()) return; cine.imp = Math.max(cine.imp, t); cine.imax = cine.imp; cine.ix = x; cine.iy = y; cine.icol = col || null; }
   function cineTick(dt) {
     cine.imp = Math.max(0, cine.imp - dt);
     cine.barsHold = Math.max(0, cine.barsHold - dt);
@@ -996,6 +996,7 @@ const Game = (() => {
       cineBars(1.4 + (mv.windup || 0.3)); cinePunch(c.x, c.y, 0.14, 0); cineLines(c.x, c.y, 0.5, AURA[f.el] || '#ffffff');
     }
     if (mv.slot === 'ult') {
+      f.ultCast = (f.ultCast || 0) + 1;
       f.invuln = Math.max(f.invuln, (mv.windup || 0.3) + 0.5);
       Spells.manifest(f, { dur: Math.max(1.4, (mv.windup || 0.3) + 1) });
       slowmo = Math.max(slowmo, 0.35);
@@ -1805,6 +1806,26 @@ const Game = (() => {
   }
 
   /* ------------------------------------------------------------- hits */
+  // Spirit Rupture: the Unleash's marks burst in a spirit-coloured detonation once the barrage stops.
+  // Rewards landing every hit of an Unleash (stacks scale the burst) and gives each one a clean final beat.
+  function ruptureTick(t) {
+    const m = t.ultMark;
+    if (!m.by || m.by.gone) { t.ultMark = null; return; }
+    if (time - m.last < 0.9) return;
+    t.ultMark = null;
+    if (!t.alive || t.decor || t.gone) return;
+    const by = m.by, n = Math.min(m.n, 12), c = t.center(), bc = by.center(), col = AURA[by.el] || '#ffffff';
+    const dir = Math.sign(c.x - bc.x) || by.facing || 1;
+    fx.ring(c.x, c.y, '#ffffff', 60 + n * 6, 0.25, 5);
+    fx.ring(c.x, c.y, col, 110 + n * 10, 0.45, 7);
+    fx.burst(c.x, c.y, col, 14 + n * 2, 420);
+    fx.sigil && fx.sigil(c.x, c.y, col, 70 + n * 4, 0.5);
+    fx.text(c.x, c.y - 70, 'RUPTURE' + (n >= 6 ? ' x' + n : ''), col, 18 + Math.min(10, n), { dur: 0.8 });
+    applyHit(by, t, { mv: null, slot: 'ult', rupture: true, el: by.el, dmg: 6 + n * 2, knock: 360 + n * 25, lift: 0.4, dirX: dir, dirY: -0.45, idx: P.PELVIS, px: c.x, py: c.y });
+    gainEnergy(by, 3);
+    Sfx.boom();
+  }
+
   function applyHit(att, t, o) {
     if (t.decor) {
       // the menu / training dummy reacts but never dies
@@ -1827,6 +1848,12 @@ const Game = (() => {
     const enemyTarget = online ? (t !== att && !!t.human) : t.team === 'enemy';
     if (att && att.isPlayer && enemyTarget) o = Object.assign({}, o, { knock: o.knock * pStats.knockDealtMul });
     let dmg = o.dmg;
+    // Spirit Rupture: every Unleash hit stacks a mark; ~1 s after the last one it detonates (ruptureTick)
+    if (att && o.slot === 'ult' && !o.rupture && att !== t && att.energy != null) {
+      const m = t.ultMark || (t.ultMark = { n: 0, by: null, last: 0 });
+      if (m.by !== att) { m.by = att; m.n = 0; }
+      m.n++; m.last = time;
+    }
     if (att) dmg *= att.isPlayer ? pStats.dmgMul : att.ai && att.ai.rv ? att.ai.rv.dmgMul : att.ai ? att.ai.stats.dmgMul * (att.kind === 'boss' ? 0.5 : 0.66) : 1;   // enemy hit scaling (bosses much gentler)
     if (att && att.pact > 0) dmg *= att.pactMul;
     if (att && att.spiritFrenzyT > 0) dmg *= 1.15;   // Spirit Frenzy
@@ -2063,16 +2090,17 @@ const Game = (() => {
     // the camera language below is this screen's own
     const a0 = att.action, mv0 = a0 && a0.move;
     const st0 = a0 && mv0 && mv0.slot === 'main' ? a0.comboStep || 0 : 0, fin0 = slot === 'main' && mv0 && mv0.combo && st0 === mv0.combo.n - 1;
-    const ultStop = att.isPlayer && slot === 'ult' && time - (att.cineUltT || -9) > 0.7;
+    // one impact frame per Unleash (its first connecting hit), not a strobe on every multi-hit
+    const ultStop = att.isPlayer && slot === 'ult' && !o.rupture && att.cineUltN !== (att.ultCast || 0);
     if (att.isPlayer && (online ? t !== att : !t.isPlayer)) {
-      if (ultStop) { att.cineUltT = time; hitstop = Math.max(hitstop, 0.1); }
+      if (ultStop) { att.cineUltN = att.ultCast || 0; hitstop = Math.max(hitstop, 0.1); }
       else if (fin0) hitstop = Math.max(hitstop, 0.16);   // finisher ~10 frames
     }
     if (isMe(t)) { if (K > 650) cinePunch(o.px, o.py, 0.04, (time * 7919 % 2 < 1 ? -1 : 1) * 0.014); return; }
     if (!isMe(att)) return;
     const col = AURA[att.el] || '#ffffff';
     if (slot === 'ult') {
-      if (ultStop) cineImpact(o.px, o.py, 0.075);
+      if (ultStop) cineImpact(o.px, o.py, 0.09, col);
       cinePunch(o.px, o.py, 0.1, att.facing * 0.02); cineLines(o.px, o.py, 0.3, col);
     } else if (slot === 'main') {
       if (fin0) {
@@ -5765,6 +5793,7 @@ const Game = (() => {
       if (f.gone) continue;
       if (f.tagCd > 0) f.tagCd -= dt;
       if (!f.isPlayer) f.comboT = Math.max(0, (f.comboT || 0) - dt);
+      if (f.ultMark) ruptureTick(f);
       if (f.energy != null) { wardTick(f, dt); spiritFrenzyTick(f, dt); if (state === 'play' && !f.ward && !(f.spiritFrenzyT > 0)) gainEnergy(f, (f.energyRegen || 1.6) * dt); }
       stepTick(f, dt);
       if (f.guardT > 0) f.guardT -= dt;
@@ -6220,11 +6249,32 @@ const Game = (() => {
       c.restore();
     }
     if (cine.imp > 0) {
-      // impact frame: invert everything, then a burst of ink spikes out of the hit
       const sx = cine.ix * cam.k + cam.ox, sy = cine.iy * cam.k + cam.oy, R = Math.hypot(cw, ch);
       c.save();
-      c.globalCompositeOperation = 'difference'; c.fillStyle = '#ffffff'; c.fillRect(0, 0, cw, ch);
-      c.globalCompositeOperation = 'source-over'; c.fillStyle = 'rgba(8, 6, 14, 0.85)';
+      if (cine.icol) {
+        // Unleash impact frame: a spirit-tinted duotone hold (no full-screen white invert), ink spikes,
+        // and a hot core with a ring, all read in two or three frames
+        const u = 1 - cine.imp / (cine.imax || 0.09);
+        // this overlay sits above the composited frame, so the grade is a translucent wash, not a blend mode
+        c.fillStyle = rgba(mixHex(cine.icol, '#0a0614', 0.72), 0.62); c.fillRect(0, 0, cw, ch);
+        c.fillStyle = 'rgba(6, 4, 12, 0.82)';
+        c.beginPath();
+        for (let i = 0; i < 22; i++) {
+          const ang = i / 22 * TAU + Math.sin(i * 7.3) * 0.1, w = 0.018 + (i % 3) * 0.012, r0 = R * (0.1 + (i % 4) * 0.035 + u * 0.05);
+          c.moveTo(sx + Math.cos(ang) * r0, sy + Math.sin(ang) * r0);
+          c.lineTo(sx + Math.cos(ang - w) * R, sy + Math.sin(ang - w) * R);
+          c.lineTo(sx + Math.cos(ang + w) * R, sy + Math.sin(ang + w) * R);
+        }
+        c.fill();
+        c.globalCompositeOperation = 'lighter';
+        const rr = Math.min(cw, ch) * (0.08 + u * 0.22);
+        Glow.draw(c, cine.icol, sx, sy, rr * 1.6, 0.9);
+        c.strokeStyle = '#ffffff'; c.lineWidth = Math.max(2, 7 * (1 - u)); c.beginPath(); c.arc(sx, sy, rr, 0, TAU); c.stroke();
+        c.restore();
+      } else {
+      // impact frame (kills): a pale flash wash, then a burst of ink spikes out of the hit
+      c.fillStyle = 'rgba(244, 240, 230, 0.55)'; c.fillRect(0, 0, cw, ch);
+      c.fillStyle = 'rgba(8, 6, 14, 0.85)';
       c.beginPath();
       for (let i = 0; i < 18; i++) {
         const ang = i / 18 * TAU + rand(-0.12, 0.12), w = rand(0.02, 0.05), r0 = R * rand(0.08, 0.2);
@@ -6234,6 +6284,7 @@ const Game = (() => {
       }
       c.fill();
       c.restore();
+      }
     }
     if (cine.bars > 0.01) {
       const h = Math.round(ch * 0.09 * easeInOut(Math.min(1, cine.bars)));

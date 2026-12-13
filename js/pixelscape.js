@@ -419,26 +419,44 @@ const Pixelscape = (() => {
     });
     glow(S, vx, vb - vh + 10, 200, [255, 120, 50], 0.6);
     land(S, volcano, { top: C('#4a1e22'), mid: C('#3a161c'), low: C('#2a1016'), sunX: vx + 1, tex: 0.08, rim: C('#ff8a4a'), rimW: 1, seed: 7 });
-    // lava rivulets wind down the flanks from the crater lip
-    { const rng = rngOf(404);
-      for (let q = 0; q < 7; q++) {
-        let x = vx + (q - 3) * 9, y = volcano(vx) + 6, dir = (q - 3) / 3;
-        for (let k = 0; k < 400 && y < vb - 10; k++) {
-          const nx = x + dir * 3 + (rng() - 0.5) * 3; let ny = Math.max(y + 1.5, volcano(nx) + 4 + k * 0.05);
-          const hot = 1 - k / 400;
-          line(S, x, y, nx, ny, mix(C('#ff4a10'), C('#ffe08a'), hot * hot), 1);
-          if (k % 6 === 0) glow(S, nx, ny, 18, [255, 90, 30], 0.18 * hot);
-          dir += (rng() - 0.5) * 0.25 + (q - 3) * 0.004; x = nx; y = ny;
+    // lava channels: four clean flows that leave the crater lip and run down the flanks in long,
+    // smooth meanders (no per-pixel jitter, so they never tangle or cross). Each is a dark crust
+    // edge, a hot body that cools toward orange as it descends, a white-hot thread near the top and
+    // a soft glow, with a small pool of light where it reaches the foot of the slope.
+    { // the cone's half-width at a given height (binary search on its right flank)
+      const halfW = y => { let lo = 0, hi = vw; for (let it = 0; it < 18; it++) { const m = (lo + hi) / 2; if (volcano(vx + m) <= y) lo = m; else hi = m; } return lo; };
+      const yTop = volcano(vx) - 4, yBot = vb - 14;
+      // [position across the face (fraction of the half-width), meander phase, how far down it runs]
+      const ch = [[-0.62, 0.0, 0.95], [-0.22, 1.7, 0.72], [0.18, 3.1, 0.82], [0.56, 4.6, 1.0]];
+      for (const [sp, ph, len] of ch) {
+        let px = null, py = null;
+        const N = 110;
+        for (let k = 0; k <= N; k++) {
+          const t = k / N * len;
+          const y = yTop + (yBot - yTop) * t;
+          const hw = halfW(y);
+          const x = vx + sp * hw * 0.88 + Math.sin(t * 5 + ph) * Math.min(7, hw * 0.06) * t;
+          if (px != null) {
+            const hot = 1 - t, w = t < 0.45 ? 2 : 1;
+            line(S, px, py, x, y, C('#2a0a0a'), w + 2, 0.5);
+            line(S, px, py, x, y, mix(C('#ff5214'), C('#ffc060'), hot * hot), w);
+            if (t < 0.3) line(S, px, py, x, y, C('#fff0b8'), 1, 0.75 * (1 - t / 0.3));
+            if (k % 8 === 0) glow(S, x, y, 20, [255, 90, 30], 0.11 * (0.4 + hot));
+          }
+          px = x; py = y;
         }
+        glow(S, px, py, 28, [255, 110, 40], 0.15);
       } }
     const steppe = x => H * 0.68 - ridged1(x * 0.0025, 19, 3) * 110;
     land(S, steppe, { top: C('#3a1a1e'), mid: C('#2c1418'), low: C('#1e0c10'), sunX: sx, tex: 0.1, rim: C('#ff7a3a'), seed: 19, litK: 3 });
-    // glowing seams through the steppe
+    // glowing seams through the steppe: a few long, smooth fissures (low-frequency, two-octave noise,
+    // so the lines run in calm curves instead of scribbling), each a bright core with a soft halo
     each(S, S.x0, H * 0.5, S.x0 + S.w * PX, H, (i, j, x, y) => {
-      if (y < steppe(x) + 6) return;
-      const n = fbm2(x * 0.012, y * 0.02, 29, 4);
-      if (Math.abs(n - 0.5) < 0.012) S.put(i, j, C('#ff9a40'));
-      else if (Math.abs(n - 0.5) < 0.03) S.add(i, j, [255, 80, 20], 0.3);
+      if (y < steppe(x) + 10) return;
+      const n = fbm2(x * 0.0055, y * 0.011, 29, 2);
+      const d = Math.abs(n - 0.5);
+      if (d < 0.006) S.put(i, j, C('#ffa048'));
+      else if (d < 0.02) S.add(i, j, [255, 80, 20], 0.26 * (1 - (d - 0.006) / 0.014));
     });
     // the lava river and its glow
     const river = x => H * 0.79 + Math.sin(x * 0.006) * 10;
@@ -521,7 +539,7 @@ const Pixelscape = (() => {
   SC.frost = (S, R) => {
     const sx = W * R.sunPos[0], sy = H * R.sunPos[1];
     sky(S, [[0, C('#060a1e')], [0.45, C('#16245a')], [0.8, C('#3a5a9a')], [1, C('#8ab0e0')]], S.y0, H * 0.62);
-    stars(S, 0.03, H * 0.6, 9);
+    stars(S, 0.0255, H * 0.6, 9);   // 15% fewer than before: the sky twinkles without reading as a blizzard
     // the aurora: curtains hanging from a slow wave, brighter at the hem
     all(S, (i, j, x, y) => {
       for (const [by, col, a, f, ph] of [[H * 0.12, [80, 255, 170], 0.55, 0.0022, 1.1], [H * 0.2, [90, 190, 255], 0.4, 0.003, 3.4], [H * 0.06, [190, 120, 255], 0.3, 0.0018, 5.2]]) {
@@ -906,6 +924,7 @@ const Pixelscape = (() => {
     all(S, (i, j, x, y) => { const d = Math.hypot(x - cx, y - cy) / rr; if (d > 0.5) { const k = 1 - (d - 0.5) * 0.7; S.R[j * w + i] *= k; S.G[j * w + i] *= k; S.B[j * w + i] *= k; } });
     const t1 = performance.now(), cv = toCanvas(S);
     cv.anim = buildAnim(S, cv);
+    if (cv.anim && realm.id === 'frost') cv.anim.calm = true;
     last = { paint: t1 - t0, pal: performance.now() - t1, w: S.w, h: S.h };
     return cv;
   }
@@ -945,7 +964,7 @@ const Pixelscape = (() => {
       const k = A.idx[q], o = k * 4, i = k % A.bw + A.ox, j = (k / A.bw | 0) + A.oy;
       let m = 1, s;
       switch (A.typ[q]) {
-        case 1: s = Math.sin(tt * 1.7 + A.ph[q] * 40); m = s > 0.82 ? 1.45 : s < -0.85 ? 0.5 : 1; break;
+        case 1: s = Math.sin(tt * 1.7 + A.ph[q] * 40); m = s > 0.82 ? 1.45 : s < -0.85 ? (A.calm ? 1 : 0.5) : 1; break;   // calm skies only brighten, never blink off
         case 2: s = Math.sin(i * 0.33 + j * 0.21 - tt * 5); m = s > 0.45 ? 1.25 : s < -0.55 ? 0.78 : 1; break;
         case 3: m = (i + j * 2 + f) % 9 < 2 ? 1.4 : (i + j * 2 + f) % 9 === 4 ? 0.85 : 1; break;
         case 4: s = Math.sin(tt * 1.4 - i * 0.045 - j * 0.03); m = s > 0.8 ? 1.3 : s > 0.6 ? 1.12 : 1; break;   // a glint sweeping across

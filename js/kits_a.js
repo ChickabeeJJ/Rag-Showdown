@@ -732,18 +732,18 @@ KIT('frost', {
     {
       id: 'endless_winter', name: 'Endless Winter', pose: 'roar', windup: 0.5, active: 0.2, recover: 0.4,
       dmg: 12, knock: 300, lift: 0.6,
-      desc: 'A blizzard howls for four seconds. Ice pillars erupt under every foe, again and again; frozen foes shatter when it ends.',
+      desc: 'A whiteout blizzard: ice pillars erupt under every foe every half second, freezing them solid, then the storm collapses into a Shatter that blasts every foe (frozen ones twice as hard).',
       svg: `<path d="M12 2v20M3 7l18 10M21 7 3 17" ${IS}/><path d="M12 2l-2 3h4zM12 22l-2-3h4z" ${IF}/>`,
       cast(f, mv, act, X) {
-        S_.K.tint('#cfe8ff', 0.22, 4.2);
-        const snow = Array.from({ length: 90 }, () => ({ x: rand(-100, W + 100), y: rand(-200, H), s: rand(1, 3) }));
+        S_.K.tint('#cfe8ff', 0.26, 3);
+        const snow = Array.from({ length: 130 }, () => ({ x: rand(-100, W + 100), y: rand(-200, H), s: rand(1, 3) }));
         S_.add({
-          layer: 'front', life: 4, owner: f, acc: 0.2,
+          layer: 'front', life: 2.6, owner: f, acc: 0.15,
           update(dt) {
             for (const p of snow) { p.x -= 600 * dt * p.s * 0.6; p.y += 180 * dt * p.s; if (p.x < -120) p.x = W + 100; if (p.y > H + 50) p.y = -100; }
             this.acc -= dt;
             if (this.acc <= 0) {
-              this.acc = 0.8;
+              this.acc = 0.5;
               for (const t of S_.foes(f)) {
                 const c = t.root, g = KA.ground(c.x, c.y) ?? c.y;
                 const frozen = t.status.chill > 0;
@@ -752,8 +752,9 @@ KIT('frost', {
               }
             }
             if (this.t >= this.life) {
-              for (const t of S_.foes(f)) if (t.status.freeze > 0) { const c = t.center(); S_.hitOne(f, t, X.o({ dmg: 20, knock: 600, lift: 0.8 })); S_.K.fx.chunks(c.x, c.y, '#d8f6ff', 16, 460, 8); }
-              Sfx.freeze();
+              // Shatter: the storm implodes; every foe is blasted, frozen ones take the full break
+              for (const t of S_.foes(f)) { const c = t.center(), fr = t.status.freeze > 0; S_.hitOne(f, t, X.o({ dmg: fr ? 22 : 11, knock: fr ? 680 : 420, lift: 0.8 })); S_.K.fx.chunks(c.x, c.y, '#d8f6ff', fr ? 18 : 8, 460, 8); S_.K.fx.ring(c.x, c.y, '#e6f8ff', fr ? 150 : 90, 0.4, 6); }
+              S_.K.shake(12); Sfx.freeze(); Sfx.boom(0.8);
               return false;
             }
           },

@@ -285,30 +285,72 @@ const Spells = (() => {
      The bonded spirit appears full size behind its tamer for an Unleash (or a boss Awakening):
      the beast's emblem, huge and translucent, rising with a halo of runes. */
   function manifest(f, o = {}) {
-    const col = AURA[f.el] || '#fff';
+    const col = AURA[f.el] || '#fff', hot = mixHex(col, '#ffffff', 0.55), deep = mixHex(col, '#05040c', 0.55);
+    const motes = [];
+    for (let i = 0; i < 26; i++) motes.push({ a: i / 26 * TAU + Math.sin(i * 12.9) * 0.4, r: 0.75 + ((i * 37) % 11) / 11 * 0.55, d: ((i * 53) % 17) / 17 * 0.35, s: 2 + (i % 3) });
     return add({
       layer: 'back', life: o.dur || 1.6, owner: f,
       update() { if (this.t >= this.life) return false; },
       draw(c) {
         const u = clamp(this.t / this.life, 0, 1);
-        const a = u < 0.2 ? u / 0.2 : u > 0.75 ? (1 - u) / 0.25 : 1;
-        const cx = o.x != null ? o.x : f.center().x, cy = (o.y != null ? o.y : f.center().y - 120) - u * 40;
-        const S = (o.size || 300) * (0.85 + 0.15 * easeOut(Math.min(1, u * 3)));
+        const a = u < 0.15 ? u / 0.15 : u > 0.78 ? (1 - u) / 0.22 : 1;
+        const fc = f.center();
+        const gx = o.x != null ? o.x : fc.x, gy = (o.ground != null ? o.ground : fc.y + 70);
+        // the beast rises above and behind its tamer so the hero stays readable in front of it
+        const cx = o.x != null ? o.x : gx - f.facing * 70, cy = (o.y != null ? o.y : fc.y - 200) - easeOut(Math.min(1, u * 1.6)) * 30;
+        const S = (o.size || 300) * (0.7 + 0.3 * easeOut(Math.min(1, u * 2.2)));
+        const rise = easeOut(Math.min(1, u * 2.5));
         c.save();
-        c.globalCompositeOperation = 'lighter';
-        Glow.draw(c, col, cx, cy, S * 0.9, 0.55 * a);
-        c.globalCompositeOperation = 'source-over';
-        c.globalAlpha = 0.5 * a;
-        c.strokeStyle = col; c.lineWidth = 3;
-        c.beginPath(); c.arc(cx, cy, S * 0.62, 0, TAU); c.stroke();
-        c.save(); c.translate(cx, cy); c.rotate(this.t * 0.8);
-        for (let i = 0; i < 12; i++) { c.rotate(TAU / 12); c.fillStyle = col; c.fillRect(S * 0.66, -2, 14, 4); }
+        // 1) ground sigil: a squashed, slowly turning rune circle under the tamer
+        c.save(); c.translate(gx, gy); c.scale(1, 0.28);
+        const R0 = S * 0.55 * rise;
+        c.globalAlpha = 0.55 * a; c.strokeStyle = col; c.lineWidth = 3;
+        c.beginPath(); c.arc(0, 0, R0, 0, TAU); c.stroke();
+        c.globalAlpha = 0.35 * a; c.lineWidth = 2;
+        c.beginPath(); c.arc(0, 0, R0 * 0.72, 0, TAU); c.stroke();
+        c.rotate(this.t * 1.4);
+        c.beginPath();
+        for (let i = 0; i <= 6; i++) { const q = i * TAU * 2 / 6; const px = Math.cos(q) * R0 * 0.72, py = Math.sin(q) * R0 * 0.72; i ? c.lineTo(px, py) : c.moveTo(px, py); }
+        c.stroke();
+        c.globalAlpha = 0.7 * a; c.fillStyle = hot;
+        for (let i = 0; i < 10; i++) { const q = i / 10 * TAU; c.save(); c.translate(Math.cos(q) * R0 * 0.86, Math.sin(q) * R0 * 0.86); c.rotate(q); c.fillRect(-5, -3, 10, 6); c.restore(); }
         c.restore();
+        // 2) light pillar rising out of the sigil
+        c.globalCompositeOperation = 'lighter';
+        const ph = S * 1.25 * rise, pw = S * 0.16 * (1 - 0.4 * u);
+        const g = c.createLinearGradient(0, gy - ph, 0, gy);
+        g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.55, col); g.addColorStop(1, hot);
+        c.globalAlpha = 0.1 * a; c.fillStyle = g; c.fillRect(gx - pw, gy - ph, pw * 2, ph);
+        c.globalAlpha = 0.16 * a; c.fillRect(gx - pw * 0.2, gy - ph, pw * 0.4, ph);
+        Glow.draw(c, col, cx, cy, S * 0.7, 0.16 * a);
+        // 3) motes spiral in toward the beast while it forms, then burst out on release
+        for (const m of motes) {
+          const k = clamp((u - m.d) / 0.5, 0, 1);
+          const rr = (u < 0.7 ? (1 - easeOut(k)) * m.r : 0.15 + (u - 0.7) / 0.3 * m.r * 1.4) * S * 0.75;
+          const ang = m.a + u * 3.2;
+          c.globalAlpha = (u < 0.7 ? k : 1 - (u - 0.7) / 0.3) * 0.9;
+          c.fillStyle = m.s > 3 ? '#ffffff' : hot;
+          c.fillRect(cx + Math.cos(ang) * rr - m.s / 2, cy + Math.sin(ang) * rr * 0.8 - m.s / 2, m.s, m.s);
+        }
+        // 4) the beast itself: translucent, larger, with a bright rim echo behind it
+        c.globalCompositeOperation = 'source-over';
         const img = typeof familiarImage === 'function' ? familiarImage(f.el, mixHex(col, '#ffffff', 0.35)) : null;
         if (img && img.complete && img.naturalWidth) {
-          c.globalAlpha = 0.62 * a;
-          c.translate(cx, cy); if (f.facing < 0) c.scale(-1, 1);
+          c.save(); c.translate(cx, cy); if (f.facing < 0) c.scale(-1, 1);
+          const sw = 1 + 0.03 * Math.sin(this.t * 9);
+          c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.18 * a;
+          c.drawImage(img, -S * 0.56 * sw, -S * 0.56 * sw, S * 1.12 * sw, S * 1.12 * sw);
+          c.globalCompositeOperation = 'source-over'; c.globalAlpha = 0.45 * a * rise;
           c.drawImage(img, -S / 2, -S / 2, S, S);
+          c.restore();
+        }
+        // 5) release: a shock ring as the beast lunges forward
+        if (u > 0.62) {
+          const r = (u - 0.62) / 0.38;
+          c.globalCompositeOperation = 'lighter'; c.globalAlpha = (1 - r) * 0.7; c.strokeStyle = hot; c.lineWidth = 6 * (1 - r) + 1;
+          c.beginPath(); c.ellipse(cx, cy, S * (0.3 + r * 0.6), S * (0.3 + r * 0.6) * 0.75, 0, 0, TAU); c.stroke();
+          c.strokeStyle = deep; c.globalCompositeOperation = 'source-over'; c.globalAlpha = (1 - r) * 0.35; c.lineWidth = 2;
+          c.beginPath(); c.ellipse(cx, cy, S * (0.36 + r * 0.7), S * (0.36 + r * 0.7) * 0.75, 0, 0, TAU); c.stroke();
         }
         c.restore();
       },

@@ -1343,6 +1343,20 @@ const UI = (() => {
       set('skt' + i, t, v => { document.querySelector(`.skill[data-i="${i}"] .sk-cd`).textContent = v; });
     });
     const G = h.goal;
+    // Onslaught countdown: its own pill at top centre (ring drains, red and pulsing in the last 10 s)
+    const holding = Game.mode === 'stage' && !!G && G.kind === 'survive' && G.t > 0;
+    set('holdVis', holding, v => $('holdTimer').classList.toggle('hidden', !v));
+    if (holding) {
+      const sec = Math.ceil(G.t);
+      set('holdSec', sec, s => {
+        const el = $('holdTimer'), urgent = s <= 10;
+        $('htNum').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        // the ring shows time left, eased toward where it will be in a second (CSS runs the second)
+        $('htRing').style.strokeDashoffset = String(Math.round((1 - clamp((s - 1) / Math.max(1, G.total), 0, 1)) * 1000) / 10);
+        el.classList.toggle('urgent', urgent);
+        if (urgent) { el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); }
+      });
+    }
     if (Game.mode === 'stage' && G && (G.kind === 'shrine' || G.kind === 'survive' || G.kind === 'beacons')) {
       // streaming goals: a progress bar in the wave-dot row, and the goal's own readout
       const pct = G.kind === 'beacons' ? (G.lit || 0) : G.kind === 'shrine' ? Math.round(G.k * 100) : Math.ceil(G.t);

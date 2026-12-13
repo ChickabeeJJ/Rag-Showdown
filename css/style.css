@@ -1070,6 +1070,23 @@ body.portrait #hud .hud-stack > .bossbar { width: auto; }
 .dots i.done { background: var(--green); }
 .dots i.now { background: var(--hot); box-shadow: 0 0 6px var(--hot); }
 
+/* Onslaught countdown: a small pill at top centre, more prominent than the stage chip's readout.
+   It sits above the play space (no input, no backdrop blur) and turns red and pulses in the last 10 s. */
+.hold-timer { --hc: #2ef2b8; position: absolute; top: calc(10px + var(--safe-t)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 14px 4px 5px; background: rgba(8, 6, 14, 0.78); border: 1px solid color-mix(in srgb, var(--hc) 55%, transparent); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); pointer-events: none; z-index: 5; }
+.hold-timer svg { width: 30px; height: 30px; transform: rotate(-90deg); flex: none; }
+.hold-timer .ht-bg { fill: none; stroke: rgba(255, 255, 255, 0.14); stroke-width: 4; }
+.hold-timer .ht-ring { fill: none; stroke: var(--hc); stroke-width: 4; stroke-linecap: butt; stroke-dasharray: 100; transition: stroke-dashoffset 1s linear, stroke 0.3s; }
+.hold-timer .ht-text { display: flex; flex-direction: column; line-height: 1; }
+.hold-timer b { font-family: var(--display); font-weight: 800; font-size: 22px; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.hold-timer small { font-family: var(--display); font-weight: 800; font-size: 8px; letter-spacing: 0.2em; color: var(--hc); margin-top: 2px; }
+.hold-timer.urgent { --hc: #ff4a5a; }
+.hold-timer.urgent b { color: #ffd2d6; }
+.hold-timer.tick { animation: holdTick 0.45s ease-out; }
+@keyframes holdTick { 0% { transform: translateX(-50%) scale(1.16); } 100% { transform: translateX(-50%) scale(1); } }
+body.touch .hold-timer { padding: 3px 11px 3px 4px; gap: 6px; }
+body.touch .hold-timer svg { width: 24px; height: 24px; }
+body.touch .hold-timer b { font-size: 17px; }
+body.touch .hold-timer small { font-size: 7px; }
 .bossbar { position: absolute; top: calc(12px + var(--safe-t)); left: 50%; transform: translateX(-50%); width: min(460px, 42vw); display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .boss-top { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 800; font-size: clamp(15px, 1.9vw, 19px); letter-spacing: 0.1em; white-space: nowrap; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8); }
 .boss-top .chip-emblem { width: 28px; height: 28px; }
@@ -1921,3 +1938,8 @@ body.portrait .cap.wide { min-width: 104px; font-size: 13px; }
 .net-wait { position: absolute; left: 50%; top: calc(96px + var(--safe-t)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: rgba(10, 8, 18, 0.88); border: 1px solid var(--line-2); pointer-events: none; }
 .net-wait b { font-family: var(--display); font-weight: 800; font-size: 12px; letter-spacing: 0.14em; color: #fff; white-space: nowrap; }
 body.online #dock { display: none; }
+/* a boss bar takes the top centre: the countdown steps down beneath it */
+#hud:has(#bossBar:not(.hidden)) .hold-timer { top: calc(96px + var(--safe-t)); }
+/* portrait: the stage chip fills the top row, so the countdown sits centred under the energy plate */
+body.portrait .hold-timer { top: calc(110px + var(--safe-t)); }
+body.portrait #hud:has(#bossBar:not(.hidden)) .hold-timer { top: calc(150px + var(--safe-t)); }

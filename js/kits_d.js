@@ -206,20 +206,33 @@ KIT('spirit', {
     {
       id: 'soul_moon', name: 'Soul Moon', pose: 'pray', windup: 0.5, active: 0.2, recover: 0.4,
       dmg: 10, knock: 160, lift: 0.4,
-      desc: 'A giant moth spreads its wings across the sky. Every foe falls into a three-second trance, frozen in place and Exposed, as soul-light drains from them to heal you.',
+      desc: 'A giant moth spreads its wings across the sky and every foe falls into a trance, frozen and Exposed. Then the Harvest: soul-light is torn out of each one in a burst that hurts them and heals you for every foe caught.',
       svg: `<circle cx="12" cy="7" r="4" ${IF}/><path d="M12 12c-4-3-9-2-9 2s5 6 9 2zM12 12c4-3 9-2 9 2s-5 6-9 2z" ${IF}/>`,
       cast(f, mv, act, X) {
-        S_.K.tint('#0c1830', 0.4, 3.2);
+        S_.K.tint('#0c1830', 0.4, 2.6);
         Sfx.portal();
         for (const t of S_.foes(f)) {
-          S_.hitOne(f, t, X.o({ knock: 0, lift: 0, st: { root: 3, dazzle: 3, leech: 0.5 } }));
-          t.exposed = Math.max(t.exposed || 0, 4);
+          S_.hitOne(f, t, X.o({ knock: 0, lift: 0, st: { root: 2.3, dazzle: 2.3, leech: 0.5 } }));
+          t.exposed = Math.max(t.exposed || 0, 3.4);
           const tc = t.center();
-          S_.vfx({ life: 3, draw(c, e) { if (!t.alive) return; const cc = t.center(); for (let i = 0; i < 3; i++) { const q = e.t * 3 + i * 2.1; c.fillStyle = '#fff3b0'; c.beginPath(); c.arc(cc.x + Math.cos(q) * 26, cc.y - 70 + Math.sin(q) * 8, 3, 0, TAU); c.fill(); } } });
+          S_.vfx({ life: 2.2, draw(c, e) { if (!t.alive) return; const cc = t.center(); for (let i = 0; i < 3; i++) { const q = e.t * 3 + i * 2.1; c.fillStyle = '#fff3b0'; c.beginPath(); c.arc(cc.x + Math.cos(q) * 26, cc.y - 70 + Math.sin(q) * 8, 3, 0, TAU); c.fill(); } } });
           void tc;
         }
-        S_.K.heal(f, f.maxHp * 0.15);
-        S_.add({ layer: 'back', life: 3, owner: f, update() { if (this.t >= this.life) return false; },
+        S_.K.heal(f, f.maxHp * 0.08);
+        // the Harvest: at 2.2 s each entranced foe has its soul torn out toward you
+        S_.after(2.2, () => {
+          const fs = S_.foes(f); const fc = f.center();
+          for (const t of fs) {
+            const q = t.center();
+            S_.hitOne(f, t, X.o({ dmg: 16, knock: 380, lift: 0.9, dirX: Math.sign(q.x - fc.x) || 1, dirY: -0.6 }));
+            S_.K.fx.ring(q.x, q.y, '#fff3b0', 90, 0.4, 6); S_.K.fx.arc(q.x, q.y, fc.x, fc.y, '#fff3b0', 0.4);
+            const wisp = { x: q.x, y: q.y };
+            S_.vfx({ life: 0.5, draw(c, e, u) { const k = u * u, cc = f.center(); const x = lerp(wisp.x, cc.x, k), y = lerp(wisp.y, cc.y, k) - Math.sin(u * Math.PI) * 80; S_.glow(c, '#fff3b0', x, y, 40, 0.8); c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x, y, 6, 0, TAU); c.fill(); } });
+          }
+          if (fs.length) S_.K.heal(f, f.maxHp * Math.min(0.2, 0.04 * fs.length));
+          S_.K.shake(8); Sfx.heal();
+        });
+        S_.add({ layer: 'back', life: 2.5, owner: f, update() { if (this.t >= this.life) return false; },
           draw(c) {
             const a = Math.min(1, this.t * 2, (this.life - this.t) * 2);
             S_.glow(c, '#fff3b0', W / 2, 150, 200, 0.5 * a);
@@ -286,14 +299,32 @@ KIT('moon', {
     {
       id: 'full_moon', name: 'Full Moon', pose: 'rise', windup: 0.5, active: 0.2, recover: 0.4,
       dmg: 12, knock: 420, lift: 0.7,
-      desc: 'The full moon rises and fourteen crescents fall from it, each one seeking a foe.',
+      desc: 'The full moon rises and rains twelve seeking crescents, then falls itself: Lunar Crash slams into the thickest knot of foes and flings them skyward.',
       svg: `<circle cx="12" cy="9" r="6" ${IF}/><path d="M5 19a3 3 0 0 0 4 2M11 20a3 3 0 0 0 4 2M17 18a3 3 0 0 0 4 2" ${IS}/>`,
       cast(f, mv, act, X) {
         S_.K.tint('#101438', 0.35, 3);
         const mx = W / 2, my = 120;
-        S_.add({ layer: 'back', life: 3, owner: f, update() { if (this.t >= this.life) return false; },
-          draw(c) { const a = Math.min(1, this.t * 2, (this.life - this.t) * 2), y = my + (1 - easeOut(Math.min(1, this.t * 1.5))) * 200; S_.glow(c, X.col, mx, y, 260, 0.5 * a); c.globalAlpha = a; c.fillStyle = '#f2f4ff'; c.beginPath(); c.arc(mx, y, 90, 0, TAU); c.fill(); c.fillStyle = 'rgba(160,165,220,0.5)'; for (const [dx, dy, r] of [[-30, -20, 16], [25, 10, 22], [-10, 35, 10]]) { c.beginPath(); c.arc(mx + dx, y + dy, r, 0, TAU); c.fill(); } c.globalAlpha = 1; } });
-        for (let i = 0; i < 14; i++) S_.after(0.4 + i * 0.14, () => {
+        // where the moon will fall: the foe with the most other foes around it (decided when it drops)
+        const crash = { x: mx, y: my, t0: 2.25, fall: 0.3, done: false };
+        S_.after(crash.t0, () => {
+          const fs = S_.foes(f); let best = null, bn = -1;
+          for (const t of fs) { const q = t.center(); const n = fs.filter(o => dist(o.center().x, o.center().y, q.x, q.y) < 260).length; if (n > bn) { bn = n; best = q; } }
+          const gx = best ? best.x : act.tx, gy = KA.ground(gx, best ? best.y : act.ty) ?? (best ? best.y + 60 : act.ty);
+          crash.tx = gx; crash.ty = gy; Sfx.telegraph();
+          S_.after(crash.fall, () => {
+            crash.done = true;
+            S_.hitCircle(f, gx, gy - 60, 210, X.o({ dmg: 26, knock: 820, lift: 1.1, away: true, st: { dazzle: 1 } }), new Set());
+            S_.K.shake(20); Sfx.boom(1.5);
+            S_.K.fx.ring(gx, gy - 40, '#ffffff', 240, 0.4, 10); S_.K.fx.ring(gx, gy - 40, X.col, 320, 0.6, 6);
+            S_.K.fx.burst(gx, gy - 40, '#f2f4ff', 26, 560, { kind: 'star' }); S_.K.fx.chunks(gx, gy, '#c8ccf0', 18, 480, 7);
+          });
+        });
+        S_.add({ layer: 'back', life: crash.t0 + crash.fall + 0.05, owner: f, update() { if (this.t >= this.life) return false; },
+          draw(c) {
+            let a = Math.min(1, this.t * 2), y = my + (1 - easeOut(Math.min(1, this.t * 1.5))) * 200, x = mx, R = 90;
+            if (this.t > crash.t0 && crash.tx != null) { const k = Math.pow(Math.min(1, (this.t - crash.t0) / crash.fall), 2); x = lerp(mx, crash.tx, k); y = lerp(my, crash.ty - 80, k); R = 90 + k * 40; S_.ring(c, crash.tx, crash.ty, 210 * (1 - k * 0.5), X.col, 3, 0.6); }
+            S_.glow(c, X.col, x, y, 260, 0.5 * a); c.globalAlpha = a; c.fillStyle = '#f2f4ff'; c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill(); c.fillStyle = 'rgba(160,165,220,0.5)'; for (const [dx, dy, r] of [[-30, -20, 16], [25, 10, 22], [-10, 35, 10]]) { c.beginPath(); c.arc(x + dx * R / 90, y + dy * R / 90, r * R / 90, 0, TAU); c.fill(); } c.globalAlpha = 1; } });
+        for (let i = 0; i < 12; i++) S_.after(0.35 + i * 0.13, () => {
           const ang = Math.PI / 2 + rand(-0.8, 0.8);
           S_.bolt(f, { x: mx + rand(-60, 60), y: my + 40, vx: Math.cos(ang) * 900, vy: Math.sin(ang) * 900, r: 16, life: 1.6, homing: 5, seek: 1600, hit: X.o({}), reflectable: false,
             draw(c, p) { S_.trail(c, p, X.col, 8, 0.4); KA.crescent(c, p.x, p.y, Math.atan2(p.vy, p.vx), 20, '#ffffff'); },
