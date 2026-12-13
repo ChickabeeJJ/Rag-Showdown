@@ -22,7 +22,7 @@ const Save = (() => {
     stars: {},            // "r-s" -> 1..3
     upgrades: Object.fromEntries(UPGRADES.map(u => [u.id, 0])),
     endlessBest: 0,
-    settings: { sfx: true, music: true, shake: true, numbers: true, shaders: true, perf: false },
+    settings: { sfx: true, music: true, shake: true, numbers: true, shaders: false, shadersOptIn: true, perf: false },
     loadout: ['wind'],
     owned: ['wind'],
     tutorialDone: false,
@@ -44,6 +44,8 @@ const Save = (() => {
         data = Object.assign(fresh(), d);
         data.upgrades = Object.assign(fresh().upgrades, d.upgrades || {});
         data.settings = Object.assign(fresh().settings, d.settings || {});
+        // shaders became opt-in: older saves (which stored the old "on" default) start with them off once
+        if (!(d.settings && d.settings.shadersOptIn)) { data.settings.shaders = false; data.settings.shadersOptIn = true; }
         data.stats = Object.assign(fresh().stats, d.stats || {});
         data.rift = Object.assign(fresh().rift, d.rift || {});
         // older saves carried Arena, event, quest and ad data: none of it is used any more

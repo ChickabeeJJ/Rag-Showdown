@@ -951,9 +951,9 @@ const UI = (() => {
   function applySettings() {
     const st = Save.data.settings;
     Sfx.setSfx(st.sfx); Sfx.setMusic(st.music);
-    // Cinematic shaders: rim light, depth, bloom, grade and vignette in the final pass (on by default).
+    // Cinematic shaders: rim light, depth, bloom, grade and vignette in the final pass (off by default).
     // Performance mode: no bloom, fewer particles and weather, a 1x overlay canvas.
-    if (typeof PixelPipe !== 'undefined') { PixelPipe.cinematic = st.shaders !== false; PixelPipe.bloom = !st.perf; }
+    if (typeof PixelPipe !== 'undefined') { PixelPipe.cinematic = st.shaders === true; PixelPipe.bloom = !st.perf; }
     if (typeof FX !== 'undefined') FX.lite = !!st.perf;
     document.body.classList.toggle('lite', !!st.perf);
     if (applySettings.perf !== !!st.perf) { const first = applySettings.perf === undefined; applySettings.perf = !!st.perf; if (!first) Game.resize(); }

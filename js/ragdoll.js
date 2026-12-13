@@ -36,8 +36,9 @@ class Fighter {
   // the world-space point light comes from (the realm's sun), and the realm's rim-light tint
   static SUN = { x: 1200, y: 200, rim: '#ffd7a0' };
   static _ramps = new Map();
-  static PASSES = 8;   // limbPass bands, darkest-wide first; the base tone is pass 4
+  static PASSES = 4;   // limbPass bands, darkest-wide first; the base tone is pass 4 (no thin streak lines on top)
   static BASE_PASS = 4;
+  static MARKINGS = false;   // spirit body markings on tamers: off, bodies stay clean
   // a 3-step ramp for a body colour: shadows shift cool, highlights warm, rim in realm light
   static ramp(col) {
     const key = col + Fighter.SUN.rim;
@@ -922,7 +923,7 @@ class Fighter {
         // the spirit's markings sit on the skin, under the form shadow and highlight;
         // marked per body chain (torso; shoulder-elbow-hand; hip-knee-foot), so patterns run
         // unbroken across the joints
-        if (pass === Fighter.BASE_PASS && marked && role) {
+        if (pass === Fighter.BASE_PASS && marked && role && Fighter.MARKINGS) {
           let ch = null;
           const flush = () => { if (ch) Looks.mark(ctx, ch.pts, ch.w * s, 'limb', this.el, u, role === 'back'); ch = null; };
           for (const it of list) {
@@ -985,9 +986,6 @@ class Fighter {
         }
         ctx.globalAlpha *= 0.6; ctx.fillStyle = R.q3; ctx.beginPath(); ctx.arc(hd.x + lx * hr * 0.45, hd.y + ly * hr * 0.45, hr * 0.42, 0, TAU); ctx.fill(); ctx.globalAlpha /= 0.6;
         ctx.fillStyle = R.hi; ctx.beginPath(); ctx.arc(hd.x + lx * hr * 0.6, hd.y + ly * hr * 0.6, hr * 0.18, 0, TAU); ctx.fill();
-        ctx.strokeStyle = R.bounce; ctx.lineWidth = hr * 0.16;
-        const ra = Math.atan2(-ly, -lx);
-        ctx.beginPath(); ctx.arc(hd.x, hd.y, hr * 0.98, ra - 0.7, ra + 0.7); ctx.stroke();
         ctx.restore();
       } else { ctx.beginPath(); ctx.roundRect(hd.x - hr, hd.y - hr * 1.05, hr * 2, hr * 2.1, hr * 0.8); ctx.fill(); }
     }
