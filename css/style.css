@@ -248,7 +248,7 @@ input { font: inherit; color: inherit; user-select: text; -webkit-user-select: t
 @media (prefers-reduced-motion: reduce) { .btn:hover::after, .btn:focus-visible::after { animation: none; } }
 .btn[disabled] { opacity: 0.45; cursor: default; filter: grayscale(0.4); }
 .btn.is-off, .btn.primary.is-off { background: var(--ink-3); border-color: var(--line); color: var(--muted); filter: none; text-shadow: none; box-shadow: none; }
-.btn .note { position: absolute; top: 7px; right: 10px; width: 8px; height: 8px; background: var(--gold); box-shadow: 0 0 8px var(--gold); transform: rotate(45deg); }
+.btn .note { position: absolute; top: 7px; right: 10px; width: 5px; height: 5px; background: var(--gold); box-shadow: 0 0 0 1.5px #0b1520, 0 0 6px var(--gold); transform: skewX(calc(var(--sk) * -1)); }
 /* a light sheen sweeps across the big Play button on hover */
 .btn .sheen { position: absolute; top: -20%; bottom: -20%; left: -40%; width: 28%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent); transform: translateX(-120%); pointer-events: none; }
 .btn:hover .sheen, .btn:focus-visible .sheen { animation: sheen 0.9s ease; }
@@ -392,9 +392,10 @@ kbd { display: inline-block; font-family: var(--display); font-weight: 800; font
 .rail-btn:hover .ic, .rail-btn:focus-visible .ic { color: #fff; transform: translateY(-1px); }
 .rail-btn b { white-space: nowrap; }
 .rail-btn .note {
-  position: absolute; top: 3px; right: 4px; width: 7px; height: 7px;
+  /* a small upright gold square (not a diamond): counter-skewed so the slanted tile doesn't shear it */
+  position: absolute; top: 4px; right: 5px; width: 5px; height: 5px;
   background: var(--gold); box-shadow: 0 0 0 1.5px #0b1520, 0 0 6px rgba(255, 210, 90, 0.8);
-  transform: rotate(45deg); border-radius: 0; animation: railNote 1.6s ease-in-out infinite;
+  transform: skewX(calc(var(--sk) * -1)); border-radius: 0; animation: railNote 1.6s ease-in-out infinite;
 }
 @keyframes railNote { 50% { box-shadow: 0 0 0 1.5px #0b1520, 0 0 11px rgba(255, 210, 90, 1); } }
 
@@ -1879,6 +1880,7 @@ body.portrait .rail-btn {
 body.portrait .rail-btn + .rail-btn::before { display: none; }
 body.portrait .rail-btn:active { transform: translateY(1px); }
 body.portrait .rail-btn > :not(.note) { transform: none; }
+body.portrait .rail-btn .note { transform: none; }
 body.portrait .rail-btn:hover, body.portrait .rail-btn:focus-visible { transform: translateY(-1px); }
 body.portrait .rail-btn b { display: block; font-size: 8.5px; letter-spacing: 0.04em; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 body.portrait .rail-btn .ic { width: 18px; height: 18px; }

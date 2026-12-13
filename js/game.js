@@ -6229,7 +6229,10 @@ const Game = (() => {
     let c = sc;
     c.setTransform(1, 0, 0, 1, 0, 0);
     const pxScale = Math.min(view.scale * dpr, 1.5);
-    if (ac !== sc && typeof Pixelscape !== 'undefined' && drawPixelBackdrop(c)) { /* pixel art backdrop drawn */ }
+    const plate = dev.plate;   // store-art capture: 'black' / 'white' flat plates (actors only) or 'bg' (backdrop only)
+    PixelPipe.plate = plate === 'black' || plate === 'white';
+    if (plate === 'black' || plate === 'white') { c.fillStyle = plate === 'black' ? '#000' : '#fff'; c.fillRect(0, 0, c.canvas.width, c.canvas.height); }
+    else if (ac !== sc && typeof Pixelscape !== 'undefined' && drawPixelBackdrop(c)) { /* pixel art backdrop drawn */ }
     else {
     const bg = Backdrop.render(realm, view, pxScale);
     if (cam.z > 1.001) {
@@ -6259,9 +6262,10 @@ const Game = (() => {
       c.translate(cam.ox, cam.oy); c.scale(cam.k, cam.k);
     } else c.setTransform(k, 0, 0, k, Math.round((cam.ox + shakeX) * dpr), Math.round((cam.oy + shakeY) * dpr));   // whole pixels: no shimmer as the camera glides
 
-    amb.drawBack(c, view, time);
+    if (!plate) amb.drawBack(c, view, time);
     for (const z of zones) drawZone(c, z, true);
-    for (const isl of islands) isl.draw(c, realm, time);
+    if (plate !== 'black' && plate !== 'white') for (const isl of islands) isl.draw(c, realm, time);
+    if (plate === 'bg') return false;
     for (const z of zones) drawZone(c, z, false);
 
     // everything from here on is actors and props (crisp alpha, a pixel outline) and their light
@@ -6458,7 +6462,7 @@ const Game = (() => {
   // three small chevrons marching from the hero toward the beacon (world space)
   function drawGoalGuide(c) {
     const g = goalSpot();
-    if (!g || !player || !player.alive || state !== 'play') return;
+    if (!g || !player || !player.alive || state !== 'play' || dev.cinematic) return;
     const pc = player.center(), dx = g.x - pc.x, dy = g.y - pc.y, d = Math.hypot(dx, dy);
     if (d < 140) return;
     const ux = dx / d, uy = dy / d, a = Math.atan2(dy, dx), fade = clamp((d - 140) / 120, 0, 1);
@@ -7644,6 +7648,7 @@ const Game = (() => {
   const dev = {
     cinematic: false,            // capture mode for store art: no bars, markers or combat text
     camOverride: null,           // {z, x, y} framing for store art
+    plate: null,                 // store art: 'black' | 'white' (actors on a flat plate, for matting) | 'bg' (backdrop only)
     all: () => enemies,
     toScreen: (x, y) => ({ x: x * cam.k + cam.ox, y: y * cam.k + cam.oy }),
     enemies: () => aliveEnemies(),

@@ -37,7 +37,7 @@ const PixelPipe = (() => {
 
   let P = 2, bw = 0, bh = 0;
   let scene, sctx, act, actx, glow, gctx, split;
-  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, uCine = null, uTime = null, uDim = null, uBloom = null, uImpact = null, uSun = null, ok = false;
+  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, uCine = null, uTime = null, uDim = null, uBloom = null, uImpact = null, uSun = null, uPlate = null, plate = false, ok = false;
   let sun = [0.75, 0.75], impact = 0;
   let light = [0.45, 0.89], rim = [1, 0.85, 0.65];
   let outline = true, cine = true, bloom = true, dpr = 1, mounted = false, texW = 0, texH = 0;
@@ -109,7 +109,7 @@ uniform vec2 uRes;
 uniform float uOutline;
 uniform vec2 uLight;
 uniform vec3 uRim;
-uniform float uCine, uTime, uDim, uBloom, uImpact;
+uniform float uCine, uTime, uDim, uBloom, uImpact, uPlate;
 uniform vec2 uSun;
 float bayer(vec2 p) {
   vec2 q = mod(floor(p), 4.0);
@@ -161,7 +161,7 @@ void main() {
     col = vec3(S(uv + off).r, S(uv).g, S(uv - off).b) * uDim;
     // atmosphere: a realm-tinted mist rising out of the abyss at the bottom of the frame
     float mist = smoothstep(0.34, 0.0, uv.y);
-    col = mix(col, uRim * 0.42 + vec3(0.04, 0.05, 0.09), mist * 0.2);
+    if (uPlate < 0.5) col = mix(col, uRim * 0.42 + vec3(0.04, 0.05, 0.09), mist * 0.2);
   } else col = S(uv) * uDim;
   vec4 a = A(px);
   bool so = solid(a, px);
@@ -254,7 +254,7 @@ void main() {
     vec2 ds = (uv - uSun) * vec2(aspect, 1.0);
     float dist = length(ds);
     float fall = 1.0 - smoothstep(0.05, 1.2, dist);
-    if (fall > 0.01) {   // pixels too far from the sun to catch any shaft skip the march
+    if (fall > 0.01 && uPlate < 0.5) {   // pixels too far from the sun to catch any shaft skip the march
       vec2 dir = (uv - uSun) * (0.55 / 8.0);
       vec2 q = uv - dir * th;
       float ray = 0.0, decay = 1.0;
@@ -269,7 +269,7 @@ void main() {
     }
     // lens flare: when the sun itself is in frame and nothing stands in front of it, a soft
     // halo blooms round it and three ghosts line up through the centre of the frame
-    if (uSun.x > -0.1 && uSun.x < 1.1 && uSun.y > -0.1 && uSun.y < 1.1) {
+    if (uPlate < 0.5 && uSun.x > -0.1 && uSun.x < 1.1 && uSun.y > -0.1 && uSun.y < 1.1) {
       float vis = smoothstep(0.58, 0.9, luma(S(uSun))) * (1.0 - texture2D(uAct, uSun).a);
       if (vis > 0.0) {
         col += uRim * vis * 0.16 * exp(-dist * 7.0);
@@ -301,10 +301,10 @@ void main() {
   // vignette, tinted toward the cool shadow colour rather than plain black
   vec2 vq = (uv - 0.5) * vec2(1.0, 0.85);
   float v = smoothstep(0.1, 0.46, dot(vq, vq));
-  col *= mix(vec3(1.0), vec3(0.62, 0.6, 0.72), v * 0.72);
+  if (uPlate < 0.5) col *= mix(vec3(1.0), vec3(0.62, 0.6, 0.72), v * 0.72);
   // film grain, refreshed at 24 frames a second and strongest in the midtones
   float n = fract(sin(dot(mod(px, 128.0) + floor(uTime * 24.0) * 17.0, vec2(12.9898, 78.233))) * 43758.5453);
-  col += (n - 0.5) * (0.012 + 0.018 * (1.0 - abs(l - 0.5) * 2.0));
+  if (uPlate < 0.5) col += (n - 0.5) * (0.012 + 0.018 * (1.0 - abs(l - 0.5) * 2.0));
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
   function initGL() {
@@ -336,7 +336,7 @@ void main() {
       uRes = gl.getUniformLocation(prog, 'uRes'); uOutline = gl.getUniformLocation(prog, 'uOutline');
       uLight = gl.getUniformLocation(prog, 'uLight'); uRim = gl.getUniformLocation(prog, 'uRim');
       uCine = gl.getUniformLocation(prog, 'uCine'); uTime = gl.getUniformLocation(prog, 'uTime');
-      uDim = gl.getUniformLocation(prog, 'uDim'); uBloom = gl.getUniformLocation(prog, 'uBloom');
+      uDim = gl.getUniformLocation(prog, 'uDim'); uBloom = gl.getUniformLocation(prog, 'uBloom'); uPlate = gl.getUniformLocation(prog, 'uPlate');
       uImpact = gl.getUniformLocation(prog, 'uImpact'); uSun = gl.getUniformLocation(prog, 'uSun');
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -387,7 +387,7 @@ void main() {
       texW = bw; texH = bh;
       gl.uniform2f(uRes, bw, bh); gl.uniform1f(uOutline, outline ? 1 : 0);
       gl.uniform2f(uLight, light[0], light[1]); gl.uniform3f(uRim, rim[0], rim[1], rim[2]);
-      gl.uniform1f(uCine, cine ? 1 : 0); gl.uniform1f(uBloom, bloom ? 1 : 0); gl.uniform1f(uDim, DIM);
+      gl.uniform1f(uCine, cine ? 1 : 0); gl.uniform1f(uBloom, bloom ? 1 : 0); gl.uniform1f(uDim, plate ? 1 : DIM); gl.uniform1f(uPlate, plate ? 1 : 0);
       gl.uniform1f(uTime, (performance.now() / 1000) % 1000);
       gl.uniform1f(uImpact, impact); gl.uniform2f(uSun, sun[0], sun[1]);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -424,6 +424,8 @@ void main() {
     // cinematic lighting and grade (Settings: Cinematic shaders); bloom is dropped in Performance mode
     set cinematic(v) { cine = !!v; }, get cinematic() { return cine; },
     set bloom(v) { bloom = !!v; },
+    // store-art capture only: a flat backdrop plate (no mist, rays, flare, vignette or grain) for matting
+    set plate(v) { plate = !!v; },
     // 0..1: a heavy hit's lens kick (chromatic split and a contrast punch), eased by the caller
     set impact(v) { impact = Math.max(0, Math.min(1, v || 0)); },
     // where the sun sits on screen (0..1, y down), for god rays and the lens flare

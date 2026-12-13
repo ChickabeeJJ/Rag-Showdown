@@ -394,119 +394,116 @@ const Pixelscape = (() => {
     for (let q = 0; q < 70; q++) { const x = S.x0 + hash(q, 3) * S.w * PX, y = H * 0.5 + hash(q, 4) * H * 0.4; glow(S, x, y, 10, [255, 220, 120], 0.5); S.putW(x, y, C('#fff0a0')); }
   };
 
-  /* Pyre Steppes: a burning sky and a cel-shaded volcano with bold banded lava rivers branching
-     down it, a glowing crater, puffy lit smoke, dark steppes and a lava river in the valley. */
+  /* Pyre Steppes: a burning sky and a reference-style pixel volcano: a dark-brown streaked cone with a
+     black stepped outline, an orange lava cap with red-edged drips, thin branching lava streams that break
+     into dashes, ejecta above the vent and two white smoke stems blooming into round puff clusters;
+     dark steppes and a lava river in the valley below. */
   SC.ember = (S, R) => {
     const sx = W * R.sunPos[0], sy = H * R.sunPos[1];
     sky(S, [[0, C('#12060c')], [0.4, C('#4a1420')], [0.75, C('#b8402a')], [1, C('#f08a40')]], S.y0, H * 0.66);
     glow(S, sx, sy, 260, [255, 150, 90], 0.4);
     disc(S, sx, sy, 30, C('#ffc890'));
     clouds(S, { y0: S.y0, y1: H * 0.26, scale: 0.003, cover: 0.62, col: C('#5a2228'), shade: C('#1c0a10'), lit: C('#ff8a4a'), lx: 0, ly: 1, seed: 12 });
-    const vx = W * 0.7, vb = H * 0.64, vh = 380, vw = 560;
-    const volcano = x => { const u = Math.abs(x - vx) / vw; if (u > 1) return 9e9; const crater = u < 0.07 ? 16 * (1 - (u / 0.07) ** 2) : 0; return vb - vh * Math.pow(1 - Math.max(u, 0.07), 2.3) * (1 - u * 0.15) - (u < 0.12 ? 0 : 0) + crater + (ridged1(x * 0.008, 3, 3) - 0.4) * 30 * u; };
+    const vx = W * 0.7, vb = H * 0.66, vh = 360, hb = 430, topHalf = 34, yTop = vb - vh;
     const vfar = x => H * 0.6 - ridged1(x * 0.0025, 2, 4) * 200 * (0.4 + 0.6 * smooth(0, 1, 1 - Math.abs(x - W * 0.15) / 700));
     land(S, vfar, { top: C('#6a2a30'), mid: C('#5a2228'), low: C('#4a1a22'), sunX: sx, fog: C('#c85a3a'), fogT: 0.4, tex: 0.04, seed: 2 });
-    // the cone, cel-shaded like a sprite: big flat facets (lit left, shadowed right), ledge strokes,
-    // a dark outline with a warm rim along the lit edge, and a truncated summit holding the crater
-    const halfW = y => { let lo = 0, hi = vw; for (let it = 0; it < 18; it++) { const m = (lo + hi) / 2; if (volcano(vx + m) <= y) lo = m; else hi = m; } return lo; };
-    const yTop = volcano(vx) - 2, yBot = vb + 40, hwRow = new Map();
-    const hwAt = (j, y) => { let hw = hwRow.get(j); if (hw == null) { hw = halfW(y); hwRow.set(j, hw); } return hw; };
-    // lava rivers as clean polylines down the face: [start u, end u, reach (0..1), width px, seed, branch [at, end u, reach]]
-    const RV = [[-0.2, -0.58, 0.95, 21, 3, [0.5, -0.95, 0.8]], [0.12, 0.26, 1.0, 24, 7, [0.42, 0.72, 0.86]], [-0.05, -0.14, 0.58, 14, 11, null], [0.3, 0.86, 0.6, 15, 17, null]];
-    const tY = t => yTop + 6 + t * (vb - yTop - 6);
-    const rivers = [];
-    const pathOf = (u0, u1, t0, t1, w0, sd, from) => {
-      const pts = [];
-      for (let t = t0; t <= t1 + 1e-6; t += 0.012) {
-        const k = (t - t0) / Math.max(1e-3, t1 - t0), y = tY(t), hw = halfW(y);
-        const u = u0 + (u1 - u0) * (k * k * 0.5 + k * 0.5) + Math.sin(k * 5.5 + sd) * 0.045 * k;
-        const w = w0 * (from ? 0.85 - k * 0.35 : 1 - k * 0.45) * (k < 0.06 && !from ? 0.8 + k * 3 : 1);
-        pts.push([vx + u * hw, y, Math.max(4, w)]);
-      }
-      return pts;
-    };
-    for (const r of RV) {
-      const pts = pathOf(r[0], r[1], 0, r[2], r[3], r[4]);
-      rivers.push(pts);
-      if (r[5]) { const tb = r[5][0] * r[2], i0 = Math.round(tb / 0.012), p0 = pts[Math.min(i0, pts.length - 1)]; const hw = halfW(p0[1]); rivers.push(pathOf((p0[0] - vx) / hw, r[5][1], tb, r[5][2], r[3] * 0.75, r[4] + 5, true)); }
-    }
-    const boxes = rivers.map(pts => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y, w] of pts) { x0 = Math.min(x0, x - w * 2); x1 = Math.max(x1, x + w * 2); y0 = Math.min(y0, y - w * 2); y1 = Math.max(y1, y + w * 2.4); } return [x0, x1, y0, y1]; });
-    const riverV = (x, y) => {   // distance to the nearest river in widths (<1 inside), and how far down it that is
-      let best = 9;
-      for (let r = 0; r < rivers.length; r++) {
-        const B = boxes[r]; if (x < B[0] || x > B[1] || y < B[2] || y > B[3]) continue;
-        const P = rivers[r];
-        for (let q = 1; q < P.length; q++) {
-          const [ax, ay, aw] = P[q - 1], [bx, by, bw] = P[q], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1;
-          const k = clamp(((x - ax) * dx + (y - ay) * dy) / L, 0, 1), d = Math.hypot(x - ax - dx * k, y - ay - dy * k) / (aw + (bw - aw) * k);
-          if (d < best) best = d;
-        }
-        const e = P[P.length - 1], dp = Math.hypot((x - e[0]) / 1.6, (y - e[1] - e[2] * 0.6) / 0.9) / e[2];   // a pool where it pools
-        if (dp < best) best = dp;
-      }
-      return best;
-    };
-    const CONE = [C('#8a5a4c'), C('#6a4040'), C('#4c2c32'), C('#341c26'), C('#24121c')];
-    const LAVA = [C('#fff6c0'), C('#ffe04a'), C('#ff9a1f'), C('#e0401a'), C('#5a140e')];
-    each(S, vx - vw, yTop - 4, vx + vw, yBot, (i, j, x, y) => {
-      const top = volcano(x);
-      if (y < top) return;
-      const hw = hwAt(j, y), u = hw > 2 ? (x - vx) / hw : 0, t = sat((y - yTop) / (vb - yTop));
-      // outline: a dark step around the silhouette, a warm rim along the lit (left) side
-      if (y < top + PX * 1.2) { S.put(i, j, x < vx - 20 ? C('#d87a52') : C('#160a10')); return; }
-      // the crater mouth: a glowing bowl sunk into the truncated summit
-      const md = Math.hypot((x - vx) / 40, (y - yTop - 4) / 8);
-      if (md < 1) { S.put(i, j, md < 0.45 ? LAVA[0] : md < 0.72 ? LAVA[1] : md < 0.9 ? LAVA[2] : LAVA[4]); S.tag[j * S.w + i] = 2; return; }
-      const v = riverV(x, y);
-      if (v < 1) {
-        const band = v < 0.3 ? 1 : v < 0.62 ? 2 : v < 0.86 ? 3 : 4;
-        S.put(i, j, band === 1 && hash2(i, j, 5) < 0.05 ? LAVA[0] : LAVA[band]);
-        if (band <= 2) S.tag[j * S.w + i] = 5;
+    /* The volcano, drawn like a hand-made pixel sprite: a broad cone with gently concave flanks and a narrow flat
+       summit, a stepped dark outline, rock in radial brown streaks (darker on the left, a lit ridge right of
+       centre), an overflowing lava cap round the crater (yellow core, orange body, jagged red-edged rim with
+       drips), thin branching lava streams running down the flanks and breaking into dashes, ejecta pixels over the
+       vent, and two white smoke stems that bloom into round, cel-shaded cloud clusters. */
+    const halfW = t => topHalf + (hb - topHalf) * Math.pow(Math.max(0, t), 1.45);
+    const CONE = [C('#301612'), C('#44221a'), C('#5a3222'), C('#6e402a'), C('#865236')];
+    const LV = { hot: C('#ffd84a'), yel: C('#f8a822'), org: C('#ee661a'), dk: C('#d2441a'), red: C('#a8200e') };
+    const OUT = C('#1a0a0a');
+    // the cap's lower edge (in t) per radial column: a smooth lobe plus jagged drips
+    const capT = r => { const col = Math.floor((r + 1) * 34), h = hash(col, 91); return 0.2 + 0.06 * Math.cos(r * 2.2) + (h > 0.58 ? (h - 0.58) * 0.4 : 0) + (hash(col >> 1, 92) - 0.5) * 0.03; };
+    // lava streams: [start r, drift, end t, wobble phase, branch at t (or 0), branch spread]
+    const ST = [[-0.86, -0.06, 0.62, 1, 0, 0], [-0.62, -0.1, 0.9, 2, 0.48, 0.2], [-0.4, 0.02, 0.7, 3, 0, 0], [-0.2, -0.08, 0.95, 4, 0.55, -0.16],
+      [-0.02, 0.04, 0.58, 5, 0, 0], [0.16, 0.06, 0.92, 6, 0.5, 0.18], [0.36, -0.02, 0.75, 7, 0, 0], [0.55, 0.08, 0.88, 8, 0.6, -0.2], [0.78, 0.04, 0.66, 9, 0, 0]];
+    const w0 = t => 0.95 + (1 - t) * 0.7 + 1.1;   // stream core + its 1px red edge, in pixels
+    const sRS = (S0, t) => S0[0] + S0[1] * t + Math.sin(t * 9 + S0[3]) * 0.03;
+    each(S, vx - hb - 8, yTop - PX * 3, vx + hb + 8, vb + 40, (i, j, x, y) => {
+      const t = (y - yTop) / vh, dx = x - vx;
+      if (t < 0) {   // the lava pool bulging out of the vent
+        const k = dx / topHalf, bulge = PX * 2.2 * (1 - k * k);
+        if (Math.abs(k) < 1 && y >= yTop - bulge) { S.put(i, j, y < yTop - bulge + PX ? LV.hot : LV.yel); S.tag[j * S.w + i] = 2; }
         return;
       }
-      // bare rock: facets by which way the slope faces, gently curved so the boundaries aren't ruler-straight
-      const b = u + Math.sin(y * 0.012 + 1.3) * 0.06;
-      let shade = b < -0.62 ? 0 : b < -0.2 ? 1 : b < 0.22 ? 2 : b < 0.62 ? 3 : 4;
-      if (t > 0.88) shade = Math.min(4, shade + 1);
-      // ledges: short lit strokes with a shadow line under them, on a stepped grid (no noise)
-      const row = Math.floor(y / (PX * 6)), ly = y - row * PX * 6, lx = Math.floor(x / (PX * 7));
-      const ledge = hash2(lx, row, 31) < 0.22 && hash2(lx + 1, row, 31) < 0.9;
-      if (ledge && ly < PX) shade = Math.max(0, shade - 1);
-      else if (ledge && ly < PX * 2) shade = Math.min(4, shade + 1);
-      let col = CONE[shade];
-      if (v < 2.2) col = mix(col, C('#ff5a1e'), 0.42 * ((2.2 - v) / 1.2) ** 2 * (v < 1.6 ? 1 : 0.6));   // lava light on the rock beside it
-      S.put(i, j, col);
-    });
-    glow(S, vx, yTop + 6, 120, [255, 150, 60], 0.55);
-    // spatter thrown out of the crater: chunky blobs on arcs
-    for (let q = 0; q < 16; q++) {
-      const a = -Math.PI / 2 + (hash(q, 41) - 0.5) * 1.5, r = 24 + hash(q, 42) * 90, bx = vx + Math.cos(a) * r * 0.9, by = yTop + 2 + Math.sin(a) * r, br = 3 + hash(q, 44) * 5;
-      each(S, bx - br, by - br, bx + br, by + br, (i, j, x, y) => { const d = Math.hypot(x - bx, y - by) / br; if (d < 1) { S.put(i, j, d < 0.45 ? LAVA[1] : d < 0.8 ? LAVA[2] : LAVA[3]); S.tag[j * S.w + i] = 2; } });
-    }
-    // puffy cel-shaded smoke rolling up and away downwind, lit orange from the crater underneath
-    { const puffs = [];
-      for (let q = 0; q < 9; q++) {   // a billowing column: big overlapping puffs leaning downwind as it climbs
-        const k = q / 8, cx = vx + 4 + k * k * 260 + Math.sin(k * 5) * 18, cy = yTop - 30 - k * 200, r = 26 + k * 40;
-        puffs.push([cx, cy, r]);
-        for (let m = 0; m < 3; m++) { const a = hash(q, 60 + m) * TAU; puffs.push([cx + Math.cos(a) * r * 0.85, cy + Math.sin(a) * r * 0.55, r * (0.55 + hash(q, 64 + m) * 0.3)]); }
+      if (t > 1.12) return;
+      const hw = halfW(Math.min(t, 1) + Math.max(0, t - 1) * 1.6);
+      if (Math.abs(dx) > hw) return;
+      const edge = (hw - Math.abs(dx)) / PX;
+      if (edge < 1) { S.put(i, j, OUT); return; }
+      const r = dx / hw, ct = capT(r);
+      // the lava cap
+      if (t < ct) {
+        if (t > ct - 1.4 * PX / vh) { S.put(i, j, LV.red); return; }
+        const inner = t < ct * 0.5 && Math.abs(r) < 0.75;
+        let col = t < 0.035 ? LV.hot : inner ? LV.yel : LV.org;
+        if (!inner && hash(Math.floor((r + 1) * 40), 93) < 0.22 && t > ct * 0.45) col = LV.dk;   // darker runnels through the overflow
+        S.put(i, j, col); S.tag[j * S.w + i] = 2; return;
       }
-      const SM = [C('#e8c4b0'), C('#b08a8a'), C('#7a5a68'), C('#4c3446'), C('#22121e')];
-      const x0 = vx - 140, x1 = vx + 480, y0 = Math.max(S.y0, yTop - 330), y1 = yTop - 4;
-      // a metaball field so puffs merge into one body; each lobe is lit on its own (by the puff that dominates
-      // the pixel), so the column reads as round billows rather than one smooth sausage
+      // the lava streams (pixel distance from each stream's centre line)
+      let sd = 9, sk = -1, stT = 0;
+      for (let q = 0; q < ST.length; q++) {
+        const S0 = ST[q];
+        if (t > S0[2]) continue;
+        let rs = sRS(S0, t), d = Math.abs(r - rs) * hw / PX;
+        if (S0[4] && t > S0[4]) { const rb = rs + (t - S0[4]) * S0[5] * 2.4, db = Math.abs(r - rb) * hw / PX; if (t < S0[2] - 0.06 && db < d) d = db; }
+        if (d < sd) { sd = d; sk = q; stT = S0[2]; }
+      }
+      if (sk >= 0 && sd < w0(t)) {
+        // the last stretch of each stream breaks into dashes, as it cools
+        const seg = Math.floor(t * vh / (PX * 3)), broken = t > stT - 0.16 && hash(seg, 70 + sk) < 0.38;
+        if (!broken) {
+          const w = 0.95 + (1 - t) * 0.7;
+          if (sd < w) { S.put(i, j, t < ct + 0.07 ? LV.yel : LV.org); S.tag[j * S.w + i] = 5; }
+          else S.put(i, j, LV.red);
+          return;
+        }
+      }
+      // rock: radial streaks of brown, darker on the left flank, a lit ridge right of centre
+      let tone = r < -0.5 ? 1 : r < 0.05 ? 2 : r < 0.5 ? 3 : 2;
+      if (t > 0.28) {
+        const col = Math.floor((r + 1) * 26), h = hash(col, 7);
+        if (h < 0.1) tone = 0; else if (h < 0.34) tone -= 1; else if (h > 0.82) tone += 1;
+      }
+      if (r > 0.12 && r < 0.2 && t > 0.2) tone = 4;                       // the lit ridge
+      if (t > 0.92) tone -= 1;                                            // the shadowed foot
+      if (sd < 3.2 && t < 0.9) tone += 1;                                 // lava light on the rock beside a stream
+      S.put(i, j, CONE[clamp(tone, 0, 4)]);
+    });
+    glow(S, vx, yTop, 110, [255, 160, 60], 0.45);
+    // ejecta: little red and orange chunks tossed above the vent
+    for (let q = 0; q < 16; q++) {
+      const bx = vx + (hash(q, 41) - 0.5) * 220, by = yTop - 10 - hash(q, 42) * 120, w = hash(q, 43) < 0.5 ? 2 : 1;
+      for (let a = 0; a < w; a++) { S.putW(bx + a * PX, by, hash(q, 44) < 0.5 ? LV.org : C('#d8301a')); }
+    }
+    // smoke: two thin stems curling out of the vent that bloom into round, cel-shaded cloud clusters
+    { const SMK = [C('#f6f2ee'), C('#e0d8d6'), C('#c0b4b6'), C('#968890')];
+      const puffs = [];
+      const stem = (x0, y0, cx, cy, x1, y1, r0, r1) => { for (let k = 0; k <= 1.0001; k += 0.05) { const a = 1 - k, px = a * a * x0 + 2 * a * k * cx + k * k * x1, py = a * a * y0 + 2 * a * k * cy + k * k * y1; puffs.push([px, py, r0 + (r1 - r0) * k]); } };
+      stem(vx - 10, yTop - 6, vx - 16, yTop - 40, vx - 52, yTop - 70, 6, 12);
+      stem(vx + 12, yTop - 6, vx + 22, yTop - 50, vx + 48, yTop - 92, 6, 13);
+      const cluster = (cx, cy, sc, L) => { for (const [ox, oy, rr] of L) puffs.push([cx + ox * sc, cy + oy * sc, rr * sc]); };
+      cluster(vx - 118, yTop - 96, 0.85, [[-70, 8, 26], [-38, -10, 32], [0, -20, 36], [36, -6, 30], [62, 10, 22], [-20, 16, 26], [22, 18, 24]]);
+      cluster(vx + 112, yTop - 168, 0.8, [[-120, 30, 32], [-82, 0, 40], [-36, -34, 46], [16, -52, 48], [66, -30, 44], [104, 4, 38], [80, 44, 32], [30, 46, 38], [-24, 40, 36], [-70, 46, 28], [0, 0, 40]]);
+      const x0 = vx - 240, x1 = vx + 240, y0 = Math.max(S.y0, yTop - 250), y1 = yTop - 2;
       each(S, x0, y0, x1, y1, (i, j, x, y) => {
-        let v = 0, best = 0, bn = 0, bx = 0, by = 0;
-        for (const [cx, cy, r] of puffs) { const dx = x - cx, dy = y - cy, q = (dx * dx + dy * dy) / (r * r * 2);
-          if (q < 1) { const w = (1 - q) * (1 - q) * 4; v += w; const sc = w * r; if (sc > best) { best = sc; bx = dx / r; by = dy / r; bn = r; } } }
-        if (v < 1) return;
-        const k = sat((yTop - y) / 280), A = 0.96 * (1 - k * 0.35);
-        if (v < 1.28) { S.put(i, j, SM[4], A); return; }        // outline
-        const lit = bx * -0.6 + by * -0.8, under = by;            // sun from the upper left; the crater lights the underside
-        let band = lit > 0.42 ? 1 : lit > -0.18 ? 2 : 3;
-        let col = SM[band];
-        if (lit > 0.78) col = SM[0];
-        if (under > 0.35 && k < 0.65) col = mix(col, C('#ff7a3a'), 0.6 * (1 - k / 0.65));
-        S.put(i, j, col, A);
+        let best = 9, bi = -1, cnt = 0;
+        for (let q = 0; q < puffs.length; q++) { const P = puffs[q], d = Math.hypot(x - P[0], y - P[1]) / P[2]; if (d < 1) cnt++; if (d < best) { best = d; bi = q; } }
+        if (best >= 1) return;
+        const P = puffs[bi], nx = (x - P[0]) / P[2], ny = (y - P[1]) / P[2];
+        const edgePx = (1 - best) * P[2] / PX;
+        // classic pixel puff: a grey crescent where the circle, shifted up-left, no longer covers the pixel,
+        // a white cap inside a smaller circle shifted up-left, light grey between; a darker rim on the outside
+        let band;
+        if (edgePx < 1 && cnt < 2) band = 3;
+        else if (Math.hypot(nx + 0.3, ny + 0.36) > 1) band = 2;
+        else if (Math.hypot(nx + 0.22, ny + 0.3) < 0.62) band = 0;
+        else band = 1;
+        S.put(i, j, SMK[band]);
       }); }
     const steppe = x => H * 0.68 - ridged1(x * 0.0025, 19, 3) * 110;
     land(S, steppe, { top: C('#3a1a1e'), mid: C('#2c1418'), low: C('#1e0c10'), sunX: sx, tex: 0.1, rim: C('#ff7a3a'), seed: 19, litK: 3 });

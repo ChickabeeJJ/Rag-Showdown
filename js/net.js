@@ -24,20 +24,38 @@ const Net = (() => {
   let hbTimer = null, rescanTimer = null, lastRx = 0, rtt = 0, closing = false, gen = 0;
   let pending = null, pendingT = null;    // host: the guest we've offered a match to, until it says go
 
-  // Optional TURN relay. Without one, a few strict networks (some mobile carriers, office firewalls) can't
-  // connect peer-to-peer. Paste the TURN entries from a provider (e.g. Metered or Cloudflare Calls) here:
-  //   const NET_TURN = [{ urls: 'turn:global.relay.example:443?transport=tcp', username: '…', credential: '…' }];
-  const NET_TURN = [];
+  // STUN finds each player's public address; TURN (set in js/netconfig.js) relays the match for the few networks
+  // that block direct peer-to-peer. The signalling server (also in js/netconfig.js) only introduces the two peers.
+  const CFG = typeof NETCONFIG !== 'undefined' ? NETCONFIG : {};
   const STUN = ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'].map(urls => ({ urls }));
+  let turnList = Array.isArray(CFG.turn) ? CFG.turn.slice() : [], turnAt = 0;
+  // fetch short-lived TURN credentials (cached 10 min; never blocks a match for more than 3 s)
+  async function loadTurn() {
+    if (!CFG.turnFetchUrl || Date.now() - turnAt < 600000) return;
+    try {
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      const to = setTimeout(() => ctl && ctl.abort(), 3000);
+      const r = await fetch(CFG.turnFetchUrl, ctl ? { signal: ctl.signal } : {});
+      clearTimeout(to);
+      const j = await r.json();
+      const list = Array.isArray(j) ? j : (j && (j.iceServers || j.ice_servers)) || [];
+      if (list.length) { turnList = (Array.isArray(CFG.turn) ? CFG.turn : []).concat(list); turnAt = Date.now(); }
+    } catch (e) { /* no TURN this time: STUN alone still connects most players */ }
+  }
 
   const available = () => typeof Peer === 'function' && typeof RTCPeerConnection === 'function';
   function opts() {
     const u = new URLSearchParams(location.search);
-    const o = { debug: 0, config: { iceServers: STUN.concat(NET_TURN) } };
+    const o = { debug: 0, config: { iceServers: STUN.concat(turnList) } };
+    const srv = CFG.peerServer;
+    if (srv && srv.host) Object.assign(o, { host: srv.host, port: +(srv.port || 443), path: srv.path || '/', secure: srv.secure !== false, key: srv.key || 'peerjs' });
+    // a test override: ?peerhost=localhost&peerport=9000&peerpath=/peerjs&peersecure=0
     const host = u.get('peerhost');
-    if (host) Object.assign(o, { host, port: +(u.get('peerport') || 9000), path: u.get('peerpath') || '/', secure: u.get('peersecure') === '1', config: { iceServers: [] } });
+    if (host) Object.assign(o, { host, port: +(u.get('peerport') || 9000), path: u.get('peerpath') || '/', secure: u.get('peersecure') === '1', key: u.get('peerkey') || o.key || 'peerjs' });
     return o;
   }
+  /** which signalling server and relay this build uses (shown in the online lobby's footer) */
+  const info = () => ({ server: CFG.peerServer && CFG.peerServer.host ? 'own' : 'public', turn: turnList.length > 0 || !!CFG.turnFetchUrl });
   const emit = (ev, d) => { if (h[ev]) try { h[ev](d); } catch (e) { console.error(e); } };
 
   function cleanTimers() { clearInterval(hbTimer); clearTimeout(rescanTimer); hbTimer = rescanTimer = null; }
@@ -51,7 +69,8 @@ const Net = (() => {
   function cancel() { gen++; closing = true; teardown(); state = 'idle'; closing = false; }
 
   // a Peer with the given id (or a random one); resolves once the signalling server knows it
-  function openPeer(id) {
+  async function openPeer(id) {
+    await loadTurn();
     return new Promise((res, rej) => {
       let p;
       try { p = id ? new Peer(id, opts()) : new Peer(opts()); } catch (e) { rej({ type: 'unsupported' }); return; }
@@ -250,7 +269,7 @@ const Net = (() => {
   }
 
   return {
-    VER, available, quickMatch, createRoom, joinRoom, cancel, leave, send,
+    VER, available, info, quickMatch, createRoom, joinRoom, cancel, leave, send,
     on(ev, fn) { h[ev] = fn; },
     get state() { return state; }, get role() { return role; }, get rtt() { return Math.round(rtt); }, get them() { return them; },
   };
