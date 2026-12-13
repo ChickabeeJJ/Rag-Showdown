@@ -232,6 +232,19 @@ input { font: inherit; color: inherit; user-select: text; -webkit-user-select: t
 .btn.danger { background: linear-gradient(180deg, #3a1226, #2a0d1c); border-color: #7a2347; color: #ffb7c8; }
 .btn.danger:hover { background: linear-gradient(180deg, #4b1630, #34101f); border-color: #b0305f; }
 .btn.ghost { background: rgba(255, 255, 255, 0.04); }
+/* blade polish: a spirit-coloured edge on standard blades, a lit top bevel, and a light glint that
+   sweeps across on hover / keyboard focus (no motion when reduced motion is asked for) */
+.btn::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, var(--acc-hi), var(--acc)); opacity: 0.8; pointer-events: none; }
+.btn.primary::before, .btn.danger::before, .btn.is-off::before, .btn[disabled]::before { display: none; }
+.btn::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: -60%; width: 38%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.16), transparent); transform: translateX(0); opacity: 0; }
+.btn:hover::after, .btn:focus-visible::after { animation: bladeGlint 0.55s ease-out; }
+@keyframes bladeGlint { 0% { opacity: 1; transform: translateX(0); } 100% { opacity: 0; transform: translateX(420%); } }
+.btn:focus-visible { outline: 2px solid var(--acc-hi); outline-offset: 2px; }
+.btn.primary { background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 46%), linear-gradient(100deg, var(--hot) 0%, #ff4a55 60%, #ff6a3d 100%); }
+.btn:not(.primary):not(.danger):not(.is-off) { background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 50%), linear-gradient(180deg, var(--ink-3), var(--ink-2)); }
+.btn:not(.primary):not(.danger):not(.is-off):hover { background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 50%), linear-gradient(180deg, var(--ink-4), var(--ink-3)); }
+@media (prefers-reduced-motion: reduce) { .btn:hover::after, .btn:focus-visible::after { animation: none; } }
 .btn[disabled] { opacity: 0.45; cursor: default; filter: grayscale(0.4); }
 .btn.is-off, .btn.primary.is-off { background: var(--ink-3); border-color: var(--line); color: var(--muted); filter: none; text-shadow: none; box-shadow: none; }
 .btn .note { position: absolute; top: 7px; right: 10px; width: 8px; height: 8px; background: var(--gold); box-shadow: 0 0 8px var(--gold); transform: rotate(45deg); }
@@ -936,8 +949,17 @@ body:not(.ui-ready) .title .t1 i, body:not(.ui-ready) .title .t2 { opacity: 0; }
 .fg-chips .ic { grid-row: span 2; width: 15px; height: 15px; color: var(--jade); }
 .fg-chips b { font-family: var(--display); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
 .fg-chips small { font-family: var(--display); font-size: 8.5px; font-weight: 800; letter-spacing: 0.14em; color: var(--muted); }
-.fg-quick { margin-top: 4px; width: 100%; min-height: 44px; flex-direction: row; gap: 8px; font-size: 13px; }
-.fg-quick .ic { width: 15px; height: 15px; }
+/* the quick-buy: two rows so nothing clips at any width: UPGRADE + the cost chip on top, the
+   upgrade's full name underneath (it only shrinks if a name ever outgrows the panel) */
+.btn.fg-quick { margin-top: 4px; width: 100%; min-height: 50px; display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "ic k cost" "n n n";
+  align-items: center; justify-items: start; column-gap: 6px; row-gap: 1px; padding: 5px 10px 6px 14px; }
+.btn.fg-quick > .ic { grid-area: ic; width: 13px; height: 13px; }
+.btn.fg-quick > .fq-k { grid-area: k; font-family: var(--display); font-size: 9.5px; font-weight: 800; letter-spacing: 0.2em; color: rgba(255, 255, 255, 0.85); }
+.btn.fg-quick > .fq-n { grid-area: n; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 15px; letter-spacing: 0.08em; }
+.btn.fg-quick > .fq-cost { grid-area: cost; justify-self: end; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; background: rgba(60, 0, 20, 0.32); border: 1px solid rgba(255, 255, 255, 0.28); transform: none; }
+.btn.fg-quick > .fq-cost > * { transform: skewX(calc(var(--sk) * -1)); }
+.btn.fg-quick > .fq-cost .ic { width: 12px; height: 12px; }
+.btn.fg-quick > .fq-cost b { font-size: 13px; }
 
 .fg-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .fg-off { grid-area: off; } .fg-def { grid-area: def; } .fg-util { grid-area: util; }
@@ -1700,6 +1722,15 @@ body.touch .banner span { font-size: clamp(20px, 3.4vw, 36px); padding: 6px 34px
   body:not(.touch) .sheet.result > .actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 }
 @media (max-height: 420px) {
+  /* short landscape phones: the Spirit Altar compacts so the quick-upgrade blade is always on screen */
+  .fg-hero { padding: 8px 10px 10px; gap: 6px; }
+  .fg-fig { height: 62px; }
+  .fg-power { font-size: 28px; }
+  .fg-sum { gap: 5px; }
+  .fg-chips { gap: 3px; }
+  .fg-chips > span { padding-top: 2px; padding-bottom: 2px; }
+  .fg-chips b { font-size: 12px; }
+  .btn.fg-quick { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
   .home-head .title .t1 { font-size: 22px; }
   .home-head .title .t2 { font-size: 21px; }
   .btn.big { min-height: 46px; }
@@ -1943,3 +1974,11 @@ body.online #dock { display: none; }
 /* portrait: the stage chip fills the top row, so the countdown sits centred under the energy plate */
 body.portrait .hold-timer { top: calc(110px + var(--safe-t)); }
 body.portrait #hud:has(#bossBar:not(.hidden)) .hold-timer { top: calc(150px + var(--safe-t)); }
+
+/* Rift: a suspended run waiting to be picked back up */
+.ri-saved { --cut: 9px; --olc: color-mix(in srgb, #b46bff 55%, var(--line)); --fill: linear-gradient(100deg, rgba(150, 90, 255, 0.16), rgba(255, 255, 255, 0.02) 70%);
+  display: flex; align-items: center; gap: 12px; padding: 9px 14px; margin-top: 2px; }
+.ri-saved .ri-ic { width: 34px; height: 34px; flex: none; }
+.ri-saved > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ri-saved small { font-family: var(--display); font-size: 10px; font-weight: 800; letter-spacing: 0.2em; color: #c9a4ff; }
+.ri-saved b { font-family: var(--display); font-size: 15px; font-weight: 800; letter-spacing: 0.06em; color: #fff; }

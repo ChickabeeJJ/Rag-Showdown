@@ -87,7 +87,9 @@
       if (UI.screen === null && Game.state === 'play' && !Game.paused && !UI.modalOpen()) UI.openPause();
     }
     if (document.hidden) Sfx.suspend(true); else Sfx.suspend(false);
+    if (!Game.online) Game.riftAutosave(document.hidden);   // a Rift run survives the app being closed in the background
   });
+  window.addEventListener('pagehide', () => { if (!Game.online) Game.riftAutosave(true); });
 
   /* ------------------------------------------------------------- loop */
   let last = performance.now();

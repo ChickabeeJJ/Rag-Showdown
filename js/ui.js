@@ -18,10 +18,22 @@ const UI = (() => {
   let returnTo = 'home';
 
   const colorOf = id => (ELEMENT_BY_ID[id] || NEUTRAL).color;
+  // Spirit theme: the lead spirit colours the whole menu (panels, rules, muted text, accent and glow)
+  // and picks the home backdrop, the way equipping a new lead should feel like a new world
+  const SPIRIT_REALM = { wind: 9, fire: 1, water: 2, earth: 7, frost: 3, lightning: 4, nature: 0, steel: 7, venom: 5, arcane: 6, void: 6, light: 9, crystal: 7, gravity: 6, echo: 7, dragon: 1, sand: 8, smoke: 5, spirit: 0, crimson: 1, moon: 3, slime: 5, shadow: 6, midas: 8, time: 9 };
+  const homeRealm = () => SPIRIT_REALM[Save.loadout()[0]] ?? 0;
   function applyAccentTheme(id = Save.loadout()[0]) {
-    const el = ELEMENT_BY_ID[id] || NEUTRAL;
-    document.documentElement.style.setProperty('--acc', el.color);
-    document.documentElement.style.setProperty('--acc-hi', `color-mix(in srgb, ${el.color} 82%, white)`);
+    const el = ELEMENT_BY_ID[id] || NEUTRAL, R = document.documentElement.style;
+    const acc = mixHex(el.color, el.deep, 0.3), deep = el.deep;
+    const ink = (base, k) => mixHex(base, deep, k);
+    const vars = {
+      '--acc': acc, '--acc-hi': mixHex(el.color, '#ffffff', 0.35), '--acc-deep': deep, '--acc-glow': rgba(acc, 0.35),
+      '--bg': ink('#050c12', 0.08), '--ink': ink('#071119', 0.1), '--ink-1': ink('#0b1823', 0.12), '--ink-2': ink('#102130', 0.14),
+      '--ink-3': ink('#172d40', 0.16), '--ink-4': ink('#213c54', 0.18), '--line': ink('#2a4b66', 0.3), '--line-2': ink('#437294', 0.38),
+      '--muted': mixHex('#8fb0c7', el.color, 0.22), '--dim': ink('#56778f', 0.25), '--panel': rgba(ink('#09141e', 0.14), 0.9),
+    };
+    for (const k in vars) R.setProperty(k, vars[k]);
+    document.body.dataset.spirit = el.id;
   }
   const hex = (id, cls = '') => `<span class="hex ${cls}" style="--c:${colorOf(id)}">${elementIcon(id)}</span>`;
   const NAME = id => (ELEMENT_BY_ID[id] || NEUTRAL).name.toUpperCase();
@@ -74,13 +86,14 @@ const UI = (() => {
 
   function refreshHome() {
     applyAccentTheme();
+    if (Game.state === 'idle' && Game.realmIdx !== homeRealm() && !Game.previewing) Game.idleScene(homeRealm());
     const cos = Save.data.cos;
     if (cos.refunded) { toast(`NEW SHOP: OLD LOOKS REFUNDED +${cos.refunded} GEMS`); delete cos.refunded; Save.save(); }
     const [r, s] = Save.nextStage();
     const all = Object.keys(Save.data.stars).length >= TOTAL_STAGES;
     $('playSub').textContent = all ? 'ALL STAGES CLEAR' : `STAGE ${stageLabel(r, s)} · ${REALMS[r].name.toUpperCase()}`;
     $('endlessSub').textContent = 'BEST ' + Save.data.endlessBest;
-    $('riftSub').textContent = Save.data.rift.best ? 'BEST FLOOR ' + Save.data.rift.best : 'ROGUELITE DIVE';
+    { const sv = Game.riftSave; $('riftSub').textContent = sv ? 'CONTINUE · FLOOR ' + sv.rift.floor : Save.data.rift.best ? 'BEST FLOOR ' + Save.data.rift.best : 'ROGUELITE DIVE'; }
     refreshRail();
     $('homeStars').textContent = Save.totalStars() + '/' + TOTAL_STAGES * 3;
     const cheapest = Math.min(...UPGRADES.map(u => Save.upgradeCost(u.id) ?? Infinity));
@@ -655,7 +668,7 @@ const UI = (() => {
 
   /* -------------------------------------------------------------- rift */
   function openRift() {
-    const R = Save.data.rift;
+    const R = Save.data.rift, sv = Game.riftSave;
     const rules = [
       ['rift', 'FLOOR BY FLOOR', 'Each floor is a short fight in a random realm. Foes get tougher, faster and smarter the deeper you go.'],
       ['gem', 'PICK A RELIC', 'Clearing a floor heals you a little and offers three relics. Keep one: they stack for the whole run.'],
@@ -665,11 +678,21 @@ const UI = (() => {
     modal(`<div class="rift-intro">
         <div class="ri-head"><span class="ri-ic">${ic('rift')}</span><div><small>ROGUELITE DIVE</small><h2>THE RIFT</h2></div><div class="ri-best"><small>BEST</small><b>FLOOR ${R.best}</b></div></div>
         <div class="ri-rules">${rules.map(([i, t, p]) => `<div class="ol">${ic(i)}<div><b>${t}</b><p>${p}</p></div></div>`).join('')}</div>
-        <div class="actions"><button class="btn" id="riLo"><b>LOADOUT</b></button><button class="btn primary" id="riGo">${ic('play')}<b>DIVE IN</b></button></div>
+        ${sv ? `<div class="ri-saved ol"><span class="ri-ic">${ic('rift')}</span><div><small>RUN IN PROGRESS</small><b>FLOOR ${sv.rift.floor} · ${Math.round(sv.p.hp)} HP · ${sv.rift.relics.length} RELIC${sv.rift.relics.length === 1 ? '' : 'S'}</b></div></div>` : ''}
+        <div class="actions">${sv
+          ? `<button class="btn" id="riNew"><b>NEW RUN</b></button><button class="btn primary" id="riCont">${ic('play')}<b>CONTINUE</b></button>`
+          : `<button class="btn" id="riLo"><b>LOADOUT</b></button><button class="btn primary" id="riGo">${ic('play')}<b>DIVE IN</b></button>`}</div>
       </div>`, sh => {
       Icons.hydrate(sh);
-      sh.querySelector('#riLo').onclick = () => { Sfx.click(); openLoadout(() => openRift()); };
-      sh.querySelector('#riGo').onclick = () => { Sfx.click(); closeModal(); barWipe(() => launch({ mode: 'rift' })); };
+      const lo = sh.querySelector('#riLo'), go = sh.querySelector('#riGo'), cont = sh.querySelector('#riCont'), nw = sh.querySelector('#riNew');
+      if (lo) lo.onclick = () => { Sfx.click(); openLoadout(() => openRift()); };
+      if (go) go.onclick = () => { Sfx.click(); closeModal(); barWipe(() => launch({ mode: 'rift' })); };
+      if (cont) cont.onclick = () => { Sfx.click(); closeModal(); barWipe(() => resumeRift()); };
+      if (nw) nw.onclick = () => {
+        Sfx.click();
+        if (nw.dataset.armed) { Save.data.riftRun = null; Save.save(); refreshHome(); openRift(); return; }
+        nw.dataset.armed = 1; nw.classList.add('danger'); nw.querySelector('b').textContent = 'ABANDON FLOOR ' + sv.rift.floor + '?';
+      };
     }, 'rift');
   }
   // three relics after each floor; the run waits until one is taken
@@ -755,7 +778,7 @@ const UI = (() => {
           <div class="fg-pw"><b class="fg-power" id="forgePower">${forgeShown != null ? forgeShown : power}</b></div>
           <div class="fg-rank"><div class="fg-rbar"><i style="width:${(ranks / maxRanks * 100).toFixed(1)}%"></i></div><span>${ranks}/${maxRanks} RANKS</span></div>
           <div class="fg-chips">${chips.map(([i, l, v]) => `<span>${ic(i)}<b>${v}</b><small>${l}</small></span>`).join('')}</div>
-          ${bestUp ? `<button class="btn primary fg-quick" data-buy="${bestUp.id}">${ic('bolt')}<b>UPGRADE ${bestUp.name.toUpperCase()} · ${fmt(bestCost)}</b></button>` : ''}
+          ${bestUp ? `<button class="btn primary fg-quick" data-buy="${bestUp.id}" aria-label="Upgrade ${bestUp.name} for ${fmt(bestCost)} gems">${ic('bolt')}<small class="fq-k">UPGRADE</small><span class="fq-cost">${ic('gem', 'gem')}<b>${fmt(bestCost)}</b></span><b class="fq-n">${bestUp.name.toUpperCase()}</b></button>` : ''}
         </div>
       </div>`;
     const card = u => {
@@ -930,7 +953,7 @@ const UI = (() => {
     modal(`<h2 class="lose">RESET PROGRESS?</h2><p class="tip">Stars, gems, upgrades and spirits will be erased.</p>
       <div class="actions"><button class="btn" id="rsNo"><b>CANCEL</b></button><button class="btn danger" id="rsYes"><b>ERASE</b></button></div>`, s => {
       s.querySelector('#rsNo').onclick = () => openSettings(fromPause);
-      s.querySelector('#rsYes').onclick = () => { Save.reset(); applySettings(); closeModal(); Game.idleScene(0); show('home'); toast('PROGRESS RESET'); };
+      s.querySelector('#rsYes').onclick = () => { Save.reset(); applySettings(); closeModal(); Game.idleScene(homeRealm()); show('home'); toast('PROGRESS RESET'); };
     });
   }
 
@@ -971,7 +994,7 @@ const UI = (() => {
       s.querySelector('#pQuit').onclick = () => {
         Sfx.click(); closeModal();
         Game.quit();
-        Game.idleScene(0);
+        Game.idleScene(homeRealm());
         show('home');
       };
     }, 'pause');
@@ -1018,7 +1041,7 @@ const UI = (() => {
         ${resultActions(bonusOffer + '<button class="btn" id="rMenu"><b>HOME</b></button><button class="btn" id="rForge"><b>UPGRADES</b></button>', '<button class="btn primary" id="rAgain"><b>DIVE AGAIN</b></button>')}`, s => {
         bindBonus(s);
         s.querySelector('#rMenu').onclick = toMenu;
-        s.querySelector('#rForge').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(0); returnTo = 'home'; openForge(); };
+        s.querySelector('#rForge').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(homeRealm()); returnTo = 'home'; openForge(); };
         s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startRift(), { kind: 'retry' }); };
       }, 'result');
       return;
@@ -1032,7 +1055,7 @@ const UI = (() => {
         </div>
         ${resultActions(bonusOffer + '<button class="btn" id="rMenu"><b>HOME</b></button>', '<button class="btn primary" id="rAgain"><b>AGAIN</b></button>')}`, s => {
         bindBonus(s);
-        s.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(0); show('home'); };
+        s.querySelector('#rMenu').onclick = () => { Sfx.click(); closeModal(); Game.idleScene(homeRealm()); show('home'); };
         s.querySelector('#rAgain').onclick = () => { Sfx.click(); closeModal(); Platform.maybeMidgame(() => startEndless(), { kind: 'retry' }); };
       }, 'result');
       return;
@@ -1105,6 +1128,18 @@ const UI = (() => {
     buildHud();
     riftChip();
     banner('FLOOR 1');
+  }
+  // pick a suspended Rift run back up exactly where it was left
+  function resumeRift() {
+    const sv = Game.riftSave;
+    if (!sv) { startRift(); return; }
+    lastStart = { mode: 'rift' };
+    closeModal(); show(null);
+    if (!Game.resumeRift(sv)) { startRift(); return; }
+    hudCache = {};
+    buildHud();
+    riftChip();
+    banner('FLOOR ' + sv.rift.floor);
   }
   function riftChip() {
     const h = Game.hud(), R = h && h.rift;
@@ -1713,7 +1748,7 @@ const UI = (() => {
     $('netPing').classList.add('hidden'); $('netWait').classList.add('hidden');
     $('bossBar').classList.remove('duel');
     closeModal();
-    Game.quit(); Game.idleScene(0);
+    Game.quit(); Game.idleScene(homeRealm());
     if (!stay) show('home');
   }
   // pause online: the match can't stop, so it's only a way out
@@ -1829,7 +1864,7 @@ const UI = (() => {
     Platform.onJoinRoom(code => {
       if (!code) return;
       if (Game.online) netLeave(true);
-      else if (Game.state === 'play') { Game.quit(); Game.idleScene(0); }
+      else if (Game.state === 'play') { Game.quit(); Game.idleScene(homeRealm()); }
       show('home');
       openOnline(code);
     });
@@ -1936,7 +1971,7 @@ const UI = (() => {
     applySettings();
     refreshUserChip();
     refreshMuteBtn();
-    Game.idleScene(0);
+    Game.idleScene(homeRealm());
     show('home');
     document.body.classList.add('ui-ready');   // starts the title's CSS slam-in together with TitleFx
     TitleFx.init();
@@ -1978,7 +2013,7 @@ const UI = (() => {
   }
 
 
-  function toMenu() { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(0); show('home'); }
+  function toMenu() { Sfx.click(); closeModal(); Game.quit(); Game.idleScene(homeRealm()); show('home'); }
 
   // Portrait phones and narrow portrait frames get their own layout (body.portrait). Landscape still gives the widest view of the
   // arena, so the first time a touch session is in portrait a small card suggests turning sideways. It never

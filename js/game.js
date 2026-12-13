@@ -239,6 +239,7 @@ const Game = (() => {
     } else if (mode === 'rift') {
       // the Rift: endless floors of rising danger, a relic between each, a tamer or a Great Spirit every few
       run.rift = { floor: 1, relics: [], mods: riftMods([]) };
+      if (Save.data.riftRun) { Save.data.riftRun = null; Save.save(); }
       applyRelicStats(run.rift);
       stageDef = riftFloor(1, run.rift.seed = randi(1, 99999));
       run.twist = stageDef.twist;
@@ -285,6 +286,7 @@ const Game = (() => {
     f.speed = 400 * u.speedMul; f.jumpV = 1060 * u.jumpMul;
     f.facing = -1;
     const ai = f.ai;
+    ai.rvSrc = rv;
     ai.rv = u; ai.loadout = rv.loadout; ai.elIdx = 0; ai.swapT = rand(3, 5);
     ai.stats.cdMul = u.cdMul * 0.85;          // attacks come a little quicker than a player's base rate
     ai.stats.think *= 0.7;                    // reads and reacts faster
@@ -3915,6 +3917,7 @@ const Game = (() => {
   }
   function lose(final) {
     if (state !== 'play') return;
+    if (mode === 'rift' && Save.data.riftRun) { Save.data.riftRun = null; Save.save(); }
     state = 'lost'; endTimer = 2.0; slowmo = 1.2;
     Sfx.setMusicPaused(true);
     Sfx.lose();
@@ -3971,6 +3974,11 @@ const Game = (() => {
 
   function quit() {
     stopOnline();
+    if (mode === 'rift' && run && run.rift) {
+      // a live run is suspended exactly as it stands; a run that is already lost is gone
+      Save.data.riftRun = riftCanSuspend() ? riftSnapshot() : null;
+      if (Save.data.riftRun) Save.data.riftRun.run.essence = 0;   // banked just below
+    }
     if (run && (state === 'play' || state === 'won' || state === 'lost')) {
       Save.data.essence += run.essence + Math.round(run.essenceRemainder || 0);
       if (mode === 'endless' && run.kills > Save.data.endlessBest) Save.data.endlessBest = run.kills;
@@ -3978,6 +3986,88 @@ const Game = (() => {
     }
     Platform.gameplayStop();
     idleScene(idleRealm());
+  }
+
+  /* ----------------------------------------------------- Rift suspend / resume
+     Quitting a live Rift run (or the app going to the background) writes the whole run to the save:
+     floor, seed, relics, a pending relic choice, the wave, the hero's health, energy, Bond, Steps,
+     position and momentum, and every foe still standing (health, Break, boss phase, position).
+     Exploit rules: only a living hero mid-fight can be suspended (never during the death beat),
+     momentum is kept (a hero falling off the map is still falling when resumed), the save is
+     deleted the moment it is resumed, and dying deletes it, so a run can't be rewound. */
+  function riftCanSuspend() {
+    return mode === 'rift' && !!run && !!run.rift && state === 'play' && !!player && player.alive && player.hp > 0 && !player.gone;
+  }
+  const RUN_KEYS = ['kills', 'ringouts', 'hits', 'dmgTaken', 'falls', 'clock', 'parries', 'purified', 'unleashes', 'breaks', 'steps', 'items', 'floorsCleared', 'feather', 'essence', 'essenceRemainder'];
+  function riftSnapshot() {
+    const R = run.rift, sd = stageDef, r = player.root, num = v => (Number.isFinite(v) ? +(+v).toFixed(2) : 0);
+    const runOut = {}; for (const k of RUN_KEYS) if (run[k] !== undefined) runOut[k] = run[k];
+    return JSON.parse(JSON.stringify({
+      v: 1, at: Date.now(),
+      rift: { floor: R.floor, seed: R.seed, relics: R.relics.slice(), picking: !!R.picking, choices: R.picking && R.choices ? R.choices.slice() : null },
+      stage: { realm: sd.realm, arena: sd.arena && sd.arena.name, waves: sd.waves, d: sd.d, boss: !!sd.boss, twist: sd.twist, floor: sd.floor, rogue: !!sd.rogue },
+      waveIdx, waveTimer: num(waveTimer), run: runOut,
+      p: { hp: num(player.hp), energy: num(player.energy), bond: num(player.bond), steps: player.steps || 0, loadout: player.loadout.slice(), elIdx: player.elIdx || 0,
+        x: num(r.x), y: num(r.y), vx: num(r.vx), vy: num(r.vy), facing: player.facing, frenzyT: num(player.spiritFrenzyT || 0) },
+      foes: enemies.filter(e => e.alive && !e.gone && !e.decor && e.spec).map(e => ({
+        spec: e.ai && e.ai.rival ? null : e.spec, rival: e.ai && e.ai.rival ? e.ai.rvSrc || null : null,
+        hp: num(e.hp), brk: num(e.brk || 0), phase: e.ai ? e.ai.phases || 0 : 0,
+        x: num(e.root.x), y: num(e.root.y), vx: num(e.root.vx), vy: num(e.root.vy), facing: e.facing,
+      })).filter(o => o.spec || o.rival),
+      pending: spawns.map(sp => sp.spec),
+    }));
+  }
+  function resumeRift(snap) {
+    if (!snap || snap.v !== 1 || !snap.rift || !snap.stage) return false;
+    // consumed at once: whatever happens next, this save can't be loaded again
+    Save.data.riftRun = null; Save.save();
+    mode = 'rift'; paused = false;
+    pStats = Save.playerStats();
+    run = { kills: 0, ringouts: 0, hits: 0, essence: 0, essenceRemainder: 0, dmgTaken: 0, r: 0, s: 0, falls: 0 };
+    run.items = (snap.run && snap.run.items) || [];
+    applyItems(run.items);
+    Object.assign(run, snap.run || {});
+    const S0 = snap.rift;
+    run.rift = { floor: S0.floor, seed: S0.seed, relics: S0.relics.slice(), mods: riftMods(S0.relics), picking: !!S0.picking, choices: S0.choices, pickT: S0.picking ? 0.5 : 0 };
+    stageDef = Object.assign({}, snap.stage, { arena: arenaNamed(snap.stage.arena) || ARENAS[0] });
+    run.twist = stageDef.twist || 'none';
+    setRealm(stageDef.realm);
+    buildArena(stageDef.arena, 7000 + S0.seed + (S0.floor > 1 ? S0.floor : 0));
+    clearField();
+    player = makePlayer();
+    const p = snap.p;
+    if (p.loadout && p.loadout.length) { player.loadout = p.loadout.slice(); player.elIdx = clamp(p.elIdx || 0, 0, p.loadout.length - 1); setPlayerElement(player, player.loadout[player.elIdx], true); }
+    applyRelicStats(run.rift);
+    player.hp = clamp(p.hp, 1, player.maxHp);
+    player.energy = clamp(p.energy, 0, 100); player.bond = clamp(p.bond, 0, BOND_MAX);
+    player.steps = Math.min(stepMax(player), p.steps || 0);
+    if (p.frenzyT > 0) player.spiritFrenzyT = p.frenzyT;
+    teleport(player, p.x, p.y);
+    player.root.vx = p.vx; player.root.vy = p.vy; player.facing = p.facing || 1;
+    player.invuln = 0.6;
+    waveIdx = snap.waveIdx; waveTimer = snap.waveTimer;
+    for (const fo of snap.foes || []) {
+      let e;
+      if (fo.rival) { spawnRival(fo.rival); e = enemies[enemies.length - 1]; teleport(e, fo.x, fo.y); }
+      else e = spawnEnemyAt(fo.spec, fo.x, fo.y, true);
+      if (!e) continue;
+      e.hp = clamp(fo.hp, 1, e.maxHp); e.brk = fo.brk || 0;
+      if (fo.phase && e.ai) e.ai.phases = fo.phase;
+      e.facing = fo.facing || e.facing; e.root.vx = fo.vx || 0; e.root.vy = fo.vy || 0;
+    }
+    if (snap.pending && snap.pending.length) queueSpawnWave(snap.pending);
+    pickupTimer = rand(9, 13);
+    state = 'play';
+    readyT = 0; readyN = -1;
+    Platform.gameplayStart();
+    hooks.onStart && hooks.onStart();
+    return true;
+  }
+  // the app went to the background mid-run: keep a copy in case it never comes back
+  function riftAutosave(hidden) {
+    if (mode !== 'rift' || !run || !run.rift) return;
+    if (hidden) { if (riftCanSuspend()) { Save.data.riftRun = riftSnapshot(); Save.save(); } }
+    else if (state === 'play' && Save.data.riftRun) { Save.data.riftRun = null; Save.save(); }
   }
 
   /* --------------------------------------------------------------- AI */
@@ -7533,6 +7623,7 @@ const Game = (() => {
 
   return {
     dev, init, resize, update, render, start, quit, idleScene, hud, hooks, setShift, riftChoose, FLOW_NAMES, FLOW_COLS,
+    resumeRift, riftAutosave, get riftSave() { const r = Save.data.riftRun; return r && r.v === 1 ? r : null; },
     // the foe roles alive right now (the pause screen lists their tips)
     fieldFoes: () => [...new Set(enemies.filter(e => e.alive && !e.decor && e.spec && FOE_TIPS[e.spec.type]).map(e => e.spec.type))],
     press, release, setKey, setJoy, setDirAim, setMouse, selectSlot, cycleSlot,

@@ -419,34 +419,62 @@ const Pixelscape = (() => {
     });
     glow(S, vx, vb - vh + 10, 200, [255, 120, 50], 0.6);
     land(S, volcano, { top: C('#4a1e22'), mid: C('#3a161c'), low: C('#2a1016'), sunX: vx + 1, tex: 0.08, rim: C('#ff8a4a'), rimW: 1, seed: 7 });
-    // lava channels: four clean flows that leave the crater lip and run down the flanks in long,
-    // smooth meanders (no per-pixel jitter, so they never tangle or cross). Each is a dark crust
-    // edge, a hot body that cools toward orange as it descends, a white-hot thread near the top and
-    // a soft glow, with a small pool of light where it reaches the foot of the slope.
-    { // the cone's half-width at a given height (binary search on its right flank)
-      const halfW = y => { let lo = 0, hi = vw; for (let it = 0; it < 18; it++) { const m = (lo + hi) / 2; if (volcano(vx + m) <= y) lo = m; else hi = m; } return lo; };
-      const yTop = volcano(vx) - 4, yBot = vb - 14;
-      // [position across the face (fraction of the half-width), meander phase, how far down it runs]
-      const ch = [[-0.62, 0.0, 0.95], [-0.22, 1.7, 0.72], [0.18, 3.1, 0.82], [0.56, 4.6, 1.0]];
-      for (const [sp, ph, len] of ch) {
-        let px = null, py = null;
-        const N = 110;
-        for (let k = 0; k <= N; k++) {
-          const t = k / N * len;
-          const y = yTop + (yBot - yTop) * t;
-          const hw = halfW(y);
-          const x = vx + sp * hw * 0.88 + Math.sin(t * 5 + ph) * Math.min(7, hw * 0.06) * t;
-          if (px != null) {
-            const hot = 1 - t, w = t < 0.45 ? 2 : 1;
-            line(S, px, py, x, y, C('#2a0a0a'), w + 2, 0.5);
-            line(S, px, py, x, y, mix(C('#ff5214'), C('#ffc060'), hot * hot), w);
-            if (t < 0.3) line(S, px, py, x, y, C('#fff0b8'), 1, 0.75 * (1 - t / 0.3));
-            if (k % 8 === 0) glow(S, x, y, 20, [255, 90, 30], 0.11 * (0.4 + hot));
+    // lava flows, painted per pixel as a field over the cone's face (not drawn as lines): each flow
+    // wanders with low-frequency noise, swells and pinches, splits into braids lower down and fans out
+    // at the foot. Inside: white-hot core, orange body, dark cooling crust plates broken by glowing
+    // cracks, a black levee at the edges and a heat halo around it. Bright pixels are tagged to
+    // pulse downhill (tag 5).
+    { const halfW = y => { let lo = 0, hi = vw; for (let it = 0; it < 18; it++) { const m = (lo + hi) / 2; if (volcano(vx + m) <= y) lo = m; else hi = m; } return lo; };
+      const yTop = volcano(vx) - 2, yBot = vb - 6, hwRow = new Map();
+      // [start across the face, seed, how far down (fraction), splits at (fraction, or 0)]
+      const FL = [[-0.5, 3, 1.0, 0.45], [-0.12, 7, 0.62, 0], [0.22, 11, 0.86, 0.55], [0.6, 17, 0.97, 0.38]];
+      const center = (f, t) => f[0] * (0.35 + 0.65 * t) + (fbm1(t * 2.4 + f[1], 90 + f[1]) - 0.5) * 0.5 * t + (fbm1(t * 11 + f[1], 40 + f[1]) - 0.5) * 0.05;
+      const width = (f, t) => (0.022 + 0.055 * t * t) * (0.55 + fbm1(t * 5 + f[1] * 2, 120 + f[1]) * 1.1);
+      each(S, vx - vw, yTop - 6, vx + vw, yBot + 10, (i, j, x, y) => {
+        if (y < volcano(x) + 1) return;
+        let hw = hwRow.get(j); if (hw == null) { hw = halfW(y); hwRow.set(j, hw); }
+        if (hw < 4) return;
+        const t = sat((y - yTop) / (yBot - yTop)), u = (x - vx) / hw;
+        const ragged = (fbm2(x * 0.05, y * 0.05, 77, 2) - 0.5) * 0.9;   // irregular, lumpy banks
+        let v = -9;
+        for (const f of FL) {
+          if (t > f[2]) { // the toe of a flow that stopped short: a rounded, cooling lobe
+            if (t > f[2] + 0.05) continue;
           }
-          px = x; py = y;
+          const c = center(f, Math.min(t, f[2])), w = width(f, t) * (t > f[2] ? 1 - (t - f[2]) / 0.05 : 1);
+          if (w <= 0) continue;
+          if (f[3] && t > f[3]) { // braids: the flow parts around a rise and runs on as two
+            const sp = (t - f[3]) * 0.55 * (0.6 + fbm1(f[1], 5)), w2 = w * 0.7;
+            v = Math.max(v, 1 - Math.abs(u - (c - sp)) / w2 + ragged * 0.6, 1 - Math.abs(u - (c + sp * 0.8)) / (w2 * 0.85) + ragged * 0.6);
+          }
+          v = Math.max(v, 1 - Math.abs(u - c) / w + ragged * 0.6);
         }
-        glow(S, px, py, 28, [255, 110, 40], 0.15);
-      } }
+        if (v < -1.6) return;
+        if (v <= 0) { S.add(i, j, [255, 70, 20], 0.3 * (1 + v / 1.6) ** 2 * (1 - t * 0.4)); return; }
+        if (v < 0.16) { S.put(i, j, C('#1c0808')); return; }                    // black levee
+        const heat = sat(v * 0.75 + (1 - t) * 0.55 - 0.15);
+        const crust = fbm2(x * 0.07, y * 0.045 - x * 0.01, 81, 3);
+        const crustT = 0.5 + heat * 0.22;
+        if (crust > crustT && v < 0.92) {                                          // cooling crust plates
+          const crack = crust - crustT < 0.018;
+          S.put(i, j, crack ? mix(C('#ff7a20'), C('#ffd070'), heat) : mix(C('#2a0e0c'), C('#5a1a10'), heat * 0.6));
+          if (crack) S.tag[j * S.w + i] = 5;
+          return;
+        }
+        const col = heat > 0.8 ? mix(C('#ffc860'), C('#fff4c8'), (heat - 0.8) / 0.2) : heat > 0.45 ? mix(C('#ff5414'), C('#ffc860'), (heat - 0.45) / 0.35) : mix(C('#8a1c0a'), C('#ff5414'), heat / 0.45);
+        S.put(i, j, col);
+        if (heat > 0.3) S.tag[j * S.w + i] = 5;
+      });
+      // the crater brims over: a glowing lip
+      glow(S, vx, yTop + 4, 70, [255, 140, 50], 0.5);
+      // where the flows meet the plain they pool and spread into a smoky, glowing apron
+      each(S, vx - vw, yBot - 24, vx + vw, yBot + 16, (i, j, x, y) => {
+        const n = fbm2(x * 0.02, y * 0.08, 93, 3), d = (y - (yBot - 4)) / 14;
+        if (Math.abs(d) > 1 || n < 0.55) return;
+        const k = (n - 0.55) / 0.45 * (1 - Math.abs(d));
+        if (k > 0.18) { S.put(i, j, mix(C('#5a1a10'), C('#ff7a28'), sat(k * 1.6))); if (k > 0.35) S.tag[j * S.w + i] = 5; }
+        else S.add(i, j, [255, 80, 20], k * 1.4);
+      }); }
     const steppe = x => H * 0.68 - ridged1(x * 0.0025, 19, 3) * 110;
     land(S, steppe, { top: C('#3a1a1e'), mid: C('#2c1418'), low: C('#1e0c10'), sunX: sx, tex: 0.1, rim: C('#ff7a3a'), seed: 19, litK: 3 });
     // glowing seams through the steppe: a few long, smooth fissures (low-frequency, two-octave noise,
@@ -459,11 +487,17 @@ const Pixelscape = (() => {
       else if (d < 0.02) S.add(i, j, [255, 80, 20], 0.26 * (1 - (d - 0.006) / 0.014));
     });
     // the lava river and its glow
-    const river = x => H * 0.79 + Math.sin(x * 0.006) * 10;
+    // the lava river: banks that swell and pinch, dark crust floes riding the current, glowing seams
+    const river = x => H * 0.79 + Math.sin(x * 0.006) * 10 + (fbm1(x * 0.004, 51) - 0.5) * 18;
+    const rw = x => 5 + fbm1(x * 0.009, 53) * 8;
     each(S, S.x0, H * 0.7, S.x0 + S.w * PX, H * 0.86, (i, j, x, y) => {
-      const d = Math.abs(y - river(x));
-      if (d < 7) S.put(i, j, mix(C('#ffd070'), C('#ff5a1a'), d / 7 + fbm2(x * 0.05, y * 0.2 - x * 0.01, 3, 2) * 0.4));
-      else if (d < 50) S.add(i, j, [255, 90, 30], 0.4 * (1 - d / 50));
+      const w = rw(x), d = Math.abs(y - river(x)) / w;
+      if (d < 1) {
+        const fl = fbm2(x * 0.03 - y * 0.02, y * 0.12, 57, 3), heat = 1 - d;
+        if (fl > 0.6 && d < 0.85) { const crack = fl < 0.62; S.put(i, j, crack ? C('#ffb050') : C('#3a120c')); if (crack) S.tag[j * S.w + i] = 2; return; }
+        S.put(i, j, d > 0.82 ? C('#2a0c0a') : mix(C('#ff4a12'), C('#ffe090'), heat * heat + (fl - 0.5) * 0.3));
+        if (d <= 0.82) S.tag[j * S.w + i] = 2;
+      } else if (d < 6) S.add(i, j, [255, 90, 30], 0.4 * (1 - d / 6) ** 1.5);
     });
     const near = x => H * 0.85 - fbm1(x * 0.006, 31) * 50;
     land(S, near, { top: C('#24100e'), mid: C('#180a0c'), low: C('#0c0406'), sunX: sx, tex: 0.1, rim: C('#ff6a2a'), seed: 31 });
@@ -621,41 +655,121 @@ const Pixelscape = (() => {
   };
 
   /* Blight Fen: a sickly moon over a dead forest, mossy giants, swamp water that mirrors it all, glowing toadstools. */
+  /* Blight Fen: a toxic swamp at dusk. A bruised violet sky over an acid-green horizon, a colossal dead
+     tree as the landmark, gnarled acid trees with buttress roots, glowing veins in their bark, clumped
+     canopies lit acid-green at the rim, hanging pods that drip, and a luminous acid mire below. */
   SC.mire = (S, R) => {
     const sx = W * R.sunPos[0], sy = H * R.sunPos[1];
-    sky(S, [[0, C('#080c06')], [0.5, C('#24301a')], [1, C('#7a8a40')]], S.y0, H * 0.62);
-    stars(S, 0.006, H * 0.3, 8, [220, 255, 180]);
-    glow(S, sx, sy, 320, [220, 255, 140], 0.35);
-    moon(S, sx, sy, 46, C('#eaffb0'), C('#5a6a30'), 0.6, -0.4, 8);
-    clouds(S, { y0: H * 0.2, y1: H * 0.42, scale: 0.003, cover: 0.42, col: C('#7a8a50'), shade: C('#2a3420'), lit: C('#c8e090'), lx: -1, ly: -0.3, seed: 18, alpha: 0.8 });
-    const far = x => H * 0.55 - fbm1(x * 0.004, 61) * 30;
-    const rng = rngOf(808), fc = C('#4a5a34');
-    for (let x = S.x0; x < S.x0 + S.w * PX; x += 30 + rng() * 50) branch(S, rng, x, far(x) + 6, 36 + rng() * 40, -Math.PI / 2 + (rng() - 0.5) * 0.25, 2, 3, fc, { spread: 0.6 });
-    land(S, far, { top: fc, mid: fc, low: fc, sunX: sx, tex: 0.02, seed: 61 });
-    mist(S, H * 0.55, 60, C('#a8c070'), 0.55, 9);
-    const mid = x => H * 0.64 - fbm1(x * 0.004, 63) * 50;
-    const dc = C('#1e2814'), moss = C('#6a8a3a');
-    for (let x = S.x0 + rng() * 100; x < S.x0 + S.w * PX; x += 220 + rng() * 260) {
-      const b = mid(x) + 20;
-      each(S, x - 30, b - 130, x + 30, b, (i, j, px, py) => { const u = (b - py) / 130, w = 10 + (1 - u) * (u < 0.2 ? 20 : 4); if (Math.abs(px - x) < w) S.put(i, j, dc); });
-      branch(S, rng, x, b - 120, 80 + rng() * 30, -Math.PI / 2 + (rng() - 0.5) * 0.4, 5, 4, dc, { spread: 0.8, moss });
-    }
-    land(S, mid, { top: C('#3a4a24'), mid: C('#2a3418'), low: C('#1a2210'), sunX: sx, tex: 0.08, rim: C('#b8d070'), seed: 63 });
-    mist(S, H * 0.68, 40, C('#a8c070'), 0.45, 10);
-    // the swamp: everything above, mirrored and stained green
-    water(S, H * 0.74, C('#1a2a14'), 0.45, 1.5);
+    sky(S, [[0, C('#0e0818')], [0.35, C('#2a1a3a')], [0.62, C('#24403a')], [0.85, C('#6a8a3a')], [1, C('#b8d860')]], S.y0, H * 0.62);
+    stars(S, 0.005, H * 0.3, 8, [230, 210, 255]);
+    glow(S, sx, sy, 360, [190, 255, 120], 0.3);
+    moon(S, sx, sy, 48, C('#e6ffb0'), C('#4a5a3a'), 0.6, -0.4, 8);
+    clouds(S, { y0: H * 0.14, y1: H * 0.4, scale: 0.0032, cover: 0.45, col: C('#4a3a5a'), shade: C('#1c1428'), lit: C('#b8e07a'), lx: -1, ly: -0.3, seed: 18, alpha: 0.85 });
+    const BARK = { dark: C('#140c1c'), mid: C('#2a1e34'), lit: C('#4a4250'), rim: C('#b8f05a'), vein: C('#a6ff3a') };
+    const ACID = [180, 255, 90];
+    // a gnarled acid tree: twisting trunk shaded toward the moon, bark grain, a few glowing veins,
+    // buttress roots, twisted limbs, clumped canopy with lit rims, hanging pods dripping acid
+    const tree = (x, base, h, seed, o = {}) => {
+      const rng = rngOf(seed), fog = o.fog || 0, fc = o.fogC || C('#2a3a34');
+      const F = c => fog ? mix(c, fc, fog) : c;
+      const lean = (rng() - 0.5) * h * 0.25, ph = rng() * 6, w0 = h * (o.thick || 0.075);
+      const cxAt = t => x + lean * t * t + Math.sin(t * 3.2 + ph) * h * 0.06 * t;
+      const wAt = t => w0 * (1 - t * 0.6) * (1 + (t < 0.12 ? (0.12 - t) * 5 : 0)) * (0.85 + fbm1(t * 6 + seed, seed) * 0.3);
+      const top = base - h * 0.78, lightDir = Math.sign(sx - x) || 1;
+      // buttress roots
+      for (let k = 0; k < 5; k++) {
+        const side = k % 2 ? 1 : -1, reach = w0 * (1.6 + rng() * 2.2), rx = x + side * reach, rw = w0 * (0.45 - k * 0.05);
+        for (let s2 = 0; s2 <= 10; s2++) {
+          const u = s2 / 10, px = lerp(x + side * w0 * 0.3, rx, u), py = base - h * 0.1 * (1 - u) * (1 - u) + Math.sin(u * 3 + k) * 2;
+          line(S, px, py, px, base + 2, F(u < 0.5 ? BARK.mid : BARK.dark), Math.max(1, rw * (1 - u * 0.8)));
+        }
+      }
+      // trunk
+      each(S, x - w0 * 2 - Math.abs(lean), top - 4, x + w0 * 2 + Math.abs(lean), base + 2, (i, j, px, py) => {
+        const t = (base - py) / (h * 0.78);
+        if (t < 0 || t > 1) return;
+        const cx = cxAt(t), w = wAt(t), dx = (px - cx) / w;
+        if (Math.abs(dx) > 1) return;
+        const lit = dx * lightDir, grain = fbm2(px * 0.12, py * 0.03, seed + 3, 3);
+        let c = lit > 0.55 ? BARK.lit : lit > -0.2 ? BARK.mid : BARK.dark;
+        if (grain > 0.62) c = mul(c, 0.7);
+        if (lit > 0.82) c = mix(BARK.lit, BARK.rim, 0.55);
+        const vein = Math.abs(fbm2(px * 0.03, py * 0.012, seed + 9, 2) - 0.5) < 0.012 && t > 0.08 && t < 0.85;
+        if (vein && !fog) { S.put(i, j, BARK.vein); S.tag[j * S.w + i] = 2; return; }
+        S.put(i, j, F(c));
+      });
+      // twisted limbs and their canopy clumps
+      const clumps = [];
+      const limbs = o.limbs || 4;
+      for (let k = 0; k < limbs; k++) {
+        const t = 0.55 + k / limbs * 0.45, bx = cxAt(t), by = base - h * 0.78 * t;
+        const ang = -Math.PI / 2 + (k % 2 ? 1 : -1) * (0.5 + rng() * 0.6);
+        branch(S, rng, bx, by, h * (0.2 + rng() * 0.1), ang, Math.max(2, w0 * 0.45), 1, F(BARK.mid), { spread: 0.8, leaf: (ex, ey) => { if (rng() < 0.75) clumps.push([ex, ey]); } });
+      }
+      clumps.push([cxAt(1), top]);
+      // canopy: lumpy clumps, dark violet-green underneath, lit acid on the top and the moon side
+      for (const [cx, cy] of clumps) {
+        const r = h * (0.075 + rng() * 0.045);
+        // a cluster of 3-5 overlapping round puffs, shaded as one volume (dithered between tones)
+        const puffs = Array.from({ length: 3 + (rng() * 3 | 0) }, () => [cx + (rng() - 0.5) * r * 1.6, cy + (rng() - 0.6) * r * 0.9, r * (0.55 + rng() * 0.45)]);
+        each(S, cx - r * 2, cy - r * 1.6, cx + r * 2, cy + r * 1.3, (i, j, px, py) => {
+          let best = 9, bp = null;
+          for (const pf of puffs) { const d = ((px - pf[0]) ** 2 + (py - pf[1]) ** 2) / (pf[2] * pf[2]) - (fbm2(px * 0.09, py * 0.09, seed + 5, 2) - 0.5) * 0.7; if (d < best) { best = d; bp = pf; } }
+          if (best > 1) return;
+          const nx = (px - bp[0]) / bp[2], ny = (py - bp[1]) / bp[2];
+          const up = -ny * 0.75 + nx * lightDir * 0.45 + ((i + j) % 2 ? 0.06 : -0.06);
+          let c = up > 0.62 ? C('#b2e23c') : up > 0.25 ? C('#64902a') : up > -0.2 ? C('#2e4232') : C('#1e1a2e');
+          if (best > 0.72 && up > 0.35) c = C('#e6ff7a');
+          S.put(i, j, F(c));
+        });
+        // drooping moss tufts and an acid pod
+        if (!fog) for (let m = 0; m < 1; m++) {
+          const mx = cx + (rng() - 0.5) * r * 2.2, my = cy + r * 0.5, ml = r * (0.6 + rng() * 1.4);
+          for (let q = 0; q <= 8; q++) { const u = q / 8; line(S, mx + Math.sin(u * 4 + m) * 2, my + ml * u, mx + Math.sin((u + 0.12) * 4 + m) * 2, my + ml * (u + 0.12), mix(C('#3e5a2e'), C('#22202e'), u), Math.max(1, 2.4 * (1 - u))); }
+          if (rng() < 0.35) { const py = my + ml + 6; glow(S, mx, py, 16, ACID, 0.5); disc(S, mx, py, 3.2, C('#c8ff5a')); S.putW(mx, py - 1, C('#f4ffd0'));
+            if (rng() < 0.6) line(S, mx, py + 4, mx, py + 10 + rng() * 14, C('#9aff3a'), 1, 0.7); }
+        }
+      }
+    };
+    // far: a misty tree line, and the colossal dead tree that anchors the scene
+    const far = x => H * 0.55 - fbm1(x * 0.004, 61) * 26;
+    const rng = rngOf(808);
+    for (let x = S.x0; x < S.x0 + S.w * PX; x += 40 + rng() * 60) branch(S, rng, x, far(x) + 6, 30 + rng() * 40, -Math.PI / 2 + (rng() - 0.5) * 0.3, 2, 3, C('#24343a'), { spread: 0.65 });
+    land(S, far, { top: C('#24343a'), mid: C('#24343a'), low: C('#24343a'), sunX: sx, tex: 0.02, seed: 61 });
+    tree(W * 0.72, H * 0.57, 400, 4242, { thick: 0.08, limbs: 5, fog: 0.66, fogC: C('#2e4440') });
+    mist(S, H * 0.55, 70, C('#8ab070'), 0.5, 9);
+    // mid: the acid trees, framing the arena
+    const mid = x => H * 0.645 - fbm1(x * 0.004, 63) * 40;
+    land(S, mid, { top: C('#2a3424'), mid: C('#1e2418'), low: C('#141810'), sunX: sx, tex: 0.08, rim: C('#a8d860'), seed: 63 });
+    for (let x = S.x0 + 60 + rng() * 80, k = 0; x < S.x0 + S.w * PX; x += 420 + rng() * 260, k++) tree(x, mid(x) + 6, 210 + rng() * 80, 900 + k * 37, { limbs: 3 + (k % 2) });
+    mist(S, H * 0.68, 46, C('#9ac060'), 0.42, 10);
+    // the mire: dark acid water that reflects the scene, stained green, with glowing slicks and bubbles
+    water(S, H * 0.74, C('#162a18'), 0.5, 1.5);
+    each(S, S.x0, H * 0.74, S.x0 + S.w * PX, H * 0.84, (i, j, x, y) => {
+      const n = fbm2(x * 0.006, y * 0.03, 71, 3);
+      if (Math.abs(n - 0.52) < 0.01) { S.put(i, j, C('#9aff4a')); S.tag[j * S.w + i] = 2; }
+      else if (n > 0.6) S.add(i, j, ACID, (n - 0.6) * 0.9);
+    });
+    for (let q = 0; q < 26; q++) { const x = S.x0 + hash(q, 21) * S.w * PX, y = H * 0.75 + hash(q, 22) * H * 0.08, r = 2 + hash(q, 23) * 4;
+      each(S, x - r - 1, y - r * 0.5 - 1, x + r + 1, y + r * 0.5 + 1, (i, j, px, py) => { const d = ((px - x) / r) ** 2 + ((py - y) / (r * 0.5)) ** 2; if (d < 1 && d > 0.45) { S.put(i, j, C('#c8ff7a')); S.tag[j * S.w + i] = 2; } }); }
+    // the near bank: reeds and glowing toadstools
     const bank = x => H * 0.83 - fbm1(x * 0.006, 65) * 40;
-    land(S, bank, { top: C('#2a3a1a'), mid: C('#1a2410'), low: C('#0c1208'), sunX: sx, tex: 0.08, rim: C('#8aa050'), seed: 65 });
-    for (let x = S.x0 + 40; x < S.x0 + S.w * PX; x += 120 + hash(x | 0, 3) * 200) {
+    land(S, bank, { top: C('#22301a'), mid: C('#161e10'), low: C('#0a0e08'), sunX: sx, tex: 0.08, rim: C('#9ac850'), seed: 65 });
+    for (let x = S.x0; x < S.x0 + S.w * PX; x += 7 + hash(x | 0, 9) * 16) {
+      const y = bank(x), hgt = 14 + hash(x | 0, 10) * 30, bend = (hash(x | 0, 11) - 0.5) * 8;
+      line(S, x, y + 2, x + bend, y - hgt, hash(x | 0, 12) < 0.5 ? C('#1a2412') : C('#2a3a1a'), 1);
+      if (hash(x | 0, 13) < 0.12) { line(S, x + bend, y - hgt, x + bend, y - hgt - 6, C('#5a3a20'), 2); }
+    }
+    for (let x = S.x0 + 40; x < S.x0 + S.w * PX; x += 140 + hash(x | 0, 3) * 220) {
       const y = bank(x);
-      glow(S, x, y - 10, 50, [170, 240, 90], 0.45);
+      glow(S, x, y - 10, 46, ACID, 0.45);
       for (let k = 0; k < 4; k++) {
         const mx = x + (hash(k, x | 0) - 0.5) * 40, h = 6 + hash(k, (x | 0) + 1) * 14, cw = 5 + hash(k, (x | 0) + 2) * 6;
-        line(S, mx, y, mx, y - h, C('#c8d8a0'), 1);
-        each(S, mx - cw, y - h - cw * 0.6, mx + cw, y - h, (i, j, px, py) => { if (((px - mx) / cw) ** 2 + ((py - y + h) / (cw * 0.6)) ** 2 < 1) S.put(i, j, py < y - h - cw * 0.3 ? C('#d8ff8a') : C('#9ad050')); });
+        line(S, mx, y, mx, y - h, C('#d8d0b0'), 1);
+        each(S, mx - cw, y - h - cw * 0.6, mx + cw, y - h, (i, j, px, py) => { if (((px - mx) / cw) ** 2 + ((py - y + h) / (cw * 0.6)) ** 2 < 1) S.put(i, j, py < y - h - cw * 0.3 ? C('#d8ff8a') : C('#7ab040')); });
       }
     }
-    for (let q = 0; q < 60; q++) { const x = S.x0 + hash(q, 13) * S.w * PX, y = H * 0.45 + hash(q, 14) * H * 0.35; glow(S, x, y, 8, [190, 255, 120], 0.5); S.putW(x, y, C('#e8ffb0')); }
+    for (let q = 0; q < 50; q++) { const x = S.x0 + hash(q, 13) * S.w * PX, y = H * 0.45 + hash(q, 14) * H * 0.35; glow(S, x, y, 8, [190, 255, 120], 0.45); S.putW(x, y, C('#e8ffb0')); }
   };
 
   /* The Hollow Dark: deep space. Nebulae, a black eclipse with a ragged corona, a far spiral, shards of rock adrift with glowing seams. */
@@ -948,7 +1062,7 @@ const Pixelscape = (() => {
       if (!t) continue;
       idx[q] = (j - j0) * bw + (i - i0); typ[q] = t;
       base[q * 3] = D[k * 4]; base[q * 3 + 1] = D[k * 4 + 1]; base[q * 3 + 2] = D[k * 4 + 2];
-      ph[q] = t === 4 ? hash2(i >> 3, j >> 3, 61) : hash2(i, j, 59);
+      ph[q] = t === 4 ? hash2(i >> 3, j >> 3, 61) : t === 5 ? hash2(i >> 2, 0, 71) * 0.3 : hash2(i, j, 59);
       q++;
     }
     const ov = document.createElement('canvas'); ov.width = bw; ov.height = bh;
@@ -966,6 +1080,7 @@ const Pixelscape = (() => {
       switch (A.typ[q]) {
         case 1: s = Math.sin(tt * 1.7 + A.ph[q] * 40); m = s > 0.82 ? 1.45 : s < -0.85 ? (A.calm ? 1 : 0.5) : 1; break;   // calm skies only brighten, never blink off
         case 2: s = Math.sin(i * 0.33 + j * 0.21 - tt * 5); m = s > 0.45 ? 1.25 : s < -0.55 ? 0.78 : 1; break;
+        case 5: s = Math.sin(j * 0.42 - tt * 6.5 + A.ph[q] * 6.28 + i * 0.07); m = s > 0.62 ? 1.28 : s < -0.7 ? 0.8 : 1; break;   // lava sliding downhill
         case 3: m = (i + j * 2 + f) % 9 < 2 ? 1.4 : (i + j * 2 + f) % 9 === 4 ? 0.85 : 1; break;
         case 4: s = Math.sin(tt * 1.4 - i * 0.045 - j * 0.03); m = s > 0.8 ? 1.3 : s > 0.6 ? 1.12 : 1; break;   // a glint sweeping across
       }
