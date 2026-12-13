@@ -1,0 +1,16 @@
+# Render Blueprint for the Online 1v1 signalling server (see MULTIPLAYER_SETUP.md, Part 1).
+# Render > New > Blueprint > pick this repo: it reads this file, so no commands have to be typed by hand.
+services:
+  - type: web
+    name: ragdoll-spirits-peer
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PEER_KEY
+        value: ragspirits
+      - key: NODE_VERSION
+        value: "22"

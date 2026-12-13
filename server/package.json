@@ -5,6 +5,6 @@
   "description": "Signalling server for Ragdoll Spirits Online 1v1 (PeerJS). It only introduces two players; the match itself runs browser to browser.",
   "main": "index.js",
   "scripts": { "start": "node index.js" },
-  "engines": { "node": ">=18" },
+  "engines": { "node": "22.x" },
   "dependencies": { "express": "^4.21.2", "peer": "^1.0.2" }
 }

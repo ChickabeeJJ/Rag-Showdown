@@ -52,7 +52,16 @@ you should see. You'll spend about 30–45 minutes and need no coding beyond pas
 5. Render may ask for your name and what you'll build. Fill it in and click **Continue** or **Complete sign up**.
 6. You land on the Render **Dashboard**.
 
-### 1.2 Create the web service
+### 1.2 (Easiest) Create it from the Blueprint, with no typing
+The repo has a `render.yaml` file that fills in every setting for you, so nothing can be mistyped.
+1. On the Dashboard, click **+ New** (top-right) → **Blueprint**.
+2. Connect **Rag-Showdown** (see step 3 of 1.2b if it isn't listed) and click **Connect**.
+3. **Blueprint Name**: `ragdoll-spirits`. **Branch**: the branch you play from (e.g. `main`).
+4. Render shows one service, **ragdoll-spirits-peer**, with Root Directory `server`, Build `npm install`,
+   Start `npm start`, plan Free and env `PEER_KEY=ragspirits`. Click **Deploy Blueprint** (or **Apply**).
+5. Skip to **1.5** and wait for "Your service is live".
+
+### 1.2b (Manual) Create the web service
 1. On the Dashboard, click the **+ New** button (top-right).
 2. In the dropdown, click **Web Service**.
 3. Under "Source Code", choose **Git Provider** → **GitHub**.
@@ -70,7 +79,7 @@ you should see. You'll spend about 30–45 minutes and need no coding beyond pas
 | **Branch** | the branch you play from (e.g. `main`, or `claude/eloquent-noether-4f1bow`) |
 | **Region** | the one closest to most players (e.g. **Oregon (US West)** or **Frankfurt (EU Central)**) |
 | **Root Directory** | `server`  ← important: the folder name, no slash |
-| **Build Command** | `npm install` |
+| **Build Command** | `npm install`. That's **n-p-m**, not `nom`. Type it exactly or paste it. |
 | **Start Command** | `npm start` |
 | **Instance Type** | **Free** (see Part 2 about sleeping), or **Starter** (paid, never sleeps) |
 
@@ -241,6 +250,8 @@ Pick one fix:
 
 | What you see | Cause | Fix |
 |---|---|---|
+| Render log: `bash: line 1: nom: command not found` then **Build failed** | The Build Command was typed as `nom install` | Render → your service → **Settings** → **Build & Deploy** → **Build Command** → **Edit** → `npm install` → **Save Changes** → top-right **Manual Deploy** → **Deploy latest commit**. Or delete the service and use the Blueprint (1.2). |
+| Render log: `Using Node.js version 26…` and odd install errors | An old commit without the Node pin | Pull the latest commit (it pins Node 22 in `server/package.json` and `render.yaml`), then **Manual Deploy** → **Deploy latest commit**. |
 | "Couldn't reach the server" right away | Render service asleep or wrong host | Open `…/health`. If it takes 30 s and then says `ok`, do Part 2. Check `host` has no `https://` and no trailing `/`. |
 | Room code works but the match never starts ("connecting…" then fail) | NAT blocks a direct connection, no TURN | Do Part 3 + 4; check `Net.info().turn === true`. |
 | `Net.info()` says `public` | `netconfig.js` not updated in the build you're running | Re-check Part 4 step 3, bump `v=`, hard-reload (Ctrl+Shift+R). |
