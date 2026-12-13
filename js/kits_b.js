@@ -414,8 +414,21 @@ KIT('venom', {
           S_.bolt(f, {
             x: h.x, y: h.y, vx: Math.cos(a) * 980, vy: Math.sin(a) * 980 - 120, grav: 900, r: fin ? 9 : 8, life: 1.2,
             hit: X.o(fin ? { dmg: mv.dmg * 0.9, st: VENOM } : { st: { poison: { dps: 2, dur: 1.5 } } }),
-            draw(c, p) { S_.trail(c, p, X.deep, 6, 0.45); c.fillStyle = X.col; c.beginPath(); c.ellipse(p.x, p.y, p.r * 1.2, p.r * 0.85, Math.atan2(p.vy, p.vx), 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,0.6)'; c.beginPath(); c.arc(p.x - 2, p.y - 3, 2.4, 0, TAU); c.fill(); },
-            onEnd(p, x, y) { S_.K.fx.burst(x, y, X.col, 8, 180, { kind: 'drop', add: false, g: 900 }); },
+            draw(c, p) {
+              // a venom glob: stretched along its flight, a dark toxic heart, a wet highlight,
+              // a translucent slick behind and drips falling off it
+              const ang = Math.atan2(p.vy, p.vx), sp = Math.hypot(p.vx, p.vy), st = Math.min(0.45, sp / 2600);
+              S_.ribbon(c, p, X.deep, p.r * 1.6, 0.3);
+              S_.glow(c, X.col, p.x, p.y, p.r * 2.6, 0.45);
+              c.save(); c.translate(p.x, p.y); c.rotate(ang);
+              c.fillStyle = X.deep; c.beginPath(); c.ellipse(-1, 0, p.r * (1.25 + st), p.r * (0.95 - st * 0.5), 0, 0, TAU); c.fill();
+              c.fillStyle = X.col; c.beginPath(); c.ellipse(0, -0.5, p.r * (1.05 + st), p.r * (0.78 - st * 0.45), 0, 0, TAU); c.fill();
+              c.fillStyle = mixHex(X.deep, '#14240a', 0.4); c.beginPath(); c.arc(-p.r * 0.2, p.r * 0.12, p.r * 0.38, 0, TAU); c.fill();
+              c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.ellipse(p.r * 0.35, -p.r * 0.35, p.r * 0.3, p.r * 0.16, 0, 0, TAU); c.fill();
+              c.restore();
+              S_.shed(p, 0.05, () => S_.K.fx.add({ kind: 'drop', x: p.x, y: p.y + p.r * 0.6, vx: p.vx * 0.05, vy: 60, g: 900, color: X.col, size: rand(2.5, 4), life: 0.45, add: false }));
+            },
+            onEnd(p, x, y) { S_.impact(x, y, X.col, fin, p); S_.K.fx.burst(x, y, X.col, 8, 180, { kind: 'drop', add: false, g: 900 }); },
           });
         }
       },
@@ -521,8 +534,25 @@ function foxfire(f, X, x, y, ang, o = {}) {
   return S_.bolt(f, Object.assign({
     x, y, vx: Math.cos(ang) * 820, vy: Math.sin(ang) * 820, r: 10, life: 1.1, hit: X.o(o.hitO || {}),
     tick(p, dt) { if (!o.homing) { const n = -p.vy, m = p.vx, l = Math.hypot(n, m) || 1, w = Math.sin(p.age * 16) * 340 * dt; p.x += n / l * w; p.y += m / l * w; } },
-    draw(c, p) { S_.trail(c, p, X.col, 9, 0.4); S_.glow(c, X.col, p.x, p.y, 30, 0.7); c.fillStyle = '#ffffff'; c.beginPath(); c.arc(p.x, p.y, 5, 0, TAU); c.fill(); c.fillStyle = rgba(X.col, 0.8); c.beginPath(); c.moveTo(p.x, p.y - 14); c.quadraticCurveTo(p.x + 8, p.y - 2, p.x, p.y + 6); c.quadraticCurveTo(p.x - 8, p.y - 2, p.x, p.y - 14); c.fill(); },
-    onEnd(p, xx, yy) { S_.K.fx.burst(xx, yy, X.col, 6, 160); },
+    draw(c, p) {
+      // a foxfire wisp: a weaving ghost-ribbon, a three-tongued spirit flame streaming back off a
+      // white heart, and two sparks circling it like a fox chasing its tail
+      const ang = Math.atan2(p.vy, p.vx) + Math.PI;
+      S_.ribbon(c, p, X.col, 16, 0.3, 3);
+      S_.glow(c, X.col, p.x, p.y, 32, 0.7);
+      for (let i = -1; i <= 1; i++) {
+        const fl = 1 + Math.sin(p.age * 30 + i * 2) * 0.18, a2 = ang + i * 0.45, L = (i ? 13 : 19) * fl;
+        c.fillStyle = i ? mixHex(X.col, X.deep, 0.35) : X.col;
+        c.beginPath(); c.moveTo(p.x + Math.cos(a2 + 1.4) * 5, p.y + Math.sin(a2 + 1.4) * 5);
+        c.quadraticCurveTo(p.x + Math.cos(a2) * L * 0.6 + Math.cos(a2 + 1.6) * 4, p.y + Math.sin(a2) * L * 0.6 + Math.sin(a2 + 1.6) * 4, p.x + Math.cos(a2) * L, p.y + Math.sin(a2) * L);
+        c.quadraticCurveTo(p.x + Math.cos(a2) * L * 0.5, p.y + Math.sin(a2) * L * 0.5, p.x + Math.cos(a2 - 1.4) * 5, p.y + Math.sin(a2 - 1.4) * 5);
+        c.closePath(); c.fill();
+      }
+      c.fillStyle = mixHex(X.col, '#ffffff', 0.6); c.beginPath(); c.arc(p.x, p.y, 6, 0, TAU); c.fill();
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(p.x, p.y, 3.2, 0, TAU); c.fill();
+      for (let i = 0; i < 2; i++) { const q = p.age * 14 + i * Math.PI; c.fillStyle = i ? '#ffffff' : X.col; c.fillRect(p.x + Math.cos(q) * 12 - 1.5, p.y + Math.sin(q) * 8 - 1.5, 3, 3); }
+    },
+    onEnd(p, xx, yy) { S_.impact(xx, yy, X.col, false, p); S_.K.fx.burst(xx, yy, X.col, 6, 160); },
   }, o));
 }
 KIT('arcane', {

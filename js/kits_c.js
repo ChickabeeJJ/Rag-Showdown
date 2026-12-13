@@ -54,8 +54,22 @@ KIT('void', {
         S_.bolt(f, {
           x: h.x, y: h.y, vx: Math.cos(f.aim) * (fin ? 1500 : 1300), vy: Math.sin(f.aim) * (fin ? 1500 : 1300), r: fin ? 11 : 8, life: 0.7, pierce: !fin,
           hit: X.o(fin ? { dmg: mv.dmg * 1.8, knock: 260, st: { root: 0.8, fear: 0.6 } } : {}),
-          draw(c, p) { S_.trail(c, p, X.deep, fin ? 8 : 4, 0.5); S_.feather(c, p.x, p.y, Math.atan2(p.vy, p.vx), fin ? 44 : 28, '#14101e'); S_.feather(c, p.x, p.y, Math.atan2(p.vy, p.vx), fin ? 38 : 22, rgba(X.col, 0.5), 0.2); },
-          onEnd(p, x, y) { KA.scatter(x, y, '#1b1426', 4, 160); },
+          draw(c, p) {
+            // a night feather: a violet slipstream, an ink-black vane rimmed with starlight and a
+            // bright shaft, shedding barbs; the great quill wears a dark halo
+            const ang = Math.atan2(p.vy, p.vx), L = fin ? 48 : 30;
+            S_.ribbon(c, p, X.deep, fin ? 14 : 9, 0.36);
+            S_.ribbon(c, p, X.col, fin ? 4 : 2.5, 0.55);
+            if (fin) S_.glow(c, X.deep, p.x, p.y, 40, 0.6);
+            S_.feather(c, p.x, p.y, ang, L + 4, mixHex(X.col, '#ffffff', 0.2), 0.36);
+            S_.feather(c, p.x, p.y, ang, L, '#120d1c', 0.32);
+            c.save(); c.translate(p.x, p.y); c.rotate(ang);
+            c.strokeStyle = mixHex(X.col, '#ffffff', 0.55); c.lineWidth = 1.6; c.beginPath(); c.moveTo(-L * 0.55, 0); c.lineTo(L * 0.52, 0); c.stroke();
+            c.fillStyle = '#ffffff'; c.fillRect(L * 0.38, -1, 4, 2);
+            c.restore();
+            S_.shed(p, 0.035, () => S_.K.fx.add({ kind: 'spark', x: p.x, y: p.y, vx: -p.vx * 0.05 + rand(-30, 30), vy: rand(-30, 30), color: pick([X.col, '#2a1d40', '#ffffff']), size: rand(2, 3), life: 0.3, add: false, drag: 3 }));
+          },
+          onEnd(p, x, y) { S_.impact(x, y, X.col, fin, p); KA.scatter(x, y, '#1b1426', 4, 160); },
         });
       },
     },
@@ -148,7 +162,25 @@ KIT('gravity', {
           x: h.x, y: h.y, vx: Math.cos(f.aim) * 700, vy: Math.sin(f.aim) * 700, r: fin ? 34 : 24, life: 0.8, ghost: true, pierce: true,
           hit: X.o(fin ? { dmg: mv.dmg * 1.3, knock: 120, lift: 0 } : {}),
           onHit(p, t) { if (fin && t.mode === 'active' && t.kind !== 'boss') { t.root.vy = -620; t.root.grounded = false; t.root.plat = null; t.slowT = Math.max(t.slowT || 0, 1.5); t.slowMul = 0.5; } },
-          draw(c, p) { const ang = Math.atan2(p.vy, p.vx), a = 1 - p.age / 0.8; for (let i = 0; i < 3; i++) { c.strokeStyle = rgba(i ? X.col : '#ffffff', a * (0.8 - i * 0.2)); c.lineWidth = 4 - i; c.beginPath(); c.arc(p.x - Math.cos(ang) * i * 12, p.y - Math.sin(ang) * i * 12, p.r + i * 4, ang - 1.1, ang + 1.1); c.stroke(); } },
+          draw(c, p) {
+            // a gravity swell: a dark singularity with a bright event rim, stones caught in its
+            // orbit, and translucent crescents of bent space rolling out ahead of it
+            const ang = Math.atan2(p.vy, p.vx), a = Math.max(0, 1 - p.age / 0.8);
+            c.save(); c.globalAlpha *= a;
+            for (let i = 0; i < 3; i++) {
+              const ox = p.x - Math.cos(ang) * i * 13, oy = p.y - Math.sin(ang) * i * 13, R = p.r + i * 5;
+              c.globalAlpha = a * (0.42 - i * 0.1); c.fillStyle = i ? X.col : '#ffffff';
+              c.beginPath(); c.arc(ox, oy, R, ang - 1.05, ang + 1.05); c.arc(ox - Math.cos(ang) * 5, oy - Math.sin(ang) * 5, R - 2, ang + 1.0, ang - 1.0, true); c.closePath(); c.fill();
+            }
+            c.globalAlpha = a;
+            S_.glow(c, X.col, p.x, p.y, p.r * 1.4, 0.5);
+            c.globalAlpha = a;
+            c.fillStyle = X.deep; c.beginPath(); c.arc(p.x, p.y, p.r * 0.36, 0, TAU); c.fill();
+            c.fillStyle = '#0c0820'; c.beginPath(); c.arc(p.x, p.y, p.r * 0.24, 0, TAU); c.fill();
+            c.strokeStyle = mixHex(X.col, '#ffffff', 0.5); c.lineWidth = 1.6; c.beginPath(); c.arc(p.x, p.y, p.r * 0.36, 0, TAU); c.stroke();
+            for (let i = 0; i < 3; i++) { const q = p.age * 9 + i * TAU / 3, rr = p.r * 0.7; c.fillStyle = i ? '#8e82b8' : '#c9c0ee'; c.fillRect(p.x + Math.cos(q) * rr - 2, p.y + Math.sin(q) * rr * 0.55 - 2, 4, 4); }
+            c.restore();
+          },
         });
       },
     },
@@ -234,7 +266,7 @@ KIT('echo', {
     {
       id: 'sonar_ping', name: 'Sonar Ping', pose: 'cast', poses: ['cast', 'cast', 'roar'],
       desc: 'Quick rings of sound that pierce and Mark each foe they pass (up to five Marks). The third ping is wide and Marks twice.',
-      cd: 0.28, windup: 0.05, active: 0.06, recover: 0.12, speed: 1150, dmg: 4.5, knock: 140, lift: 0.1, gain: 7,
+      cd: 0.28, windup: 0.05, active: 0.06, recover: 0.12, speed: 1150, dmg: 5, knock: 140, lift: 0.1, gain: 7,
       svg: `<circle cx="5" cy="12" r="2" ${IF}/><path d="M9 8a6 6 0 0 1 0 8M13 5a10 10 0 0 1 0 14M17 3a13 13 0 0 1 0 18" ${IS}/>`,
       cast(f, mv, act, X) {
         const h = f.hand(), fin = act.comboStep === 2;
@@ -242,7 +274,17 @@ KIT('echo', {
         S_.bolt(f, {
           x: h.x, y: h.y, vx: Math.cos(f.aim) * 1150, vy: Math.sin(f.aim) * 1150, r: fin ? 30 : 16, life: 0.6, pierce: true, ghost: true, hit: X.o({}),
           onHit(p, t) { sonarMark(t, fin ? 2 : 1); },
-          draw(c, p) { const ang = Math.atan2(p.vy, p.vx); for (let i = 0; i < 3; i++) { c.strokeStyle = rgba(i ? X.col : '#ffffff', 0.8 - i * 0.2); c.lineWidth = 2.5; c.beginPath(); c.arc(p.x - Math.cos(ang) * i * 10, p.y - Math.sin(ang) * i * 10, p.r - i * 3, ang - 0.9, ang + 0.9); c.stroke(); } },
+          draw(c, p) {
+            // a sonar ping: a bright leading wavefront and echoes behind it as translucent
+            // crescents, each opening wider the further it has travelled
+            const ang = Math.atan2(p.vy, p.vx), open = 0.7 + Math.min(0.5, p.age * 1.2);
+            for (let i = 3; i >= 0; i--) {
+              const ox = p.x - Math.cos(ang) * i * 11, oy = p.y - Math.sin(ang) * i * 11, R = p.r - i * 2.5;
+              c.save(); c.globalAlpha *= i ? 0.42 - i * 0.09 : 1; c.fillStyle = i ? X.col : '#ffffff';
+              c.beginPath(); c.arc(ox, oy, R, ang - open, ang + open); c.arc(ox - Math.cos(ang) * 3.5, oy - Math.sin(ang) * 3.5, R - 1, ang + open - 0.05, ang - open + 0.05, true); c.closePath(); c.fill(); c.restore();
+            }
+            S_.glow(c, X.col, p.x, p.y, p.r * 1.3, 0.35);
+          },
         });
       },
     },

@@ -11,12 +11,15 @@ const fxRand = (a, b) => a + FX_RNG() * (b - a);
 const fxPick = arr => arr[Math.floor(FX_RNG() * arr.length)];
 
 class FX {
+  // FX.lite (Performance mode) halves bursts and lowers the particle cap
   constructor() { this.p = []; this.texts = []; this.arcs = []; }
 
   clear() { this.p.length = 0; this.texts.length = 0; this.arcs.length = 0; }
 
   add(o) {
-    const cap = (typeof document !== 'undefined' && document.body && document.body.classList.contains('touch')) ? 280 : 460;
+    // particle budget: smaller on touch devices and in Performance mode (checked once, not per particle)
+    if (FX.touch === undefined && typeof document !== 'undefined' && document.body) FX.touch = document.body.classList.contains('touch');
+    const cap = FX.lite ? 150 : FX.touch ? 280 : 460;
     if (this.p.length >= cap) this.p.shift();
     const p = Object.assign({ x: 0, y: 0, vx: 0, vy: 0, g: 0, drag: 0, life: 0.6, size: 6, color: '#fff', kind: 'glow', rot: 0, vr: 0, add: true, grow: 0 }, o);
     p.max = p.life;
@@ -25,6 +28,7 @@ class FX {
   }
 
   burst(x, y, color, n, speed = 260, opts = {}) {
+    if (FX.lite) n = Math.ceil(n * 0.5);
     for (let i = 0; i < n; i++) {
       const a = fxRand(0, TAU), v = fxRand(0.25, 1) * speed;
       this.add(Object.assign({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, color, life: fxRand(0.3, 0.7), size: fxRand(4, 10), drag: 3 }, opts));

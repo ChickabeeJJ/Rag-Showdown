@@ -526,7 +526,15 @@ Object.assign(KA, {
         return false;
       },
       onEnd(p, ex, ey, why) { if (why !== 'hit') KA.dropCoin(f, ex, ey - 4); },
-      draw(c, p) { S_.trail(c, p, '#ffb52e', heavy ? 6 : 4, 0.45); S_.glow(c, '#ffd34d', p.x, p.y, 22, 0.5); KA.coin(c, p.x, p.y, heavy ? 10 : 7, p.rot); },
+      draw(c, p) {
+        // a spinning gold coin: a gilded ribbon, a glint that rolls over its face as it turns,
+        // and twinkling sparkles left hanging in the air behind it
+        S_.ribbon(c, p, '#ffb52e', heavy ? 12 : 8, 0.34);
+        S_.glow(c, '#ffd34d', p.x, p.y, heavy ? 28 : 22, 0.55);
+        KA.coin(c, p.x, p.y, heavy ? 10 : 7, p.rot);
+        const g = (p.rot * 0.5) % 2; if (g < 0.5) S_.star(c, p.x + (g - 0.25) * 10, p.y - 2, heavy ? 7 : 5, '#ffffff', p.rot * 0.2, 4, 0.2);
+        S_.shed(p, 0.05, () => S_.K.fx.add({ kind: 'star', x: p.x, y: p.y, vx: 0, vy: -10, color: '#ffe68a', size: rand(5, 8), life: 0.35, rot: rand(0, 1) }));
+      },
     });
   },
 });

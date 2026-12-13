@@ -457,6 +457,37 @@ const Spells = (() => {
     }
     c.globalCompositeOperation = 'source-over';
   }
+  /* ---- basic-shot kit: every ranged basic is built from these, so they share one anatomy:
+     a translucent tapered ribbon (solid colour at low alpha: the pixel pass blends it as real
+     see-through light), a shaped head with a hot core, things shed along the path, and a
+     layered impact. */
+  // tapered ribbon along the shot's trail: thin and faint at the tail, full width at the head
+  function ribbon(c, p, col, w, a = 0.42, sway = 0) {
+    const tr = p.trail, n = tr.length / 2; if (n < 3) return;
+    const L = [], R = [];
+    for (let i = 0; i < n; i++) {
+      const j = Math.max(1, Math.min(n - 1, i)), dx = tr[j * 2] - tr[j * 2 - 2], dy = tr[j * 2 + 1] - tr[j * 2 - 1], l = Math.hypot(dx, dy) || 1;
+      const nx = -dy / l, ny = dx / l, u = i / (n - 1), ww = w * 0.5 * Math.pow(u, 0.75);
+      const sw = sway ? Math.sin((p.age || 0) * 18 + i * 0.9) * sway * u : 0;
+      L.push(tr[i * 2] + nx * (ww + sw), tr[i * 2 + 1] + ny * (ww + sw)); R.push(tr[i * 2] - nx * (ww - sw), tr[i * 2 + 1] - ny * (ww - sw));
+    }
+    c.save(); c.globalAlpha *= a; c.fillStyle = col; c.beginPath(); c.moveTo(L[0], L[1]);
+    for (let i = 2; i < L.length; i += 2) c.lineTo(L[i], L[i + 1]);
+    for (let i = R.length - 2; i >= 0; i -= 2) c.lineTo(R[i], R[i + 1]);
+    c.closePath(); c.fill(); c.restore();
+  }
+  // shed something along the path every `gap` seconds (embers, drips, glitter, fragments)
+  function shed(p, gap, fn) { const t = p.age || 0; if (t - (p._shedT || 0) >= gap) { p._shedT = t; fn(); } }
+  // a layered impact: a flash star, a ring and sparks thrown back along the shot's path
+  function impact(x, y, col, big, p) {
+    if (!K || !K.fx) return;
+    const s = big ? 1.5 : 1;
+    K.fx.ring(x, y, col, 26 * s, 0.22, 3 * s);
+    K.fx.ring(x, y, '#ffffff', 14 * s, 0.12, 2);
+    K.fx.add({ kind: 'star', x, y, color: mixHex(col, '#ffffff', 0.5), size: 16 * s, life: 0.14, grow: 1.5 });
+    const sp = p ? Math.hypot(p.vx, p.vy) || 1 : 1;
+    K.fx.sparks(x, y, p ? -p.vx / sp : 0, p ? -p.vy / sp : -1, col, big ? 7 : 4, 520);
+  }
   // a wobbling, tapered limb (tentacles, tails, vines, tongues)
   function limb(c, x0, y0, x1, y1, w0, w1, col, wob = 0, ph = 0, n = 14) {
     const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
@@ -484,7 +515,7 @@ const Spells = (() => {
     bind, clear, add, define, has, cast, active, update, draw, reflect, eraseBolts, removeOwnedBy,
     foes, foesIn, nearest, hitCircle, hitSeg, hitOne, solidAt, groundBelow,
     swipe, bolt, zone, after, vfx, dash, leap, pull, speedBuff, manifest, fields, timeScaleAt,
-    glow, drawOrb, drawSlash, drawClaws, feather, star, ring, trail, limb, bolt2d,
+    glow, drawOrb, drawSlash, drawClaws, feather, star, ring, trail, limb, bolt2d, ribbon, shed, impact,
     get K() { return K; }, get ents() { return ents; },
   };
 })();
@@ -508,9 +539,10 @@ function KIT(id, def) {
     if (i === 0 && !mv.combo) mv.combo = { n: 3 };
     // Ranged spirit balance: trade safe distance for fairer fire rate, damage, knockback & energy gain vs melee
     if (i === 0 && mv.type === 'ranged') {
-      mv.cd = Math.max(mv.cd, 0.48) * 1.12;
-      mv.windup = Math.max(mv.windup, 0.13);
-      if (mv.dmg != null) mv.dmg = Math.max(1, Math.round(mv.dmg * 0.86 * 10) / 10);
+      // (about 55% of a melee basic's damage per second: range and safety pay for the rest)
+      mv.cd = Math.max(mv.cd, 0.42) * 1.05;
+      mv.windup = Math.max(mv.windup, 0.12);
+      if (mv.dmg != null) mv.dmg = Math.max(1, Math.round(mv.dmg * 0.9 * 10) / 10);
       if (mv.knock != null) mv.knock = Math.round(mv.knock * 0.82);
       if (mv.gain != null) mv.gain = Math.round(mv.gain * 0.85 * 10) / 10;
     } else if (isRangedKit && (i === 1 || i === 2)) {

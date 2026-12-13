@@ -883,7 +883,7 @@ const UI = (() => {
 
   function openSettings(fromPause) {
     const st = Save.data.settings;
-    const rows = [['sfx', 'SOUND'], ['music', 'MUSIC'], ['shake', 'SCREEN SHAKE'], ['numbers', 'DAMAGE NUMBERS']];
+    const rows = [['sfx', 'SOUND'], ['music', 'MUSIC'], ['shake', 'SCREEN SHAKE'], ['numbers', 'DAMAGE NUMBERS'], ['shaders', 'CINEMATIC SHADERS'], ['perf', 'PERFORMANCE MODE']];
     modal(`
       <h2>SETTINGS</h2>
       <div class="toggles">${rows.map(([k, label]) => `<button class="toggle${st[k] ? ' on' : ''}" data-k="${k}">${label}<span class="sw"></span></button>`).join('')}</div>
@@ -934,7 +934,16 @@ const UI = (() => {
     });
   }
 
-  function applySettings() { const st = Save.data.settings; Sfx.setSfx(st.sfx); Sfx.setMusic(st.music); }
+  function applySettings() {
+    const st = Save.data.settings;
+    Sfx.setSfx(st.sfx); Sfx.setMusic(st.music);
+    // Cinematic shaders: rim light, depth, bloom, grade and vignette in the final pass (on by default).
+    // Performance mode: no bloom, fewer particles and weather, a 1x overlay canvas.
+    if (typeof PixelPipe !== 'undefined') { PixelPipe.cinematic = st.shaders !== false; PixelPipe.bloom = !st.perf; }
+    if (typeof FX !== 'undefined') FX.lite = !!st.perf;
+    document.body.classList.toggle('lite', !!st.perf);
+    if (applySettings.perf !== !!st.perf) { const first = applySettings.perf === undefined; applySettings.perf = !!st.perf; if (!first) Game.resize(); }
+  }
 
   function openPause() {
     if (Game.online) { if (NET.match && !NET.ended) netPause(); return; }
@@ -1984,7 +1993,7 @@ const UI = (() => {
   }
 
   return {
-    netVisibility,
+    netVisibility, applySettings, openSettings,
     init, tick, show, openPause, resume, toast, checkRotate, applyUiScale, modalOpen, closeModal, startStage,
     get screen() { return current; },
   };

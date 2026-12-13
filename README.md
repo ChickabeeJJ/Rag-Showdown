@@ -33,7 +33,7 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
 - **Hit feel**: hit-stop scales with the hit (light about 3 frames, heavy about 6, finishers longer), and the victim shudders during the freeze. Directional pixel sparks and a 4-point impact star mark each hit, with a dust burst on landings and spike bounces.
 - **Fair pressure**: a fresh foe gets a beat before it may attack, and nothing shoots or casts until it has been on screen for half a second. Every foe attack has a wind-up of at least 0.35 s with a pixel **!** over its head (amber, then red and shaking just before it lands). A foe whose swing whiffs is left open, dimmed for half a second, and takes 25% more damage while open.
 - **Spirit Energy** (0-100): every basic hit builds energy (about 6 per hit), and it also trickles back on its own (2.4/s). Each spell shows its cost; the skill bar dims spells you can't afford yet.
-- **Spirit Frenzy**: when the bar first reaches 100, you burn it for 5 s: +25% damage, +15% speed and half-cost spells, while the bar drains from 100 to 40 and stops refilling. A small FRENZY tag fades out over your head, the meter shimmers, and you get a flame crown, a body aura, glowing hands, embers and after-images. It re-arms once the bar falls and fills back up to 100. Arena rivals and rogue tamers can Frenzy too.
+- **Spirit Frenzy**: when the bar first reaches 100, you burn it for 5 s: +25% damage, +15% speed and half-cost spells, while the bar drains from 100 to 40 and stops refilling. A small FRENZY tag fades out over your head, the meter shimmers, and the spirit erupts out of you (a flash, two rings and a column of sparks). For the whole Frenzy you wear a **translucent spirit mantle**: a see-through ghost body around your silhouette, three-tone flame tongues off the crown, shoulders, back, elbows and hips, two spiral wisps winding up the body, flames wrapping both fists and a turning sigil ring at your feet. The mantle is painted into its own buffer and laid over the fight at half opacity, so overlapping flames never stack into a solid block. Glowing hands, embers and after-images stay (after-images are off in Performance Mode). It re-arms once the bar falls and fills back up to 100. Arena rivals and rogue tamers can Frenzy too.
 - **Weave**: the third hit of a basic chain is a finisher. Land it and the next spell within 1.5 s is **Woven**: half the cost and 25% stronger. The energy meter shows a WOVEN tag while the window is open.
 - **Ward**: hold to take a quarter of the damage while draining energy. Ward the instant a hit lands for a **Perfect Ward**: no damage, projectiles fly back, melee attackers stagger, and you gain energy and Bond.
 - **Break**: every foe has a Break gauge of five pips under its health bar (bosses show theirs under the boss bar). Spells and Unleashes fill it fastest. A **Broken** foe is helpless and takes 50% more damage. Defeat it while Broken to **Purify** it for bonus energy, Bond and gems.
@@ -210,6 +210,26 @@ Your best Rift floor, Rift runs and favourite relics, and lifetime stats. Open i
   - **Landscape phones:** the rail becomes an icon column and the deck sits beside it.
   - **Portrait phones:** the title is centred, the PLAY card spans the width above the other three modes, the duo plate shrinks to a slim one-row chip (lead spirit and CHANGE) over the arena, and the rail becomes a bottom tab bar. On landscape phones the plate is the same slim chip.
 - **Title card**: a blade streak cuts each letter of SPIRIT in, BREAK slams down with a camera kick and a shockwave, then splits along a diagonal seam. While idle, the seam glows, embers drift up, letters glitch now and then, and every few seconds a glint runs along the seam and the word is cut again (`js/titlefx.js`).
+- **Cinematic shaders** (Settings, on by default): a post pass in the WebGL compositor.
+  - **Bodies:** a lit rim on the sun side of every fighter and Hollow, cool shade on the far side, and a soft contact shadow and occlusion halo on whatever sits behind them.
+  - **Light:** smooth (unbanded) glow with a light bloom.
+  - **Grade:** a gentle S-curve, +10% saturation, cool shadows and warm highlights, a vignette and a faint film grain.
+  - **Backdrop:** every map's scenery is dimmed slightly (8%) so the fight reads first.
+  - With the setting off you get the flat pixel look; the dim stays either way.
+  - The WebGL canvas is now mounted on screen (`#stageGL`, scaled with crisp pixels) instead of being copied back into the 2D canvas every frame, which saves a full-screen copy per frame. The 2D canvas on top only carries screen overlays.
+- **Performance Mode** (Settings, off by default): caps the render resolution at 1×, turns off bloom and Frenzy after-images, halves particle bursts and ambient particles, lowers the particle cap from 460 to 150 and skips motion ghosts. Use it on older phones.
+- **Hollows**: bodies are a deep, near-black ink (66% for Brutes, 72% for the rest) tinted by their realm, so they read on light and dark maps alike. Each one carries a glowing faceted core in the chest with jagged veins running out to the collar, hips, thighs and arms, and dark translucent smoke curling off the head and neck. Role marks: Flyers get glowing wing bones, Grunts a lit jaw that flares on the wind-up, Wardens a glowing visor slit and a layered pauldron. The core turns red when a foe enrages.
+- **Ranged basics**: all nine ranged M1 shots were redrawn with a shared kit: a translucent tapered ribbon along the flight path, a shaped head with a hot core, things shed along the path and a layered impact (a flash star, a ring and sparks thrown back).
+  - **Phoenix:** ember darts; the finisher is a burning plume.
+  - **Viper:** a squash-and-stretch venom glob that drips.
+  - **Kitsune:** a three-tongue foxfire with orbiting sparks.
+  - **Raven:** ink feathers that shed barbs.
+  - **Sky Whale:** a tidal singularity with orbiting stones.
+  - **Bat:** sonar crescents that widen as they fly.
+  - **Moth:** dust puffs with fluttering wings and glitter.
+  - **Frog:** a bubbling jelly glob.
+  - **Scarab:** a rolling gold coin with a glint.
+  - **Balance:** ranged basics deal 90% of their listed damage (was 86%) at 1.05× their cooldown (minimum 0.42 s), with a 0.12 s minimum wind-up. Single-target damage is about 12 per second (Sonar Ping about 10, since it pierces and Marks), roughly 55% of a melee basic's 17 to 27, with range and safety paying for the rest.
 - **HUD**: the stage plate sits top left with the goal's progress (wave dots, or a bar for Shrine and Onslaught), and the Spirit Energy plate sits right under it, tinted with your lead spirit's colour.
 - **UI**: violet-black ink, one hot red for anything that acts, gold for rewards and the lead spirit's colour as a live accent. Display type is Oxanium and body text is Rubik. Buttons, pills and chips are slanted blades with a real border, so the outline follows the slanted sides. Cards, sheets and HUD panels have two cut corners, and the diagonal edges carry the same outline as the straight ones.
 

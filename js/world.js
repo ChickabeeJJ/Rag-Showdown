@@ -979,7 +979,9 @@ class Ambience {
       if (c.x - 260 * c.s > view.x0 + view.w) c.x = view.x0 - 260 * c.s;
     }
     const want = r.ambientN || { lantern: 22, leaf: 26, ember: 60, snow: 110, rain: 150, mote: 70, bubble: 45, spore: 55, shard: 60, grit: 120, glimmer: 55 }[r.ambient] || 0;
-    while (this.parts.length < want) this.parts.push(this.spawn(view, true));
+    const n = typeof FX !== 'undefined' && FX.lite ? Math.round(want * 0.45) : want;   // Performance mode: lighter weather
+    if (this.parts.length > n) this.parts.length = n;
+    while (this.parts.length < n) this.parts.push(this.spawn(view, true));
     for (const p of this.parts) {
       p.t += dt;
       p.x += p.vx * dt; p.y += p.vy * dt;

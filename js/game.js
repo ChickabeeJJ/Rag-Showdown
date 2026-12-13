@@ -70,16 +70,20 @@ const Game = (() => {
     ctx = canvas.getContext('2d');
     Spells.bind(kernel);
     resize();
+    if (typeof PixelPipe !== 'undefined') PixelPipe.mount(canvas);
     idleScene(0);
   }
 
   function resize() {
-    const maxDpr = (typeof document !== 'undefined' && document.body && document.body.classList.contains('touch')) ? 1.5 : 2;
+    // the 2D canvas only carries screen overlays now (the world is composited on its own WebGL
+    // canvas), so Performance mode can drop it to 1x without touching the pixel art
+    const lite = Save.data.settings && Save.data.settings.perf;
+    const maxDpr = lite ? 1 : (typeof document !== 'undefined' && document.body && document.body.classList.contains('touch')) ? 1.5 : 2;
     dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const cw = window.innerWidth, ch = window.innerHeight;
     canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
     canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
-    if (typeof PixelPipe !== 'undefined') PixelPipe.resize(canvas.width, canvas.height);
+    if (typeof PixelPipe !== 'undefined') PixelPipe.resize(canvas.width, canvas.height, dpr);
     // fit the arena; allow a slight crop on odd aspect ratios instead of heavy letterboxing
     const scale = Math.min(cw / (W * 0.94), ch / (H * 0.9), Math.max(cw / W, ch / H));
     view.scale = scale; view.cw = cw; view.ch = ch;
@@ -339,10 +343,15 @@ const Game = (() => {
     const E = ELEMENT_BY_ID[el] || NEUTRAL;
     const vivid = E.color || E.deep || '#e6e1d6';
     const bodyMix = type === 'boss' ? 0.68 : type === 'brute' ? 0.76 : 0.82;
-    // Hollows are spirits gone dark: the kit colour, sunk toward dusky ink
-    const body = mixHex(mixHex(E.deep, vivid, bodyMix), '#2a2238', type === 'boss' ? 0.22 : 0.3);
-    // Rear limbs and hands should be only a touch darker, not nearly black.
-    const shade = mixHex(body, '#10131b', type === 'boss' ? 0.16 : 0.13);
+    if (type === 'boss' || type === 'rival' || el === 'none') {
+      const body = mixHex(mixHex(E.deep, vivid, bodyMix), '#2a2238', type === 'boss' ? 0.22 : 0.3);
+      return [body, mixHex(body, '#10131b', type === 'boss' ? 0.16 : 0.13)];
+    }
+    // Hollows are spirits gone dark: deep ink tinted by the spirit they fell from, so they stand out
+    // against pale skies and snowfields alike, lit by their own glowing core and veins (ragdoll.js)
+    const body = mixHex(mixHex(E.deep, vivid, 0.42), '#110d18', type === 'brute' ? 0.66 : 0.72);
+    // rear limbs: a step darker, still clearly a limb
+    const shade = mixHex(body, '#0b0911', 0.24);
     return [body, shade];
   }
 
@@ -548,9 +557,14 @@ const Game = (() => {
   function startSpiritFrenzy(f) {
     f.spiritFrenzyT = FRENZY_DUR; f.frenzyArmed = false; f.baseSpeed = f.baseSpeed || f.speed;
     if (!(f.speedBuffT > 0) && !(f.haste > 0)) f.speed = f.baseSpeed * 1.1;
-    const c = f.center();
-    fx.ring(c.x, c.y, AURA[f.el] || '#ffd27a', 70, 0.35, 5);
-    fx.text(c.x, c.y - 92 * (f.s || 1), 'FRENZY', AURA[f.el] || '#ffd27a', 16, { dur: 0.9 });
+    f.frenzyDur = FRENZY_DUR;
+    const c = f.center(), col = AURA[f.el] || '#ffd27a', s = f.s || 1;
+    // the eruption: a white flash, two rings racing out and a column of sparks thrown upward
+    fx.ring(c.x, c.y, '#ffffff', 46 * s, 0.22, 4);
+    fx.ring(c.x, c.y, col, 78 * s, 0.4, 5);
+    fx.ring(c.x, c.y + 40 * s, col, 110 * s, 0.55, 3);
+    fx.sparks(c.x, c.y, 0, -1, col, FX.lite ? 6 : 12, 520);
+    fx.text(c.x, c.y - 92 * s, 'FRENZY', col, 16, { dur: 0.9 });
     if (f.isPlayer && isMe(f)) { Sfx.frenzy(); hooks.onFrenzy && hooks.onFrenzy(true); }
   }
   function endSpiritFrenzy(f) {
@@ -6010,7 +6024,7 @@ const Game = (() => {
   // of the visible canvas at full resolution
   const PIX = typeof PixelPipe !== 'undefined';
   function render() {
-    if (!PIX || !PixelPipe.enabled) { if (drawWorld(ctx, ctx)) drawScreen(ctx); return; }
+    if (!PIX || !PixelPipe.enabled) { PixelPipe.hide(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (drawWorld(ctx, ctx)) drawScreen(ctx); return; }
     const realDpr = dpr, realCanvas = canvas;
     PixelPipe.begin();
     dpr = realDpr / PixelPipe.P; canvas = PixelPipe.scene.canvas;
@@ -6152,6 +6166,7 @@ const Game = (() => {
   // afterimages: a fading spirit-coloured silhouette trails every basic swing, Unleash and step
   const GHOST_LIFE = 0.2;
   function trackGhosts(f) {
+    if (FX.lite) { if (f.ghosts) f.ghosts.length = 0; return; }   // Performance mode: no afterimages
     const a = f.action, mv = a && a.move;
     const swing = mv && (mv.slot === 'main' || mv.slot === 'ult') && a.t > mv.windup * 0.5 && a.t < mv.windup + mv.active + mv.recover * 0.35;
     const on = swing || f.stepIT > 0 || !!f.dash;

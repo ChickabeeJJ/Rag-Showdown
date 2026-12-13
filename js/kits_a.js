@@ -273,12 +273,23 @@ KIT('fire', {
           hit: X.o(fin ? { dmg: mv.dmg * 1.6, st: { burn: { dps: 4, dur: 2.5 } }, knock: 320 } : {}),
           tick(p, dt) { if (!fin) { const n = -p.vy, m = p.vx, l = Math.hypot(n, m) || 1; const w = Math.cos(p.age * 26) * 260 * dt; p.x += n / l * w; p.y += m / l * w; } },
           draw(c, p) {
-            S_.trail(c, p, fin ? '#ff5a1f' : '#ff9a3c', fin ? 12 : 7, 0.5);
-            S_.glow(c, '#ff8a3d', p.x, p.y, fin ? 34 : 20, 0.7);
-            flameTongue(c, p.x, p.y, Math.atan2(p.vy, p.vx), fin ? 34 : 22, fin ? 9 : 6, '#ffd36b', p.age);
-            if (fin) S_.feather(c, p.x, p.y, Math.atan2(p.vy, p.vx) + Math.PI, 24, 'rgba(255,90,31,0.8)');
+            // an ember dart: a heat-haze ribbon, a layered flame head with a white-hot core,
+            // and cinders shed behind it; the third is a burning phoenix plume
+            const ang = Math.atan2(p.vy, p.vx), ca = Math.cos(ang), sa = Math.sin(ang);
+            S_.ribbon(c, p, '#ff5a1f', fin ? 20 : 13, 0.34, 2);
+            S_.ribbon(c, p, '#ffc25a', fin ? 9 : 6, 0.5);
+            S_.glow(c, '#ff8a3d', p.x, p.y, fin ? 40 : 24, 0.75);
+            flameTongue(c, p.x, p.y, ang, fin ? 38 : 26, fin ? 11 : 7, '#ff7a2a', p.age);
+            flameTongue(c, p.x, p.y, ang, fin ? 26 : 17, fin ? 7 : 4.5, '#ffd36b', p.age + 0.3);
+            if (fin) {
+              S_.feather(c, p.x - ca * 6, p.y - sa * 6, ang + Math.PI, 30, '#c8361a', 0.36);
+              S_.feather(c, p.x - ca * 6, p.y - sa * 6, ang + Math.PI, 22, '#ff9a3c', 0.28);
+              for (let i = 0; i < 2; i++) { const q = p.age * 16 + i * Math.PI; c.fillStyle = '#ffe9a8'; c.fillRect(p.x + Math.cos(q) * 13 - 1.5, p.y + Math.sin(q) * 13 - 1.5, 3, 3); }
+            }
+            c.fillStyle = '#fff8e0'; c.beginPath(); c.ellipse(p.x + ca * 2, p.y + sa * 2, fin ? 5 : 3.5, fin ? 3.5 : 2.5, ang, 0, TAU); c.fill();
+            S_.shed(p, fin ? 0.025 : 0.04, () => S_.K.fx.add({ kind: 'spark', x: p.x, y: p.y, vx: -p.vx * 0.08 + rand(-40, 40), vy: -p.vy * 0.08 - rand(30, 90), color: pick(['#ffd36b', '#ff8a3d', '#ffffff']), size: rand(2, 4), life: rand(0.2, 0.4), drag: 2 }));
           },
-          onEnd(p, x, y) { S_.K.fx.burst(x, y, '#ffb347', fin ? 14 : 6, 200); },
+          onEnd(p, x, y) { S_.impact(x, y, '#ff8a3d', fin, p); S_.K.fx.burst(x, y, '#ffb347', fin ? 12 : 5, 200); },
         });
       },
     },

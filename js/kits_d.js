@@ -141,7 +141,20 @@ KIT('spirit', {
           x: h.x, y: h.y, vx: Math.cos(f.aim) * 760, vy: Math.sin(f.aim) * 760, r: 16, life: 0.7, hit: X.o({}),
           onHit(p, t) { t.slowT = Math.max(t.slowT || 0, 1.2); t.slowMul = 0.65; },
           tick(p, dt) { p.vx *= 1 - dt * 0.8; p.vy *= 1 - dt * 0.8; },
-          draw(c, p) { S_.glow(c, X.col, p.x, p.y, 34, 0.5); for (let i = 0; i < 6; i++) { const q = i + p.age * 4; c.fillStyle = i % 2 ? '#ffffff' : X.col; c.fillRect(p.x + Math.cos(q) * 10, p.y + Math.sin(q * 1.3) * 10, 3, 3); } },
+          draw(c, p) {
+            // a puff of moth dust: soft see-through clouds billowing around a pale wing-flutter,
+            // glitter swirling through it and settling behind
+            S_.glow(c, X.col, p.x, p.y, 36, 0.5);
+            c.save(); c.fillStyle = mixHex(X.col, '#ffffff', 0.3);
+            for (let i = 0; i < 4; i++) { const q = i * 1.7 + p.age * 2; c.globalAlpha = 0.28; c.beginPath(); c.arc(p.x + Math.cos(q) * 7, p.y + Math.sin(q) * 5, 9 + Math.sin(p.age * 6 + i) * 2, 0, TAU); c.fill(); }
+            const fl = Math.sin(p.age * 40) * 0.5 + 0.5;
+            c.globalAlpha = 0.85; c.fillStyle = '#ffffff';
+            for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(p.x, p.y + sd * (2 + fl * 3), 6, 2.5 + fl * 1.5, sd * 0.5, 0, TAU); c.fill(); }
+            c.restore();
+            for (let i = 0; i < 6; i++) { const q = i + p.age * 5; c.fillStyle = i % 2 ? '#ffffff' : X.col; c.fillRect(p.x + Math.cos(q) * 13 - 1.5, p.y + Math.sin(q * 1.3) * 11 - 1.5, 3, 3); }
+            S_.shed(p, 0.03, () => S_.K.fx.add({ kind: 'spark', x: p.x + rand(-8, 8), y: p.y + rand(-8, 8), vx: rand(-20, 20), vy: rand(10, 40), color: pick([X.col, '#ffffff', '#fff3b0']), size: rand(1.5, 3), life: 0.5, drag: 2 }));
+          },
+          onEnd(p, x, y) { S_.impact(x, y, X.col, false, p); },
         });
       },
     },
@@ -308,7 +321,20 @@ KIT('slime', {
           x: h.x, y: h.y, vx: Math.cos(f.aim) * (fin ? 760 : 900), vy: Math.sin(f.aim) * 900 - 200, grav: 1300, r: fin ? 15 : 10, life: 1.6, bounces: fin ? 0 : 1,
           hit: X.o(fin ? { dmg: mv.dmg * 1.4 } : {}),
           onGround(p, isl) { if (p.bounces > 0) { p.bounces--; p.y = isl.top - p.r; p.vy = -Math.abs(p.vy) * 0.65; S_.K.fx.burst(p.x, isl.top, X.col, 4, 120, { kind: 'drop', add: false, g: 900 }); return false; } },
-          draw(c, p) { c.fillStyle = X.col; c.beginPath(); c.ellipse(p.x, p.y, p.r * 1.15, p.r * 0.9, p.rot * 0.2, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.arc(p.x - p.r * 0.3, p.y - p.r * 0.3, p.r * 0.25, 0, TAU); c.fill(); },
+          draw(c, p) {
+            // a bog glob: squashes and stretches with its speed, bubbles drift inside its jelly,
+            // a translucent slime trail and a wet shine on top
+            const ang = Math.atan2(p.vy, p.vx), st = Math.min(0.35, Math.hypot(p.vx, p.vy) / 3200), wob = Math.sin(p.age * 22) * 0.06;
+            S_.ribbon(c, p, X.col, p.r * 1.4, 0.28);
+            c.save(); c.translate(p.x, p.y); c.rotate(ang);
+            c.fillStyle = X.deep; c.beginPath(); c.ellipse(0, 0, p.r * (1.2 + st + wob), p.r * (0.98 - st * 0.6 - wob), 0, 0, TAU); c.fill();
+            c.fillStyle = X.col; c.beginPath(); c.ellipse(0.5, -0.8, p.r * (1.02 + st + wob), p.r * (0.8 - st * 0.55 - wob), 0, 0, TAU); c.fill();
+            c.fillStyle = mixHex(X.col, '#ffffff', 0.45);
+            for (let i = 0; i < 2; i++) { const q = p.age * 3 + i * 2.6; c.beginPath(); c.arc(Math.cos(q) * p.r * 0.45, Math.sin(q) * p.r * 0.3, p.r * (0.14 + i * 0.06), 0, TAU); c.fill(); }
+            c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.ellipse(p.r * 0.3, -p.r * 0.42, p.r * 0.32, p.r * 0.14, -0.2, 0, TAU); c.fill();
+            c.restore();
+            S_.shed(p, 0.06, () => S_.K.fx.add({ kind: 'drop', x: p.x, y: p.y + p.r * 0.7, vx: p.vx * 0.04, vy: 40, g: 900, color: X.col, size: rand(2.5, 4), life: 0.4, add: false }));
+          },
           onEnd(p, x, y) {
             S_.K.fx.burst(x, y, X.col, fin ? 14 : 6, 200, { kind: 'drop', add: false, g: 900 });
             if (fin) for (const t of S_.hitCircle(f, x, y - 20, 90, X.o({ dmg: mv.dmg * 0.6, away: true }), new Set())) { t.slowT = Math.max(t.slowT || 0, 2); t.slowMul = 0.5; }

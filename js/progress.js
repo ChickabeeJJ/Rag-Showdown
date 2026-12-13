@@ -22,7 +22,7 @@ const Save = (() => {
     stars: {},            // "r-s" -> 1..3
     upgrades: Object.fromEntries(UPGRADES.map(u => [u.id, 0])),
     endlessBest: 0,
-    settings: { sfx: true, music: true, shake: true, numbers: true },
+    settings: { sfx: true, music: true, shake: true, numbers: true, shaders: true, perf: false },
     loadout: ['wind'],
     owned: ['wind'],
     tutorialDone: false,

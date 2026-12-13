@@ -20,6 +20,15 @@
      outline (a dark, cool version of the neighbour's colour, not flat black);
    - glow: light is quantised to a few steps and dithered between them, so
      halos read as stepped pixel light instead of smooth gradients.
+   With cinematic shaders on (the default), the same pass also lights the
+   scene like a film frame: a rim light on every actor's sun-facing edge and a
+   cool falloff on its far side, a soft occlusion halo and drop shadow that lift
+   actors off the backdrop, a stepped bloom around light, a filmic grade
+   (cool shadows, warm highlights, an S-curve), a vignette and fine grain.
+   The backdrop is always dimmed a touch so the fight reads first.
+   The composite renders straight into an on-screen WebGL canvas that the
+   browser scales up with hard edges, so there is no full-resolution copy per
+   frame; the 2D canvas above it only carries screen overlays.
    Without WebGL the three buffers are simply stacked (still pixelated).
    ========================================================================= */
 
@@ -28,16 +37,18 @@ const PixelPipe = (() => {
 
   let P = 2, bw = 0, bh = 0;
   let scene, sctx, act, actx, glow, gctx, split;
-  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, ok = false;
+  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, uCine = null, uTime = null, uDim = null, uBloom = null, ok = false;
   let light = [0.45, 0.89], rim = [1, 0.85, 0.65];
-  let outline = true;
+  let outline = true, cine = true, bloom = true, dpr = 1, mounted = false, texW = 0, texH = 0;
+  const DIM = 0.92;                       // the backdrop always sits a touch darker than the fight
 
   function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
   // pixel factor for a device-pixel canvas size
   function factor(dh) { return Math.max(1, Math.round(dh / ROWS)); }
 
-  function resize(dw, dh) {
+  function resize(dw, dh, devPx) {
+    dpr = devPx || 1;
     P = factor(dh);
     bw = Math.ceil(dw / P); bh = Math.ceil(dh / P);
     if (!scene) {
@@ -47,7 +58,7 @@ const PixelPipe = (() => {
       initGL();
     }
     for (const c of [scene, act, glow]) { c.width = bw; c.height = bh; }
-    if (glc) { glc.width = bw; glc.height = bh; }
+    if (glc) { glc.width = bw; glc.height = bh; texW = texH = 0; fitScreen(); }
     for (const c of [sctx, actx, gctx]) c.imageSmoothingEnabled = false;
   }
 
@@ -97,6 +108,7 @@ uniform vec2 uRes;
 uniform float uOutline;
 uniform vec2 uLight;
 uniform vec3 uRim;
+uniform float uCine, uTime, uDim, uBloom;
 float bayer(vec2 p) {
   vec2 q = mod(floor(p), 4.0);
   float x = q.x, y = q.y;
@@ -123,11 +135,32 @@ void probe(vec2 px, vec2 o, float wt, inout vec4 best, inout vec2 bo, inout floa
 }
 void main() {
   vec2 px = gl_FragCoord.xy;
-  vec3 col = texture2D(uScene, px / uRes).rgb;
+  vec2 uv = px / uRes;
+  vec3 col = texture2D(uScene, uv).rgb * uDim;
   vec4 a = A(px);
   float th = bayer(px);
-  if (solid(a, px)) {
+  bool so = solid(a, px);
+  if (uCine > 0.5 && a.a < 0.01) {
+    // depth: a soft occlusion halo hugs every actor and a short drop shadow falls away from the
+    // sun, so fighters and foes sit in front of the backdrop instead of on it
+    float occ = A(px + vec2(3.0, 0.0)).a + A(px + vec2(-3.0, 0.0)).a + A(px + vec2(0.0, 3.0)).a + A(px + vec2(0.0, -3.0)).a
+              + A(px + vec2(2.0, 2.0)).a + A(px + vec2(-2.0, 2.0)).a + A(px + vec2(2.0, -2.0)).a + A(px + vec2(-2.0, -2.0)).a;
+    float sh = max(A(px + uLight * 3.0).a, A(px + uLight * 5.0).a * 0.6);
+    col *= 1.0 - min(0.3, occ * 0.03 + sh * 0.16);
+  }
+  if (so) {
     col = a.rgb / max(a.a, 0.001);
+    if (uCine > 0.5) {
+      // key light: pixels whose sun side opens onto empty space catch a warm rim, pixels whose
+      // far side does fall off into a cool shade, so every body reads as a lit, rounded form
+      float r1 = 1.0 - min(1.0, A(px + uLight).a * 1.6);
+      float r2 = 1.0 - min(1.0, A(px + uLight * 2.0).a * 1.6);
+      float rimK = clamp(r1 * 0.75 + r2 * 0.35, 0.0, 1.0);
+      float far = 1.0 - min(1.0, A(px - uLight * 2.0).a * 1.6);
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(col, col * vec3(0.78, 0.82, 0.97), far * 0.32);
+      col += uRim * rimK * (0.16 + 0.22 * (1.0 - lum));
+    }
   } else {
     if (a.a > 0.01) col = col * (1.0 - a.a) + a.rgb;   // premultiplied "over"
   }
@@ -157,15 +190,42 @@ void main() {
     }
   }
   // light: quantised into steps and dithered between them
-  vec3 g = texture2D(uGlow, px / uRes).rgb;
-  g = floor(g * 5.0 + th) / 5.0;
+  vec3 g = texture2D(uGlow, uv).rgb;
+  // (with cinematic shaders on, light blends smoothly: faint halos never break up into dots)
+  if (uCine < 0.5) g = floor(g * 5.0 + th) / 5.0;
   col += g;
-  gl_FragColor = vec4(min(col, 1.0), 1.0);
+  if (uCine > 0.5) {
+    if (uBloom > 0.5) {
+      // bloom: light spills past its edges in two rings, then steps like the rest of the light
+      vec2 t = 1.0 / uRes;
+      vec3 b1 = texture2D(uGlow, uv + t * vec2(3.0, 0.0)).rgb + texture2D(uGlow, uv + t * vec2(-3.0, 0.0)).rgb
+              + texture2D(uGlow, uv + t * vec2(0.0, 3.0)).rgb + texture2D(uGlow, uv + t * vec2(0.0, -3.0)).rgb;
+      vec3 b2 = texture2D(uGlow, uv + t * vec2(6.0, 5.0)).rgb + texture2D(uGlow, uv + t * vec2(-6.0, 5.0)).rgb
+              + texture2D(uGlow, uv + t * vec2(6.0, -5.0)).rgb + texture2D(uGlow, uv + t * vec2(-6.0, -5.0)).rgb;
+      vec3 bl = b1 * 0.085 + b2 * 0.06;
+      col += bl;
+    }
+    // grade: a touch more colour, cool shadows and sun-warmed highlights, a gentle filmic S-curve
+    col = min(col, 1.0);
+    float l = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(l), col, 1.1);
+    col += vec3(-0.012, 0.0, 0.028) * (1.0 - l) + (uRim - vec3(0.8)) * 0.05 * l;
+    col = clamp(col, 0.0, 1.0);
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.2);
+    // vignette and fine animated grain
+    vec2 q = (uv - 0.5) * vec2(1.0, 0.85);
+    col *= 1.0 - 0.34 * smoothstep(0.1, 0.42, dot(q, q));
+    float n = fract(sin(dot(mod(px, 128.0) + fract(uTime) * 41.0, vec2(12.9898, 78.233))) * 43758.5453);
+    col += (n - 0.5) * 0.02;
+  }
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
   function initGL() {
     try {
       glc = mk(bw, bh);
-      gl = glc.getContext('webgl', { premultipliedAlpha: false, alpha: false, antialias: false, preserveDrawingBuffer: true });
+      glc.id = 'stageGL';
+      glc.setAttribute('aria-hidden', 'true');
+      gl = glc.getContext('webgl', { premultipliedAlpha: false, alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
       if (!gl) return;
       const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
       prog = gl.createProgram();
@@ -188,6 +248,8 @@ void main() {
       });
       uRes = gl.getUniformLocation(prog, 'uRes'); uOutline = gl.getUniformLocation(prog, 'uOutline');
       uLight = gl.getUniformLocation(prog, 'uLight'); uRim = gl.getUniformLocation(prog, 'uRim');
+      uCine = gl.getUniformLocation(prog, 'uCine'); uTime = gl.getUniformLocation(prog, 'uTime');
+      uDim = gl.getUniformLocation(prog, 'uDim'); uBloom = gl.getUniformLocation(prog, 'uBloom');
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       ok = true;
@@ -202,21 +264,49 @@ void main() {
     split.globalAlpha = 1;
   }
 
-  // composite the three buffers and blow them up onto the visible canvas
+  // the WebGL canvas sits on screen under the 2D canvas, at buffer size; CSS blows it up with hard
+  // edges (each buffer pixel is exactly P device pixels), so no full-resolution copy is made
+  function mount(under) {
+    if (!ok || mounted || !under || !under.parentNode) return;
+    under.parentNode.insertBefore(glc, under);
+    mounted = true;
+    fitScreen();
+  }
+  function fitScreen() {
+    if (!mounted) return;
+    const st = glc.style;
+    st.position = 'fixed'; st.left = '0'; st.top = '0'; st.pointerEvents = 'none';
+    st.imageRendering = 'pixelated';
+    st.width = (bw * P / dpr) + 'px'; st.height = (bh * P / dpr) + 'px';
+  }
+  let onScreen = false;
+  function showGL(v) { if (mounted && v !== onScreen) { onScreen = v; glc.style.visibility = v ? 'visible' : 'hidden'; } }
+
+  // composite the three buffers: on screen through WebGL when it's mounted, else into dst
   function present(dst) {
-    const D = dst.canvas;
     dst.setTransform(1, 0, 0, 1, 0, 0);
     dst.imageSmoothingEnabled = false;
     dst.globalCompositeOperation = 'source-over'; dst.globalAlpha = 1;
     if (ok) {
       gl.viewport(0, 0, bw, bh);
-      [scene, act, glow].forEach((c, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); });
+      const fresh = texW !== bw || texH !== bh;
+      [scene, act, glow].forEach((c, i) => {
+        gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]);
+        // same size as last frame: update in place instead of reallocating the texture
+        if (fresh) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+        else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      });
+      texW = bw; texH = bh;
       gl.uniform2f(uRes, bw, bh); gl.uniform1f(uOutline, outline ? 1 : 0);
       gl.uniform2f(uLight, light[0], light[1]); gl.uniform3f(uRim, rim[0], rim[1], rim[2]);
+      gl.uniform1f(uCine, cine ? 1 : 0); gl.uniform1f(uBloom, bloom ? 1 : 0); gl.uniform1f(uDim, DIM);
+      gl.uniform1f(uTime, (performance.now() / 1000) % 1000);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      dst.drawImage(glc, 0, 0, bw * P, bh * P);
+      if (mounted) { showGL(true); dst.clearRect(0, 0, dst.canvas.width, dst.canvas.height); }
+      else dst.drawImage(glc, 0, 0, bw * P, bh * P);
     } else {
       dst.drawImage(scene, 0, 0, bw * P, bh * P);
+      dst.fillStyle = `rgba(0,0,0,${1 - DIM})`; dst.fillRect(0, 0, bw * P, bh * P);
       dst.drawImage(act, 0, 0, bw * P, bh * P);
       dst.globalCompositeOperation = 'lighter';
       dst.drawImage(glow, 0, 0, bw * P, bh * P);
@@ -236,12 +326,15 @@ void main() {
   }
 
   return {
-    resize, begin, present, factor, pixCanvas,
+    resize, begin, present, factor, pixCanvas, mount, hide: () => showGL(false),
     get P() { return P; }, get w() { return bw; }, get h() { return bh; },
     get scene() { return sctx; }, get actors() { return split; },
     get gl() { return ok; },
     enabled: true,           // off only for A/B timing in tests
     set outline(v) { outline = v; },
+    // cinematic lighting and grade (Settings: Cinematic shaders); bloom is dropped in Performance mode
+    set cinematic(v) { cine = !!v; }, get cinematic() { return cine; },
+    set bloom(v) { bloom = !!v; },
     // where the realm's light comes from (a screen direction, y down) and its colour: the lit
     // side of every outline picks it up
     setLight(dx, dy, hex) {
