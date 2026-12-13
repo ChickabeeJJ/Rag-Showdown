@@ -121,7 +121,7 @@ const Game = (() => {
     const sx = state === 'idle' ? shiftX : 0;
     cam.sx = snap ? sx : lerp(cam.sx || 0, sx, Math.min(1, dt * 6));
     cam.ox = view.cw / 2 - cam.x * cam.k + cam.sx;
-    cam.oy = view.ch * (portraitView() ? (state === 'idle' ? 0.31 : 0.42) : 0.5) - cam.y * cam.k;
+    cam.oy = view.ch * (portraitView() ? (state === 'idle' ? 0.31 : 0.42) : state === 'idle' ? 0.36 : 0.5) - cam.y * cam.k;   // the menu scene sits higher, clear of the mode deck
   }
 
   function setRealm(i) {
@@ -5412,6 +5412,7 @@ const Game = (() => {
       role: cfg.role, me: cfg.me, players: cfg.players, send: cfg.send, D: clamp(cfg.D | 0, 2, 10),
       tick: 0, sent: 0, inp: [{}, {}], acc: 0, waitT: 0, round: 1, wins: [0, 0], phase: 'count', roundT: 0, koT: 0,
       myHash: {}, theirHash: {}, fix: null, fixes: 0, over: null, opp: null, downAt: -1,
+      oppAway: false, resync: false, syncs: 0,
     };
     for (let k = 0; k < online.D; k++) { online.inp[0][k] = NEUTRAL_REC; online.inp[1][k] = NEUTRAL_REC; }
     online.sent = online.D;
@@ -5575,7 +5576,37 @@ const Game = (() => {
     if (m.t === 'i' && Number.isInteger(m.k) && Array.isArray(m.d)) { const other = 1 - O.me; if (m.k >= O.tick) O.inp[other][m.k] = m.d.slice(0, 4); }
     else if (m.t === 'h' && O.role === 'host') { O.theirHash[m.k] = m.h >>> 0; checkHash(m.k); }
     else if (m.t === 'fix' && O.role === 'guest' && m.s && Number.isInteger(m.at)) O.fix = { at: m.at, s: m.s };
+    else if (m.t === 'sync' && O.resync && m.s && Number.isInteger(m.at) && Number.isInteger(m.r)) {
+      // back from away: jump to the live match exactly where the other screen is
+      const other = 1 - O.me;
+      O.inp = [{}, {}];
+      for (const k in (m.mine || {})) if (+k >= m.at) O.inp[other][+k] = m.mine[k];
+      for (let k = m.at; k < m.r; k++) O.inp[O.me][k] = NEUTRAL_REC;
+      withSim(() => applySnapshot(m.s));
+      O.tick = m.at; O.sent = m.r; O.acc = 0; O.fix = null; O.myHash = {}; O.theirHash = {};
+      O.resync = false; O.syncs++;
+    }
   }
+  // the match never waits for a hidden tab: the away tamer stands idle until they return
+  function onlineAway(on) {
+    const O = online;
+    if (!O || O.phase === 'over') return;
+    if (on) { O.oppAway = true; return; }
+    // they're back: hand them the live state, starting a few ticks ahead so their inputs can catch up
+    if (O.resync && O.role === 'guest') return;     // both were away: the host's state wins
+    O.oppAway = false; O.resync = false;
+    const other = 1 - O.me, T = O.tick, R = T + O.D + 2;
+    for (const k in O.inp[other]) if (+k >= T) delete O.inp[other][k];
+    for (let k = T; k < R; k++) O.inp[other][k] = NEUTRAL_REC;
+    const s = snapshot();
+    withSim(() => applySnapshot(s));
+    O.fix = null; O.myHash = {}; O.theirHash = {}; O.syncs++;
+    const mine = {};
+    for (const k in O.inp[O.me]) if (+k >= T) mine[k] = O.inp[O.me][k];
+    O.send({ t: 'sync', at: T, r: R, s, mine });
+  }
+  // this tab was hidden: hold the simulation until the live state arrives
+  function onlineReturn() { if (online && online.phase !== 'over') { online.resync = true; online.acc = 0; } }
   // called every frame in place of update() while a duel is on
   function onlineFrame(realDt) {
     const O = online;
@@ -5587,12 +5618,13 @@ const Game = (() => {
     realmFlash = Math.max(0, realmFlash - realDt * 1.2);
     combo.t = Math.max(0, combo.t - realDt);
     if (combo.t <= 0 && combo.n) { combo.n = 0; hooks.onCombo && hooks.onCombo(0); }
-    if (O.phase !== 'over' && !O.halt) {
+    if (O.phase !== 'over' && !O.halt && !O.resync) {
       O.acc = Math.min(O.acc + realDt, 0.25);
       let n = 0, stalled = false;
       while (O.acc >= ONLINE_TICK && n < 4) {
         // schedule this screen's input D ticks ahead, then run the tick once both inputs are in
         while (O.sent <= O.tick + O.D) { const rec = localInput(); O.inp[O.me][O.sent] = rec; O.send({ t: 'i', k: O.sent, d: rec }); O.sent++; }
+        if (O.oppAway && O.inp[1 - O.me][O.tick] === undefined) O.inp[1 - O.me][O.tick] = NEUTRAL_REC;
         if (!ready(O.tick)) { stalled = true; break; }
         O.acc -= ONLINE_TICK; n++;
         runTick();
@@ -5609,7 +5641,7 @@ const Game = (() => {
     if (!O) return null;
     const foe = me() === player ? O.opp : player;
     return {
-      role: O.role, me: O.me, round: O.round, wins: O.wins.slice(), phase: O.phase, timeLeft: Math.max(0, ROUND_TIME - O.roundT), waitT: O.waitT, fixes: O.fixes, tick: O.tick, D: O.D,
+      role: O.role, me: O.me, round: O.round, wins: O.wins.slice(), phase: O.phase, timeLeft: Math.max(0, ROUND_TIME - O.roundT), waitT: O.waitT, fixes: O.fixes, syncs: O.syncs, resync: O.resync, oppAway: O.oppAway, tick: O.tick, D: O.D,
       names: O.players.map(p => p.name), spirits: O.players.map(p => p.spirit), over: O.over,
       foe: foe ? { name: O.players[foe.netIdx].name, hp: Math.max(0, foe.hp), maxHp: foe.maxHp, el: foe.el, energy: foe.energy || 0, bond: foe.bond || 0 } : null,
       hash: player && O.opp ? simHash() : 0,
@@ -7441,7 +7473,7 @@ const Game = (() => {
     set paused(v) { if (online) return; paused = v; if (v) { input.attack = false; input.left = input.right = input.up = input.down = false; input.joyX = 0; } },
     get run() { return run; },
     // online 1v1 (lockstep): js/net.js carries the messages, ui.js the lobby and overlays
-    startOnline, stopOnline, onlineMessage, onlineInfo, get online() { return !!online; },
+    startOnline, stopOnline, onlineMessage, onlineAway, onlineReturn, onlineInfo, get online() { return !!online; },
     setOnlineHalt(v) { if (online) online.halt = !!v; },
   };
 })();

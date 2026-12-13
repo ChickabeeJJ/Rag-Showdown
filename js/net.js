@@ -24,10 +24,16 @@ const Net = (() => {
   let hbTimer = null, rescanTimer = null, lastRx = 0, rtt = 0, closing = false, gen = 0;
   let pending = null, pendingT = null;    // host: the guest we've offered a match to, until it says go
 
+  // Optional TURN relay. Without one, a few strict networks (some mobile carriers, office firewalls) can't
+  // connect peer-to-peer. Paste the TURN entries from a provider (e.g. Metered or Cloudflare Calls) here:
+  //   const NET_TURN = [{ urls: 'turn:global.relay.example:443?transport=tcp', username: '…', credential: '…' }];
+  const NET_TURN = [];
+  const STUN = ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'].map(urls => ({ urls }));
+
   const available = () => typeof Peer === 'function' && typeof RTCPeerConnection === 'function';
   function opts() {
     const u = new URLSearchParams(location.search);
-    const o = { debug: 0, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] } };
+    const o = { debug: 0, config: { iceServers: STUN.concat(NET_TURN) } };
     const host = u.get('peerhost');
     if (host) Object.assign(o, { host, port: +(u.get('peerport') || 9000), path: u.get('peerpath') || '/', secure: u.get('peersecure') === '1', config: { iceServers: [] } });
     return o;
@@ -157,7 +163,7 @@ const Net = (() => {
     if (!m || typeof m.t !== 'string') return;
     if (m.t === 'ping') { send({ t: 'pong', ts: m.ts }); return; }
     if (m.t === 'pong') { if (typeof m.ts === 'number') { const r = performance.now() - m.ts; if (r >= 0 && r < 10000) rtt = rtt ? rtt * 0.7 + r * 0.3 : r; } return; }
-    if (m.t === 'i' || m.t === 'h' || m.t === 'fix') { emit('sim', m); return; }
+    if (m.t === 'i' || m.t === 'h' || m.t === 'fix' || m.t === 'sync') { emit('sim', m); return; }
     emit('msg', m);
   }
   function send(m) { if (conn && conn.open) try { conn.send(m); } catch (e) { /* the close handler deals with it */ } }

@@ -15,7 +15,7 @@
    belongs to. So the existing draw code needs no changes to feed the glow layer.
 
    A WebGL pass then composites the three at buffer resolution:
-   - actors: solid pixels stay, faint pixels are ordered-dithered (Bayer 4x4),
+   - actors: solid pixels stay, faint pixels blend in as real translucency,
      and every empty pixel next to a solid one becomes a 1 px "sel-out"
      outline (a dark, cool version of the neighbour's colour, not flat black);
    - glow: light is quantised to a few steps and dithered between them, so
@@ -107,7 +107,9 @@ float bayer(vec2 p) {
   return (lo * 4.0 + hi + 0.5) / 16.0;
 }
 vec4 A(vec2 px) { return texture2D(uAct, px / uRes); }
-bool solid(vec4 c, vec2 q) { return c.a >= 0.55 || (c.a > 0.03 && c.a * 1.15 > bayer(q)); }
+// only opaque pixels count as solid; faint ones (shadows, soft shading, fades) are blended as
+// true translucency instead of a dotty ordered dither
+bool solid(vec4 c, vec2 q) { return c.a >= 0.55; }
 // look at one neighbour: count it if it renders solid, and keep the strongest one (diagonals
 // weigh a little less, so an edge pixel takes its colour from the side it shares)
 void probe(vec2 px, vec2 o, float wt, inout vec4 best, inout vec2 bo, inout float bw, inout float cnt, inout vec3 sum) {
@@ -126,7 +128,10 @@ void main() {
   float th = bayer(px);
   if (solid(a, px)) {
     col = a.rgb / max(a.a, 0.001);
-  } else if (uOutline > 0.5) {
+  } else {
+    if (a.a > 0.01) col = col * (1.0 - a.a) + a.rgb;   // premultiplied "over"
+  }
+  if (!solid(a, px) && uOutline > 0.5) {
     vec4 best = vec4(0.0); vec2 bo = vec2(0.0); float bw = 0.0, cnt = 0.0; vec3 sum = vec3(0.0);
     probe(px, vec2( 1.0,  0.0), 1.0,  best, bo, bw, cnt, sum);
     probe(px, vec2(-1.0,  0.0), 1.0,  best, bo, bw, cnt, sum);

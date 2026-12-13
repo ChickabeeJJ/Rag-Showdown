@@ -1514,8 +1514,8 @@ const UI = (() => {
     const cgUser = !!(Platform.user && Platform.user.username);
     modal(`
       <h2>ONLINE 1V1</h2>
-      <p class="sub">LIVE DUEL · BEST OF 3 · NO UPGRADES, EVEN FOOTING</p>
-      <div class="on-field"><small>PLAYING AS${cgUser ? ' <em>CRAZYGAMES</em>' : ''}</small><div class="on-name" id="oName">${P.name.replace(/[<>&"]/g, '')}</div></div>
+      <p class="sub">BEST OF 3 · NO UPGRADES, EVEN FOOTING</p>
+      <div class="on-field"><small>PLAYING AS${cgUser ? ' <em>CRAZYGAMES</em>' : ''}</small><div class="on-name" id="oName">${P.name.replace(/[<>&"]/g, '')}</div><small class="on-rec">RECORD ${netRec().w}W · ${netRec().l}L</small></div>
       <div class="on-field"><small>YOUR SPIRIT <em id="oSpName">${ELEMENT_BY_ID[P.spirit].name.toUpperCase()}</em></small>
         <div class="on-spirits" id="oSpirits">${own.map(e => `<button class="on-sp${e.id === P.spirit ? ' on' : ''}" data-id="${e.id}" title="${e.name}" style="--c:${e.color}">${hex(e.id)}</button>`).join('')}</div></div>
       <div class="on-actions">
@@ -1534,7 +1534,11 @@ const UI = (() => {
         Save.data.net = Save.data.net || {}; Save.data.net.spirit = b.dataset.id; Save.save();
         s.querySelector('#oSpName').textContent = ELEMENT_BY_ID[b.dataset.id].name.toUpperCase();
       });
-      s.querySelector('#oQuick').onclick = () => { save(); Sfx.click(); netSearch('quick'); };
+      s.querySelector('#oQuick').onclick = () => {
+        const wait = netCooldown();
+        if (wait > 0) { Sfx.denied(); toast(`YOU LEFT A MATCH · QUICK MATCH IN ${wait}s`); return; }
+        save(); Sfx.click(); netSearch('quick');
+      };
       s.querySelector('#oCreate').onclick = () => { save(); Sfx.click(); netSearch('room'); };
       const join = () => { save(); const c = s.querySelector('#oCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 5) { Sfx.denied(); toast('ROOM CODES ARE 5 LETTERS'); return; } Sfx.click(); netSearch('join', c); };
       s.querySelector('#oJoin').onclick = join;
@@ -1543,6 +1547,18 @@ const UI = (() => {
       s.querySelector('#oBack').onclick = () => { Sfx.click(); closeModal(); };
       if (joinCode && joinCode.length === 5) setTimeout(join, 250);
     }, 'online on-lobby');
+  }
+  // online record, and the penalty for walking out of a live duel: a loss plus a short quick-match lockout
+  const LEAVE_COOLDOWN = 60;
+  function netRec() { const n = Save.data.net = Save.data.net || {}; n.rec = n.rec || { w: 0, l: 0 }; return n.rec; }
+  function netCooldown() { const u = (Save.data.net && Save.data.net.ban) || 0; return Math.max(0, Math.ceil((u - Date.now()) / 1000)); }
+  function netScore(won) { const r = netRec(); if (won) r.w++; else r.l++; Save.save(); }
+  function netPenalty() {
+    if (!NET.match || NET.ended) return;
+    NET.ended = true;
+    netScore(false);
+    Save.data.net.ban = Date.now() + LEAVE_COOLDOWN * 1000;
+    Save.save();
   }
   // the searching / room panel: elapsed time and a way out
   function netSearch(kind, code) {
@@ -1613,11 +1629,13 @@ const UI = (() => {
   function netResult(kind, wins, why) {
     if (NET.ended && kind !== 'rematch-update') return;
     NET.ended = true;
+    netScore(kind === 'win' || kind === 'left' || kind === 'away');
+    if (kind === 'forfeit') { Save.data.net.ban = Date.now() + LEAVE_COOLDOWN * 1000; Save.save(); }
     Game.setOnlineHalt(true);
     const m = NET.match, foe = m ? m.players[1 - m.me].name : 'Opponent';
     const score = wins && m ? `${wins[m.me]} – ${wins[1 - m.me]}` : '';
     const head = kind === 'win' ? 'VICTORY' : kind === 'lose' ? 'DEFEAT' : (kind === 'left' || kind === 'away') ? 'YOU WIN' : 'MATCH FORFEITED';
-    const sub = kind === 'left' ? `${foe.toUpperCase()} LEFT THE MATCH` : kind === 'away' ? `${foe.toUpperCase()} WAS AWAY TOO LONG` : kind === 'forfeit' ? 'YOU WERE AWAY TOO LONG' : `${score} · VS ${foe.toUpperCase()}`;
+    const sub = kind === 'left' ? `${foe.toUpperCase()} LEFT THE MATCH` : kind === 'away' ? `${foe.toUpperCase()} WAS AWAY TOO LONG` : kind === 'forfeit' ? `YOU WERE AWAY TOO LONG · COUNTS AS A LOSS` : `${score} · VS ${foe.toUpperCase()}`;
     const canRe = (kind === 'win' || kind === 'lose') && Net.state === 'matched';
     if (kind === 'win') { Sfx.unlock(); Platform.happytime(); }
     $('bossBar').classList.add('hidden');
@@ -1653,8 +1671,8 @@ const UI = (() => {
     if (!m) return;
     if (msg.t === 'leave') { if (!NET.ended) netResult('left'); else { $('oReTxt') && ($('oReTxt').textContent = 'Your opponent left.'); const re = $('rRe'); if (re) { re.classList.add('is-off'); re.disabled = true; } } }
     else if (msg.t === 'forfeit') { if (!NET.ended) netResult('forfeit'); }
-    else if (msg.t === 'away') NET.awayAt = performance.now();
-    else if (msg.t === 'back') NET.awayAt = 0;
+    else if (msg.t === 'away') { NET.awayAt = performance.now(); Game.onlineAway(true); }
+    else if (msg.t === 'back') { NET.awayAt = 0; if (!NET.ended) Game.onlineAway(false); }
     else if (msg.t === 'rematch') { NET.theyRe = true; const t = $('oReTxt'); if (t && NET.ended) t.textContent = NET.wantRe ? 'Starting…' : `${m.players[1 - m.me].name} wants a rematch!`; netMaybeRematch(); }
     else if (msg.t === 'start' && m.role === 'guest' && NET.ended) netBegin(Object.assign({}, m, { setup: { seed: msg.seed | 0, arena: msg.arena | 0, realm: msg.realm | 0, D: msg.D | 0 } }));
   }
@@ -1664,6 +1682,7 @@ const UI = (() => {
     else { const t = $('oReTxt'); if (t) t.textContent = 'Your opponent left.'; const re = $('rRe'); if (re) { re.classList.add('is-off'); re.disabled = true; } }
   }
   function netLeave(stay) {
+    netPenalty();                    // walking out of a live duel is a loss
     Net.leave();
     Platform.leftRoom();
     NET.match = null; NET.ended = true;
@@ -1676,16 +1695,22 @@ const UI = (() => {
   }
   // pause online: the match can't stop, so it's only a way out
   function netPause() {
-    modal(`<h2>LEAVE MATCH?</h2><p class="sub">THE DUEL KEEPS RUNNING · LEAVING COUNTS AS A LOSS</p>
+    modal(`<h2>LEAVE MATCH?</h2><p class="sub">THE DUEL KEEPS RUNNING · LEAVING COUNTS AS A LOSS<br>AND LOCKS QUICK MATCH FOR ${LEAVE_COOLDOWN}s</p>
       <div class="pause-stack"><button class="btn primary" id="pStay"><b>KEEP FIGHTING</b></button><button class="btn" id="pSettings"><b>SETTINGS</b></button><button class="btn danger" id="pLeave"><b>LEAVE MATCH</b></button></div>`, s => {
       s.querySelector('#pStay').onclick = () => { Sfx.click(); closeModal(); };
       s.querySelector('#pSettings').onclick = () => openSettings(true);
       s.querySelector('#pLeave').onclick = () => { Sfx.click(); netLeave(); };
     }, 'pause');
   }
-  // a hidden tab can't run the shared simulation: tell the other side, who waits up to 15 s
-  function netVisibility(hidden) { if (NET.match && !NET.ended) Net.send({ t: hidden ? 'away' : 'back' }); }
-  const AWAY_LIMIT = 15;
+  // the duel never pauses: a hidden tab's tamer stands idle while the match runs on the other screen,
+  // and on return it jumps to the live state. Away too long (or closing the page) is a loss.
+  function netVisibility(hidden) {
+    if (!NET.match || NET.ended) return;
+    if (!hidden) Game.onlineReturn();
+    Net.send({ t: hidden ? 'away' : 'back' });
+  }
+  const AWAY_LIMIT = 10;
+  addEventListener('pagehide', () => { if (NET.match && !NET.ended) { netPenalty(); Net.send({ t: 'leave' }); } });
   function netTick(h) {
     const d = h.duel; if (!d) return;
     const mine = d.me, foe = d.foe;
@@ -1713,7 +1738,8 @@ const UI = (() => {
       const left = Math.max(0, AWAY_LIMIT - (performance.now() - NET.awayAt) / 1000);
       txt = `OPPONENT AWAY · ${Math.ceil(left)}`;
       if (left <= 0) { Net.send({ t: 'forfeit' }); netResult('away'); }
-    } else if (!NET.ended && d.waitT > 0.6) txt = 'WAITING FOR OPPONENT…';
+    } else if (!NET.ended && d.resync) txt = 'REJOINING THE DUEL…';
+    else if (!NET.ended && d.waitT > 0.6) txt = 'WAITING FOR OPPONENT…';
     w.classList.toggle('hidden', !txt);
     if (txt) $('netWaitText').textContent = txt;
   }

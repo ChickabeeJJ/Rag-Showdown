@@ -47,8 +47,8 @@ class Fighter {
       // and a bright reflected bounce picking up the realm's rim light on the shadow side
       // graduated: every band sits only a small step from its neighbour, so the form turns
       // smoothly from the lit edge to the shadow side instead of jumping between three tones
-      const dark = mixHex(col, '#46507d', 0.22), half = mixHex(col, '#646e99', 0.11), hi = mixHex(col, '#fff6e0', 0.45);
-      R = { dark, core: mixHex(col, '#3e466f', 0.26), half, hi,
+      const dark = mixHex(col, '#4c5683', 0.15), half = mixHex(col, '#646e99', 0.07), hi = mixHex(col, '#fff6e0', 0.38);
+      R = { dark, core: mixHex(col, '#4a527c', 0.18), half, hi,
         q1: mixHex(dark, half, 0.5), q2: mixHex(half, col, 0.5), q3: mixHex(col, hi, 0.4),
         rim: mixHex(col, Fighter.SUN.rim, 0.7), bounce: mixHex(dark, Fighter.SUN.rim, 0.44) };
       if (Fighter._ramps.size > 400) Fighter._ramps.clear();
