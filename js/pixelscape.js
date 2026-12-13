@@ -417,27 +417,29 @@ const Pixelscape = (() => {
     const OUT = C('#1a0a0a');
     const lightSide = Math.sign(sx - vx) || -1;
     // ---- the ash plume (drawn first: the cone and its lava pool sit over its base)
+    let ash = null;
     { const ASH = [C('#1f1819'), C('#2e2324'), C('#40302c'), C('#554038'), C('#6b5244')], GLOWC = C('#8e4a30'), HOTC = C('#b8643a');
       const PH = 300, cxAt = h => vx + h * 0.24 + Math.sin(h * 0.016) * 18;
       const hwAt = h => topHalf * 1.15 + h * 0.95 + (fbm1(h * 0.02, 3, 3) - 0.5) * 40;
-      each(S, vx - 360, Math.max(S.y0, yTop - PH), vx + 440, yTop + 2, (i, j, x, y) => {
-        const xs = sn(x), ys = sn(y), h = yTop - ys;
-        if (h < -1) return;
-        const cx = cxAt(h), hw = hwAt(h), u = (xs - cx) / hw;
-        const e = Math.abs(u) + (fbm2(xs * 0.009, ys * 0.009, 17, 3) - 0.5) * 0.9 * Math.min(1, h / 50 + 0.25);
-        if (e > 1) return;
-        const dens = 1 - smooth(0.5, 1, h / PH);
-        if (BAYER[(gi(ys) & 3) * 4 + (gi(xs) & 3)] / 16 >= dens) return;     // dithered fade at the top
+      ash = (xs, ys, extra) => {
+        const h = yTop - ys;
+        if (h < (extra ? -G * 2.5 : -1)) return null;
+        const hh = Math.max(0, h), cx = cxAt(hh), hw = hwAt(hh), u = (xs - cx) / hw;
+        const e = Math.abs(u) + (fbm2(xs * 0.009, ys * 0.009, 17, 3) - 0.5) * 0.9 * Math.min(1, hh / 50 + 0.25);
+        if (e > 1) return null;
+        const dens = (1 - smooth(0.5, 1, hh / PH)) * (extra || 1);
+        if (BAYER[(gi(ys) & 3) * 4 + (gi(xs) & 3)] / 16 >= dens) return null;     // dithered fade
         const n = fbm2(xs * 0.013 + 3, ys * 0.016, 23, 4);
         let tone = n < 0.42 ? 0 : n < 0.52 ? 1 : n < 0.62 ? 2 : 3;
-        if (u * lightSide > 0.45) tone += 1;                                  // the side facing the sun
-        if (e > 0.86 && u * lightSide > 0) tone += 1;                         // a lit billow edge
-        if (u * lightSide < -0.6) tone -= 1;                                  // the shadow side
+        if (u * lightSide > 0.45) tone += 1;
+        if (e > 0.86 && u * lightSide > 0) tone += 1;
+        if (u * lightSide < -0.6) tone -= 1;
         let col = ASH[clamp(tone, 0, 4)];
-        if (h < 80) col = mix(col, GLOWC, (1 - h / 80) * 0.75);              // lit orange-grey from the crater
-        if (h < 22 && Math.abs(u) < 0.6) col = mix(col, HOTC, 0.6);
-        S.put(i, j, col);
-      }); }
+        if (hh < 80) col = mix(col, GLOWC, (1 - hh / 80) * 0.75);
+        if (hh < 22 && Math.abs(u) < 0.6) col = mix(col, HOTC, 0.6);
+        return col;
+      };
+      each(S, vx - 360, Math.max(S.y0, yTop - PH), vx + 440, yTop + 2, (i, j, x, y) => { const c = ash(sn(x), sn(y), 0); if (c) S.put(i, j, c); }); }
     // ---- lava veins: [start r, drift, end t, base width (cells), phase, branches [start t, spread, end t]]
     // [start r, drift, end t, base width (cells), phase, branches [start t, spread, end t], start t]: two pour from the
     // crater, the others break out of cracks part-way down the slope
@@ -447,11 +449,26 @@ const Pixelscape = (() => {
     const vw = (V, t, end, k) => V[3] * k * (0.35 + 1.15 * n1(t * 8, V[4] * 7 + k * 3)) * (1 - 0.45 * t / end) * (V[6] ? Math.min(1, (t - V[6]) / 0.06) : 1);
     // the cap's lower edge (in t) per radial column: a smooth lobe plus jagged drips
     const capT = r => { const col = Math.floor((r + 1) * 34), h = hash(col, 91); return 0.2 + 0.06 * Math.cos(r * 2.2) + (h > 0.58 ? (h - 0.58) * 0.4 : 0) + (hash(col >> 1, 92) - 0.5) * 0.03; };
-    each(S, vx - hb - 8, yTop - PX * 4, vx + hb + 8, vb + 40, (i, j, x, y) => {
+    // the crater rim: crag height per grid column (higher on the left lip), and magma bubbles on the pool
+    const BASALT = C('#170b0a');
+    const cragH = xs => { const a = Math.abs((xs - vx) / topHalf); if (a <= 0.3 || a >= 1.55) return 0; const p = a < 0.58 ? (a - 0.3) / 0.28 : Math.max(0, 1 - Math.pow((a - 0.58) / 0.97, 1.4));
+      return Math.round(topHalf * (0.35 + 0.75 * hash(gi(xs), 301) + 0.5 * hash(gi(xs) >> 1, 303)) * p * (xs < vx ? 1.15 : 0.85) / G) * G; };
+    const BUB = [[-8, 1.6], [7, 2.2], [-1, 1.2]];
+    const bub = xs => { let m = 0; for (const [ox, r] of BUB) { const d = Math.abs(xs - (vx + ox)) / (r * G); if (d < 1) m = Math.max(m, Math.sqrt(1 - d * d) * r * G); } return m; };
+    each(S, vx - hb - 8, yTop - G * 9, vx + hb + 8, vb + 40, (i, j, x, y) => {
       const xs = sn(x), ys = sn(y), t = (ys - yTop) / vh, dx = xs - vx;
-      if (t < 0) {   // the lava pool bulging out of the vent
-        const k = dx / topHalf, bulge = G * 1.3 * (1 - k * k);
-        if (Math.abs(k) < 1 && ys >= yTop - bulge) { S.put(i, j, ys < yTop - bulge + G ? LV.hot : LV.yel); S.tag[j * S.w + i] = 2; }
+      if (t < 0) {   // above the summit line: jagged basalt crags framing the glowing crater, magma welling between
+        const k = dx / topHalf, a = Math.abs(k), ch = cragH(xs);
+        if (a > 0.3 && a < 1.55 && ys >= yTop - ch) {
+          const inner = a < 0.42 + hash(gi(xs), 304) * 0.06;
+          const top = ys < yTop - ch + G;
+          S.put(i, j, inner ? (top ? C('#c8501e') : C('#6a2210')) : top ? C('#3a1c14') : hash2(gi(xs), gi(ys), 305) < 0.3 ? C('#24110d') : BASALT);
+          return;
+        }
+        if (a < 0.62) {
+          const surf = yTop - G * (1.6 + 0.8 * Math.sin(xs * 0.11) + hash(gi(xs), 307)) - bub(xs);
+          if (ys >= surf) { S.put(i, j, ys < surf + G ? LV.hot : hash2(gi(xs), gi(ys), 306) < 0.3 ? LV.org : LV.yel); S.tag[j * S.w + i] = 2; }
+        }
         return;
       }
       if (t > 1.12) return;
@@ -459,6 +476,13 @@ const Pixelscape = (() => {
       if (Math.abs(dx) > hw) return;
       if ((hw - Math.abs(dx)) / G < 1) { S.put(i, j, OUT); return; }
       const r = dx / hw, ct = capT(r);
+      // the crater wall: dark basalt reaching down into the summit on both sides, so the magma shows only
+      // through a ragged notch and the top never reads as a flat cut
+      const wallT = (0.05 + 0.09 * hash(gi(xs), 308) + 0.05 * hash(gi(xs) >> 1, 309)) * smooth(0.3, 0.75, Math.abs(r));
+      if (t < wallT && Math.abs(r) > 0.34 + 0.08 * hash(gi(ys), 310)) {
+        const lip = Math.abs(r) < 0.46;
+        S.put(i, j, lip ? C('#7a2c12') : hash2(gi(xs), gi(ys), 305) < 0.3 ? C('#24110d') : BASALT); return;
+      }
       if (t < ct) {   // the lava cap
         if (t > ct - 1.1 * G / vh) { S.put(i, j, LV.red); return; }
         const inner = t < ct * 0.5 && Math.abs(r) < 0.75;
@@ -500,7 +524,19 @@ const Pixelscape = (() => {
       if (edge < 0) tone = 0;                                             // a cooled break: dark crust
       S.put(i, j, CONE[clamp(tone, 0, 4)]);
     });
-    glow(S, vx, yTop, 90, [255, 150, 60], 0.4);
+    glow(S, vx, yTop - G * 2, 90, [255, 150, 60], 0.4);
+    // smoke rolling over the crags, so the peak blends into the plume
+    each(S, vx - topHalf * 2, yTop - G * 14, vx + topHalf * 2.4, yTop + G * 2, (i, j, x, y) => {
+      const xs = sn(x), ys = sn(y), h = yTop - ys;
+      if (Math.abs(xs - vx) < topHalf * 0.4 && h < G * 4) return;   // keep the magma pool clear
+      if (h < cragH(xs) - G) return;   // crag faces stay readable; smoke only laps over their tips
+      const c = ash(xs, ys, h < G * 4 ? 0.3 : 0.55); if (c) S.put(i, j, c);
+    });
+    // bright sparks spitting just over the rim
+    for (let q = 0; q < 12; q++) {
+      const bx = sn(vx + (hash(q, 311) - 0.5) * topHalf * 2.2), by = sn(yTop - G * (2 + hash(q, 312) * 7));
+      S.putW(bx, by, hash(q, 313) < 0.5 ? LV.hot : LV.yel);
+    }
     // ejecta: chunky red and orange clots tossed above the vent
     for (let q = 0; q < 10; q++) {
       const bx = sn(vx + (hash(q, 41) - 0.5) * 160), by = sn(yTop - 14 - hash(q, 42) * 90), c = hash(q, 44) < 0.5 ? LV.org : C('#d8301a');

@@ -1,0 +1,9 @@
+{
+  "name": "ragdoll-spirits",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ragdoll Spirits. The game itself needs no build (serve the folder). This file only lets a host that deploys from the repo root (Render with Root Directory left blank) run the Online 1v1 signalling server in server/.",
+  "scripts": { "start": "node server/index.js" },
+  "engines": { "node": "22.x" },
+  "dependencies": { "express": "^4.21.2", "peer": "^1.0.2" }
+}

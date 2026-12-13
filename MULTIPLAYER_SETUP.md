@@ -78,7 +78,7 @@ The repo has a `render.yaml` file that fills in every setting for you, so nothin
 | **Language** (or Runtime) | **Node** |
 | **Branch** | the branch you play from (e.g. `main`, or `claude/eloquent-noether-4f1bow`) |
 | **Region** | the one closest to most players (e.g. **Oregon (US West)** or **Frankfurt (EU Central)**) |
-| **Root Directory** | `server`  ← important: the folder name, no slash |
+| **Root Directory** | `server` (recommended; leaving it blank also works now, via the root `package.json`) |
 | **Build Command** | `npm install`. That's **n-p-m**, not `nom`. Type it exactly or paste it. |
 | **Start Command** | `npm start` |
 | **Instance Type** | **Free** (see Part 2 about sleeping), or **Starter** (paid, never sleeps) |
@@ -251,6 +251,7 @@ Pick one fix:
 | What you see | Cause | Fix |
 |---|---|---|
 | Render log: `bash: line 1: nom: command not found` then **Build failed** | The Build Command was typed as `nom install` | Render → your service → **Settings** → **Build & Deploy** → **Build Command** → **Edit** → `npm install` → **Save Changes** → top-right **Manual Deploy** → **Deploy latest commit**. Or delete the service and use the Blueprint (1.2). |
+| Render log: `npm error enoent Could not read package.json: … /opt/render/project/src/package.json` | **Root Directory** was left blank, and the deployed commit is older than the root `package.json` fix | Either update `main` to the latest commit (the repo root now has a `package.json` that installs and starts the server, so a blank Root Directory works), or set Render → **Settings** → **Build & Deploy** → **Root Directory** → **Edit** → `server` → **Save Changes**. Then **Manual Deploy** → **Deploy latest commit**. |
 | Render log: `Using Node.js version 26…` and odd install errors | An old commit without the Node pin | Pull the latest commit (it pins Node 22 in `server/package.json` and `render.yaml`), then **Manual Deploy** → **Deploy latest commit**. |
 | "Couldn't reach the server" right away | Render service asleep or wrong host | Open `…/health`. If it takes 30 s and then says `ok`, do Part 2. Check `host` has no `https://` and no trailing `/`. |
 | Room code works but the match never starts ("connecting…" then fail) | NAT blocks a direct connection, no TURN | Do Part 3 + 4; check `Net.info().turn === true`. |
