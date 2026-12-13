@@ -2976,7 +2976,7 @@ const Game = (() => {
     c.save(); c.globalAlpha = a;
     // soft glow and contact shadow
     c.globalCompositeOperation = 'lighter'; Glow.draw(c, '#3dff8a', x, y - h * 0.4, 90 * grow, 0.32 + Math.max(0, wob) * 0.4); c.globalCompositeOperation = 'source-over';
-    c.fillStyle = 'rgba(0,0,0,0.28)'; c.beginPath(); c.ellipse(x, y + 1, w + 12, 6, 0, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(20,34,52,0.16)'; c.beginPath(); c.ellipse(x, y + 1, w + 12, 6, 0, 0, TAU); c.fill();
     // gooey puddle with little blobs oozing out around the base
     c.fillStyle = '#16804a'; c.beginPath(); c.ellipse(x, y - 2, w + 9, 6, 0, 0, TAU); c.fill();
     for (const side of [-1, 1]) for (let i = 0; i < 2; i++) {
@@ -3393,7 +3393,7 @@ const Game = (() => {
       for (const q of pts) { c.globalCompositeOperation = 'lighter'; Glow.draw(c, '#4aa9c9', q.x, q.y, 34, 0.6); c.globalCompositeOperation = 'source-over'; }
     }
     for (const pn of pianos) {
-      if (!pn.landed && pn.ground != null) { c.fillStyle = 'rgba(0,0,0,0.3)'; const k = clamp(1 - (pn.ground - pn.y) / 900, 0.2, 1); c.beginPath(); c.ellipse(pn.x, pn.ground, 80 * k, 9 * k, 0, 0, TAU); c.fill(); }
+      if (!pn.landed && pn.ground != null) { c.fillStyle = 'rgba(20,34,52,0.16)'; const k = clamp(1 - (pn.ground - pn.y) / 900, 0.2, 1); c.beginPath(); c.ellipse(pn.x, pn.ground, 80 * k, 9 * k, 0, 0, TAU); c.fill(); }
       if (pn.landed) {
         const a = clamp(1 - (pn.t - 1.1) / 0.5, 0, 1);
         for (const d of pn.debris || []) { c.save(); c.globalAlpha = a; c.translate(d.x, d.y); c.rotate(d.rot); drawPianoPart(c, d.part); c.restore(); }
@@ -3593,13 +3593,22 @@ const Game = (() => {
      Shrine and Onslaught stages don't run on waves: the rift keeps a few foes on the field
      (drawn from the stage's pool, never more than `cap` at once) until the goal is met.
      When any goal is met the rest of the pack is purified. */
-  const streaming = () => mode === 'stage' && stageDef && (stageDef.goal === 'shrine' || stageDef.goal === 'survive');
+  const streaming = () => mode === 'stage' && stageDef && (stageDef.goal === 'shrine' || stageDef.goal === 'survive' || stageDef.goal === 'beacons');
+  function pickBeaconIsland(avoid) {
+    const pc = player ? player.center() : { x: W / 2, y: H / 2 };
+    const cands = islands.filter(i => i !== avoid);
+    cands.sort((a, b) => Math.hypot(b.x - pc.x, b.top - pc.y) - Math.hypot(a.x - pc.x, a.top - pc.y));
+    return cands[0] || islands[0];
+  }
   function initGoal() {
-    const G = run.goal = { kind: stageDef.goal, k: 0, t: stageDef.time || 0, spawnT: 1.4, drawn: 0, contested: false, inside: false };
+    const G = run.goal = { kind: stageDef.goal, k: 0, t: stageDef.time || 0, spawnT: 1.4, drawn: 0, contested: false, inside: false, lit: 0, need: stageDef.need || 1 };
     if (G.kind === 'shrine') {
       // the shrine stands on the broadest island the hero doesn't start on
       const isl = islands.slice(1).sort((a, b) => b.w - a.w)[0] || islands[0];
       G.isl = isl; G.ox = 0; G.r = Math.min(150, isl.w * 0.42);
+    } else if (G.kind === 'beacons') {
+      G.isl = pickBeaconIsland(islands[0]);
+      G.ox = 0; G.r = 76;
     }
   }
   function goalTick(dt) {
@@ -3610,11 +3619,41 @@ const Game = (() => {
     if (G.spawnT <= 0 && aliveEnemies().length + spawns.length < cap) {
       const spec = Object.assign({}, D.pool[G.drawn++ % D.pool.length]);
       queueSpawnWave([spec]);
-      G.spawnT = G.kind === 'survive' ? lerp(1.2, 2.6, G.t / D.time) : 2.4;
+      G.spawnT = G.kind === 'survive' ? lerp(1.2, 2.6, G.t / D.time) : G.kind === 'beacons' ? 2.2 : 2.4;
     }
     if (G.kind === 'survive') {
       G.t -= dt;
       if (G.t <= 0) goalWon('Onslaught held');
+      return;
+    }
+    if (G.kind === 'beacons') {
+      const bx = G.isl.x + G.ox, by = G.isl.top - 52;
+      if (player && player.alive) {
+        const pc = player.center();
+        if (dist(pc.x, pc.y, bx, by) < G.r) {
+          // Sanctum Pulse: igniting a Spirit Beacon blasts & breaks nearby foes and boosts the hero upward
+          G.lit = (G.lit || 0) + 1;
+          G.k = Math.min(1, G.lit / Math.max(1, D.need));
+          fx.ring(bx, by, '#2ef2b8', 240, 0.5, 9);
+          fx.sigil(bx, by, '#ffe89a', 96, 0.55);
+          fx.stars(bx, by, '#fff3c4', 10, 380);
+          fx.text(bx, by - 78, `BEACON ${G.lit}/${D.need}`, '#2ef2b8', 24, { dur: 1 });
+          Sfx.unlock(); shake = Math.max(shake, 8);
+          gainEnergy(player, 14); gainBond(player, 14);
+          // buoyant Spirit Updraft launch
+          for (const pt of player.pts) pt.oy = Math.max(pt.oy, pt.y + 8.5);
+          for (const e of aliveEnemies()) {
+            const ec = e.center(), d = dist(bx, by, ec.x, ec.y);
+            if (d < 340) {
+              const dx = (ec.x - bx) / (d || 1), dy = (ec.y - by) / (d || 1);
+              applyHit(player, e, { mv: null, el: player.el, dmg: 16, knock: 420, lift: 0.45, dirX: dx, dirY: dy, idx: P.PELVIS, px: ec.x, py: ec.y, brk: 2.4, noGain: true });
+            }
+          }
+          if (G.lit >= D.need) { goalWon('Beacons ignited'); return; }
+          G.isl = pickBeaconIsland(G.isl);
+          G.ox = clamp((G.lit % 2 ? 1 : -1) * Math.min(48, G.isl.w * 0.16), -G.isl.w * 0.25, G.isl.w * 0.25);
+        }
+      }
       return;
     }
     // shrine: fill while the hero stands in the circle, stall while a foe stands in it too
@@ -3632,34 +3671,85 @@ const Game = (() => {
     // the rest of the pack is purified with the goal
     for (const e of aliveEnemies()) { const c = e.center(); fx.burst(c.x, c.y, '#fff3c4', 18, 320); kill(e, player, 0, -260, P.PELVIS); }
     spawns = [];
-    if (run.goal && run.goal.kind === 'shrine') { const sx = run.goal.isl.x + run.goal.ox, sy = run.goal.isl.top; fx.ring(sx, sy - 40, '#fff3c4', 260, 0.6, 10); shake = Math.max(shake, 10); }
+    if (run.goal && (run.goal.kind === 'shrine' || run.goal.kind === 'beacons')) { const sx = run.goal.isl.x + run.goal.ox, sy = run.goal.isl.top; fx.ring(sx, sy - 40, '#fff3c4', 260, 0.6, 10); shake = Math.max(shake, 10); }
     win();
   }
   function drawShrine(c) {
     const G = run && run.goal;
-    if (!G || G.kind !== 'shrine') return;
-    const sx = G.isl.x + G.ox, sy = G.isl.top, col = G.contested ? '#ff6b6b' : '#fff0b8';
+    if (!G || (G.kind !== 'shrine' && G.kind !== 'beacons')) return;
+    if (G.kind === 'beacons') {
+      const bx = G.isl.x + G.ox, by = G.isl.top - 54 + Math.sin(time * 4.5) * 6;
+      const col = '#2ef2b8', gold = '#ffe68a';
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      Glow.draw(c, col, bx, by, 54 + Math.sin(time * 6) * 8, 0.65);
+      // pulsing updraft ring on the island top
+      const u = (time * 0.9) % 1;
+      c.strokeStyle = rgba(col, (1 - u) * 0.7); c.lineWidth = 2.6;
+      c.beginPath(); c.ellipse(bx, G.isl.top - 4 - u * 44, 38 * (0.7 + u * 0.5), 8, 0, 0, TAU); c.stroke();
+      // rotating outer rune ring around the floating Spirit Beacon
+      c.strokeStyle = rgba(gold, 0.85); c.lineWidth = 2.4;
+      for (let i = 0; i < 3; i++) { const a = time * 2.2 + i * TAU / 3; c.beginPath(); c.arc(bx, by, 26, a, a + 1.25); c.stroke(); }
+      c.restore();
+      // floating sanctuary lantern crystal
+      c.save(); c.translate(bx, by);
+      c.fillStyle = '#537e8f'; c.fillRect(-10, 14, 20, 5);
+      c.fillStyle = col;
+      c.beginPath(); c.moveTo(0, -22); c.lineTo(13, 0); c.lineTo(0, 16); c.lineTo(-13, 0); c.closePath(); c.fill();
+      c.fillStyle = '#e8fff7';
+      c.beginPath(); c.moveTo(0, -14); c.lineTo(6, -1); c.lineTo(0, 9); c.lineTo(-6, -1); c.closePath(); c.fill();
+      c.restore();
+      return;
+    }
+    const sx = G.isl.x + G.ox, sy = G.isl.top;
+    const col = G.contested ? '#ff6b6b' : mixHex('#2ef2b8', '#fff0b8', G.k);
     c.save();
-    // the circle on the ground, its fill sweeping round as it purifies
+    // sanctuary circle on the ground, sweeping round as it purifies
     c.globalCompositeOperation = 'lighter';
-    const pulse = 0.6 + Math.sin(time * 4) * 0.15;
-    c.strokeStyle = rgba(col, 0.35 * pulse); c.lineWidth = 3;
+    const pulse = 0.65 + Math.sin(time * 4) * 0.15;
+    c.strokeStyle = rgba(col, 0.32 * pulse); c.lineWidth = 3;
     c.beginPath(); c.ellipse(sx, sy - 2, G.r, G.r * 0.16, 0, 0, TAU); c.stroke();
     c.strokeStyle = rgba(col, 0.95); c.lineWidth = 5;
     c.beginPath(); c.ellipse(sx, sy - 2, G.r, G.r * 0.16, 0, -Math.PI / 2, -Math.PI / 2 + TAU * G.k); c.stroke();
-    // a pillar of light that grows as it fills
-    const h = 60 + G.k * 340, gr = c.createLinearGradient(0, sy - h, 0, sy);
-    gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(1, rgba(col, 0.18 + G.k * 0.22 + (G.inside ? 0.08 : 0)));
-    c.fillStyle = gr; c.fillRect(sx - G.r * 0.7, sy - h, G.r * 1.4, h);
-    for (let i = 0; i < 3; i++) {
-      const a = time * 1.6 + i * TAU / 3, px = sx + Math.cos(a) * G.r * 0.85, py = sy - 6 + Math.sin(a) * G.r * 0.14;
-      Glow.draw(c, col, px, py - 18 - G.k * 30, 16, 0.6);
+    // rising pillar of spirit light as the shrine purifies
+    const h = 72 + G.k * 340, gr = c.createLinearGradient(0, sy - h, 0, sy);
+    gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(1, rgba(col, 0.18 + G.k * 0.24 + (G.inside ? 0.08 : 0)));
+    c.fillStyle = gr; c.fillRect(sx - G.r * 0.68, sy - h, G.r * 1.36, h);
+    for (let i = 0; i < 4; i++) {
+      const a = time * 1.7 + i * TAU / 4, px = sx + Math.cos(a) * G.r * 0.82, py = sy - 8 + Math.sin(a) * G.r * 0.14;
+      Glow.draw(c, col, px, py - 16 - G.k * 36, 15, 0.65);
     }
     c.restore();
-    // the shrine stone itself
-    c.fillStyle = '#2a2638'; c.strokeStyle = rgba(col, 0.9); c.lineWidth = 2;
-    c.beginPath(); c.moveTo(sx - 16, sy); c.lineTo(sx - 11, sy - 46); c.lineTo(sx, sy - 54); c.lineTo(sx + 11, sy - 46); c.lineTo(sx + 16, sy); c.closePath(); c.fill(); c.stroke();
-    Glow.draw(c, col, sx, sy - 30, 22 + G.k * 14, 0.8);
+
+    // upgraded Spirit Sanctum Shrine: stepped temple plinth, twin carved pillars, top lintel & floating crystal
+    const bob = Math.sin(time * 3.8) * 4;
+    const cryY = sy - 46 - G.k * 10 + bob;
+    c.save();
+    // stepped stone plinth (harmonious slate-teal, zero harsh black)
+    c.fillStyle = '#486375'; c.fillRect(sx - 28, sy - 7, 56, 7);
+    c.fillStyle = '#628296'; c.fillRect(sx - 26, sy - 8, 52, 2);
+    c.fillStyle = '#537082'; c.fillRect(sx - 20, sy - 14, 40, 7);
+    c.fillStyle = '#7396ab'; c.fillRect(sx - 18, sy - 15, 36, 2);
+    // twin slender torii pillars & carved spirit arch lintel
+    c.fillStyle = '#4f6b7d';
+    c.fillRect(sx - 18, sy - 58, 6, 44);
+    c.fillRect(sx + 12, sy - 58, 6, 44);
+    c.fillStyle = '#6c8da3';
+    c.fillRect(sx - 18, sy - 58, 2, 44);
+    c.fillRect(sx + 12, sy - 58, 2, 44);
+    // top curved sanctuary beam with gold-jade trim
+    c.fillStyle = '#425b6c'; c.fillRect(sx - 26, sy - 64, 52, 6);
+    c.fillStyle = '#7ea3ba'; c.fillRect(sx - 28, sy - 67, 56, 4);
+    c.fillStyle = col; c.fillRect(sx - 20, sy - 60, 40, 2);
+    // levitating faceted Spirit Crystal at the heart of the shrine
+    c.globalCompositeOperation = 'lighter';
+    Glow.draw(c, col, sx, cryY, 26 + G.k * 18, 0.85);
+    c.globalCompositeOperation = 'source-over';
+    c.fillStyle = col;
+    c.beginPath(); c.moveTo(sx, cryY - 14); c.lineTo(sx + 9, cryY); c.lineTo(sx, cryY + 12); c.lineTo(sx - 9, cryY); c.closePath(); c.fill();
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.moveTo(sx, cryY - 9); c.lineTo(sx + 4, cryY - 1); c.lineTo(sx, cryY + 6); c.lineTo(sx - 4, cryY - 1); c.closePath(); c.fill();
+    c.restore();
   }
   // the Shaman's tether while it channels, and the Stalker's lunge line during its wind-up
   // first sighting of a foe type: a small bobbing NEW tag over its head (no toast)
@@ -7238,7 +7328,7 @@ const Game = (() => {
       status: player.status,
       rift: run && run.rift ? { floor: run.rift.floor, relics: run.rift.relics.slice(), picking: !!run.rift.picking, rogue: !!stageDef.rogue, boss: !!stageDef.boss } : null,
       twist: run ? run.twist : null, items: run ? run.items : [],
-      goal: run && run.goal ? { kind: run.goal.kind, k: run.goal.k, t: Math.max(0, run.goal.t), contested: run.goal.contested, inside: run.goal.inside, total: stageDef.time || 0 } : stageDef && stageDef.goal ? { kind: stageDef.goal } : null,
+      goal: run && run.goal ? { kind: run.goal.kind, k: run.goal.k, t: Math.max(0, run.goal.t), lit: run.goal.lit || 0, need: run.goal.need || 1, contested: run.goal.contested, inside: run.goal.inside, total: stageDef.time || 0 } : stageDef && stageDef.goal ? { kind: stageDef.goal } : null,
       clock: run ? run.clock : 0, par: stageDef && stageDef.bonus ? stageDef.bonus : null,
       duel: online ? onlineInfo() : null,
     };

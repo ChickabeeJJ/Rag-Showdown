@@ -563,7 +563,7 @@ body:not(.ui-ready) .title .t1 i, body:not(.ui-ready) .title .t2 { opacity: 0; }
 /* ---------------------------------------------------------- home menu */
 .btn .bt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #btnEndless { border-left-color: var(--cyan); }
-#btnEndless .ic { color: var(--cyan); }
+/* Endless icon uses .dc-ic .ic dark contrast color */
 
 /* lead spirit card */
 .loadout-card { --cut: 14px; --fill: linear-gradient(120deg, color-mix(in srgb, var(--c, var(--acc)) 18%, rgba(16, 14, 26, 0.9)), rgba(16, 14, 26, 0.75)); --olc: color-mix(in srgb, var(--c, var(--acc)) 45%, var(--line));

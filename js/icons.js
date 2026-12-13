@@ -18,7 +18,7 @@ const Icons = (() => {
     play: `<path d="M7 4.5v15l12.5-7.5z" ${F}/>`,
     back: `<path d="M15 5l-7 7 7 7" ${S} stroke-width="3"/>`,
     gear: `<path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z" ${S}/><path d="M10.3 2.8h3.4l.6 2.6 2 1.1 2.5-.9 1.7 2.9-1.9 1.8v2.3l1.9 1.8-1.7 2.9-2.5-.9-2 1.1-.6 2.6h-3.4l-.6-2.6-2-1.1-2.5.9-1.7-2.9 1.9-1.8v-2.3L3.5 8.5l1.7-2.9 2.5.9 2-1.1z" ${S} stroke-width="1.9"/>`,
-    infinity: `<path d="M12 12c-2-2.6-3.5-4-5.5-4a4 4 0 0 0 0 8c2 0 3.5-1.4 5.5-4zm0 0c2 2.6 3.5 4 5.5 4a4 4 0 0 0 0-8c-2 0-3.5 1.4-5.5 4z" ${S} stroke-width="2.6"/>`,
+    infinity: `<path d="M12 12c-2-2.6-3.5-4-5.5-4a4 4 0 0 0 0 8c2 0 3.5-1.4 5.5-4zm0 0c2 2.6 3.5 4 5.5 4a4 4 0 0 0 0-8c-2 0-3.5 1.4-5.5 4z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>`,
     book: `<path d="M12 6.5C9.5 4.6 6.5 4 3 4.3v14.2c3.5-.3 6.5.3 9 2.2 2.5-1.9 5.5-2.5 9-2.2V4.3c-3.5-.3-6.5.3-9 2.2z" ${F}/><path d="M12 6.5v14" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/><path d="M5.5 8.5c1.8 0 3.4.3 4.5.9M5.5 11.5c1.8 0 3.4.3 4.5.9" stroke="rgba(0,0,0,.25)" stroke-width="1.3" fill="none"/>`,
     hammer: `<path d="M13.5 3.5 20.5 10.5 18 13 15.8 10.8 6 20.6a1.8 1.8 0 0 1-2.6-2.6L13.2 8.2 11 6z" ${F}/>`,
     lock: `<rect x="5" y="10.5" width="14" height="10" rx="2.4" ${F}/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.4"/>`,

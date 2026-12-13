@@ -41,11 +41,11 @@ class Fighter {
     const key = col + Fighter.SUN.rim;
     let R = Fighter._ramps.get(key);
     if (!R) {
-      // a hue-shifted ramp: shadows cool toward violet, lights warm toward cream, and a reflected
-      // bounce that picks up the realm's rim light on the shadow side
-      const dark = mixHex(col, '#2a2450', 0.36);
-      R = { dark, core: mixHex(col, '#1d1838', 0.5), half: mixHex(col, '#4a4072', 0.16), hi: mixHex(col, '#fff6e0', 0.45),
-        rim: mixHex(col, Fighter.SUN.rim, 0.7), bounce: mixHex(dark, Fighter.SUN.rim, 0.32) };
+      // a soft, luminous hue-shifted ramp: gentle cool shadows (never harsh dark), warm highlights,
+      // and a bright reflected bounce picking up the realm's rim light on the shadow side
+      const dark = mixHex(col, '#46507d', 0.22);
+      R = { dark, core: mixHex(col, '#384068', 0.30), half: mixHex(col, '#646e99', 0.11), hi: mixHex(col, '#fff6e0', 0.45),
+        rim: mixHex(col, Fighter.SUN.rim, 0.7), bounce: mixHex(dark, Fighter.SUN.rim, 0.44) };
       if (Fighter._ramps.size > 400) Fighter._ramps.clear();
       Fighter._ramps.set(key, R);
     }
@@ -952,7 +952,7 @@ class Fighter {
     const aoTorso = draw => {
       if (!shaded || this.kind === 'mite') return;
       ctx.save(); ctx.beginPath(); Looks.capsule(ctx, pts[1], pts[2], 11 * s); ctx.clip();
-      ctx.globalAlpha = fade * 0.24; ctx.fillStyle = Fighter.ramp(body).core; draw(); ctx.restore();
+      ctx.globalAlpha = fade * 0.12; ctx.fillStyle = Fighter.ramp(body).core; draw(); ctx.restore();
     };
     aoTorso(() => { const n = pts[P.NECK], h = pts[P.HEAD]; ctx.beginPath(); ctx.ellipse(n.x + (n.x - h.x) * 0.1, n.y + 1 * s, 8 * s, 3.5 * s, 0, 0, TAU); ctx.fill(); });
     // head: rounded block
@@ -1506,7 +1506,7 @@ class Fighter {
   }
   drawHostBack(ctx, time) {
     const s = this.s, f = this.facing, pts = this.pts, n = pts[P.NECK], pv = pts[P.PELVIS], k = this.kind;
-    const grey = this.stopT > 0, dark = grey ? '#8a8a92' : mixHex(this.shade, '#0c0a14', 0.35), acc = grey ? '#c8c8d0' : this.accent;
+    const grey = this.stopT > 0, dark = grey ? '#8a8a92' : mixHex(this.shade, '#2d3452', 0.24), acc = grey ? '#c8c8d0' : this.accent;
     const back = -f;
     if (k === 'flyer') {
       // two membrane wings off the shoulders, beating
@@ -1525,7 +1525,7 @@ class Fighter {
       }
     } else if (k === 'stalker' || k === 'caster') {
       // a ragged cloak streaming from the shoulders
-      ctx.fillStyle = grey ? '#7a7a82' : mixHex(this.shade, '#0c0a14', k === 'stalker' ? 0.5 : 0.25);
+      ctx.fillStyle = grey ? '#7a7a82' : mixHex(this.shade, '#2d3452', k === 'stalker' ? 0.32 : 0.18);
       ctx.beginPath(); ctx.moveTo(n.x - 10 * s, n.y); ctx.lineTo(n.x + 10 * s, n.y);
       const L = (k === 'stalker' ? 70 : 58) * s, sway = Math.sin(time * 4 + this.t) * 6 * s - this.root.vx * 0.03;
       for (let i = 0; i <= 5; i++) { const u = i / 5; ctx.lineTo(pv.x + back * (18 + u * 10) * s + sway * u + (u - 0.5) * 24 * s, pv.y + (i % 2 ? 4 : 18) * s + L * 0.25 - Math.abs(u - 0.5) * 20 * s); }
@@ -1539,7 +1539,7 @@ class Fighter {
       }
     } else if (k === 'brute') {
       // a shaggy mane of layered fur tufts over the neck, shoulders and back, swaying as it moves
-      const fur = grey ? '#7a7a82' : mixHex(this.shade, '#1a1210', 0.55), furHi = grey ? '#9a9aa2' : mixHex(fur, '#8a6a4a', 0.35), furD = grey ? '#5a5a62' : mixHex(fur, '#000000', 0.35);
+      const fur = grey ? '#7a7a82' : mixHex(this.shade, '#3a2d36', 0.36), furHi = grey ? '#9a9aa2' : mixHex(fur, '#8a6a4a', 0.35), furD = grey ? '#5a5a62' : mixHex(fur, '#2d3452', 0.22);
       const sway = Math.sin(time * 3 + this.t) * 3 * s - this.root.vx * 0.012 * s;
       const tuft = (x, y, len, ang, w, c) => {
         const tx = x + Math.cos(ang) * len + sway, ty = y + Math.sin(ang) * len;
@@ -1711,7 +1711,7 @@ class Fighter {
       }
     } else if (k === 'flyer') {
       // Skyfang: a long beaked skull with a feathered crest
-      ctx.fillStyle = grey ? '#9a9aa2' : mixHex(this.shade, '#0c0a14', 0.2);
+      ctx.fillStyle = grey ? '#9a9aa2' : mixHex(this.shade, '#2d3452', 0.18);
       for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(hd.x - f * hr * 0.2, hd.y - hr * 0.8); ctx.lineTo(hd.x - f * hr * (1.8 + i * 0.3), hd.y - hr * (1.6 - i * 0.5)); ctx.lineTo(hd.x - f * hr * 0.6, hd.y - hr * 0.2); ctx.fill(); }
       ctx.fillStyle = bone; ctx.beginPath(); ctx.ellipse(hd.x, hd.y - hr * 0.1, hr * 1.0, hr * 0.95, 0, 0, TAU); ctx.fill();
       ctx.beginPath(); ctx.moveTo(hd.x + f * hr * 0.6, hd.y - hr * 0.5); ctx.lineTo(hd.x + f * hr * 2.4, hd.y + hr * 0.25); ctx.lineTo(hd.x + f * hr * 0.6, hd.y + hr * 0.55); ctx.closePath(); ctx.fill();

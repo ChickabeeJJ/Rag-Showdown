@@ -128,12 +128,17 @@ class Island {
     const cap = Math.max(3, Math.round(tp * st.cap));
     const half = iw / 2;
 
-    // --- body: carved sanctuary stone strata with chamfered outer corners & subtle diagonal facets
+    // --- body: neat stepped blocky sanctuary stonework (clean ashlar courses, crisp bevels, zero messy static)
+    const courseH = Math.max(5, Math.round(tp * 0.5));
+    const blockW = Math.max(9, Math.round(tp * 0.85));
     for (let py = 0; py < ih; py++) {
       const ly = (py + 0.5) * ap, r = Math.floor(ly / t);
       if (r >= rows.length) continue;
       const [a, b] = rows[r], next = rows[r + 1], prev = rows[r - 1];
       const dt = Math.floor(py - r * tp), db = Math.floor((r + 1) * tp - py - 0.5);
+      const course = Math.floor(py / courseH);
+      const cy = py % courseH;
+      const stagger = (course & 1) ? Math.floor(blockW * 0.5) : 0;
       for (let px = 0; px < iw; px++) {
         const lx = (px + 0.5) * ap;
         if (lx < a * t || lx >= b * t) continue;
@@ -146,35 +151,40 @@ class Island {
         solid[i] = 1;
         if (colTop[X] < 0) colTop[X] = Y;
         colBot[X] = Y;
-        // carved sanctuary strata: diagonal chiseled facets + layered stone ribs (distinct from Element Rag's brick blocks)
+
+        // neat ashlar block coordinates
+        const bx = (px + stagger) % blockW;
+        const bi = Math.floor((px + stagger) / blockW) + course * 31;
+        const blockTone = (h1(bi, 5) - 0.5) * 0.65;
         const side = (px + 0.5 - half) / half;
-        const diag = Math.sin((px * 0.22 + py * 0.14) + seed * 0.01) * 0.45;
-        const strata = Math.sin(py * 0.48 + vn(px * 0.12, 3) * 2.2) * 0.55;
-        const rib = (Math.floor((px + (r % 2 ? tp * 0.35 : 0)) / (tp * 0.9)) * 17 + r * 7);
-        const blk = h1(rib, 5);
-        let v = 1.45 + r * 0.44 + blk * 0.55 + diag + strata * 0.4 + (side > 0.2 ? (side - 0.2) * 1.25 : side < -0.55 ? -0.45 : 0);
-        if (dt === 0 && r > 0) v = 4.0;                 // carved tier seam (rich shadow, not black)
-        else if (dt === 1 && r > 0) v -= 0.9;           // sunlit bevel under seam
-        if (dl < 2) v -= 0.85;                          // lit left facet
-        if (dr < 2) v += 0.65;                          // shaded right facet
-        if (exB && db < 3) v += 0.95;                   // tapered underside shadow
-        const hp = h1(i, 7);
-        if (hp < 0.018) v += 1.0;
-        else if (hp > 0.986) v -= 1.05;
+        // clean directional shading: sunlit upper-left to cool shaded lower-right
+        let v = 1.35 + r * 0.42 + blockTone + (side > 0.15 ? (side - 0.15) * 1.15 : side < -0.5 ? -0.35 : 0);
+
+        // crisp 1px recessed mortar seams between ashlar blocks (non-black, softly shaded)
+        if (cy === 0 || bx === 0) v += 1.25;
+        else if (cy === 1 || bx === 1) v -= 0.65;        // clean sunlit bevel on top/left of each block
+
+        // clean architectural tier seams & outer corner bevels
+        if (dt === 0 && r > 0) v = 4.1;                  // crisp tier step shadow
+        else if (dt === 1 && r > 0) v -= 0.85;           // clean sunlit coping under step
+        if (dl < 2) v -= 0.85;                           // lit left edge
+        if (dr < 2) v += 0.65;                           // shaded right edge
+        if (exB && db < 2) v += 0.9;                     // neat underside bevel
+
         const lv = Math.max(0, Math.min(ramp.length - 1.001, v)), li = Math.floor(lv);
-        buf[i] = ramp[lv - li > 0.5 + (dz(X, Y) - 0.5) * 0.5 ? li + 1 : li];
+        buf[i] = ramp[lv - li > 0.5 + (dz(X, Y) - 0.5) * 0.35 ? li + 1 : li];
       }
     }
 
-    // --- top lip, with a highlight edge, an irregular lower edge and side drips
+    // --- top lip: tidy coping with crisp sunlit highlight edge and clean underside trim
     const lipCol = new Int16Array(W);
     for (let X = 0; X < W; X++) {
       if (colTop[X] < 0 || colTop[X] !== pt) continue;
       const px = X - pl;
-      let d = Math.round(cap * (0.8 + 0.45 * vn(px / st.lump, 1)));
-      if (st.lip === 'snow') d += Math.round(Math.max(0, Math.sin(px * 0.55 + seed) * 1.6));
-      const edge = Math.min(X - pl - 0, iw - 1 - px);
-      const sideDrip = st.drip && edge < 3 ? Math.round(h1(X, 11) * cap * 1.2) : 0;
+      let d = Math.round(cap * (0.86 + 0.28 * vn(px / st.lump, 1)));
+      if (st.lip === 'snow') d += Math.round(Math.max(0, Math.sin(px * 0.55 + seed) * 1.3));
+      const edge = Math.min(px, iw - 1 - px);
+      const sideDrip = st.drip && edge < 3 ? Math.round(h1(X, 11) * cap * 0.85) : 0;
       d = Math.max(2, d + sideDrip);
       lipCol[X] = d;
       for (let k = 0; k < d; k++) {
@@ -183,29 +193,28 @@ class Island {
         let c;
         if (k === 0) c = C.hi;
         else if (k >= d - 1) c = C.lipDark;
-        else if (k >= d - 2 && dz(X, Y) < 0.6) c = C.lipDark;
-        else c = (h1(i, 4) < st.speck) ? C.lip2 : C.lip;
-        if (st.lip === 'ash' && k > 0 && k < d - 1 && h1(i, 21) < 0.07) c = C.glow;
+        else c = (h1(i, 4) < st.speck * 0.6) ? C.lip2 : C.lip;
+        if (st.lip === 'ash' && k > 0 && k < d - 1 && h1(i, 21) < 0.05) c = C.glow;
         if (st.lip === 'marble' && k === d - 2) c = C.trim;
         buf[i] = c;
       }
-      // soft colored shadow under the lip
+      // clean 1px cast shadow right beneath the lip
       const Y = pt + d, i = Y * W + X;
-      if (solid[i] && dz(X, Y) < 0.7) buf[i] = ramp[ramp.length - 1];
+      if (solid[i]) buf[i] = ramp[ramp.length - 2];
     }
 
-    // --- carved spirit-sanctuary rune frieze along the upper stone tier (2px tall, luminous realm tint)
-    const runeY = pt + cap + Math.max(2, Math.round(tp * 0.22));
-    if (runeY + 1 < pt + ih - 2) {
-      const period = Math.max(7, Math.round(tp * 0.56));
-      for (let X = pl + 3; X < pl + iw - 3; X++) {
-        const i = runeY * W + X;
-        if (!solid[i] || !solid[i - W] || !solid[i + W * 2]) continue;
-        const m = (X - pl) % period;
-        if (m === 0 || m === 1 || m === 2 || m === 4) {
-          buf[i] = m === 4 ? C.runeHi : C.rune;
-          if (m === 1 || m === 4) buf[i + W] = C.rune;
-        }
+    // --- neat carved sanctuary rune diamonds centered cleanly along the upper stone tier
+    const runeY = pt + cap + Math.max(3, Math.round(tp * 0.24));
+    if (runeY + 2 < pt + ih - 2) {
+      const step = Math.max(12, Math.round(tp * 0.85));
+      const startX = pl + Math.floor(((iw - 6) % step) / 2) + 4;
+      for (let cx = startX; cx < pl + iw - 4; cx += step) {
+        const cIdx = runeY * W + cx;
+        if (!solid[cIdx - W] || !solid[cIdx + W] || !solid[cIdx - 2] || !solid[cIdx + 2]) continue;
+        // neat symmetrical 5x3 diamond glyph with bright core
+        buf[cIdx] = C.runeHi;
+        buf[cIdx - 1] = C.rune; buf[cIdx + 1] = C.rune;
+        buf[cIdx - W] = C.rune; buf[cIdx + W] = C.rune;
       }
     }
 

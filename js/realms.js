@@ -187,16 +187,17 @@ const FOE_RULES = {
 /* Stage goals. Every campaign stage has one; the stage card and the HUD show it. */
 const GOALS = {
   purge:   { name: 'Purge', desc: 'Defeat every wave of Hollows.', icon: 'swords' },
+  beacons: { name: 'Ignite the Beacons', desc: 'Leap across the floating islands to light Spirit Beacons. Each lit beacon unleashes a Sanctum Pulse that blasts and breaks nearby Hollows.', icon: 'sun' },
   shrine:  { name: 'Hold the Shrine', desc: 'Stand in the shrine circle to purify it. Foes keep coming, and the shrine stops filling while one stands inside it.', icon: 'halo' },
   survive: { name: 'Onslaught', desc: 'Hold out until the timer runs down. The rift keeps pouring out foes.', icon: 'clock' },
   hunt:    { name: 'Hunt', desc: 'Track down the Champion. Its pack scatters when it falls.', icon: 'target' },
   boss:    { name: 'Great Spirit', desc: 'Defeat the realm\'s Great Spirit. It changes as it weakens.', icon: 'crown' },
 };
-// the goal of each stage in a realm (index = stage); the first realm eases in, the rest mix it up
+// the goal of each stage in a realm (index = stage): rich variety of Beacon Relays, Shrines, Hunts, Onslaughts & Bosses
 function stageGoal(r, s) {
   if (s === STAGES_PER_REALM - 1) return 'boss';
-  const plan = r === 0 ? ['purge', 'purge', 'shrine', 'purge', 'hunt', 'survive', 'purge']
-    : ['purge', 'shrine', 'purge', 'hunt', 'survive', 'purge', r % 2 ? 'hunt' : 'shrine'];
+  const plan = r === 0 ? ['purge', 'beacons', 'shrine', 'hunt', 'beacons', 'survive', 'shrine']
+    : ['beacons', 'shrine', 'hunt', 'beacons', 'survive', 'purge', r % 2 ? 'hunt' : 'shrine'];
   return plan[s];
 }
 const CHAMPION_NAMES = {
@@ -306,19 +307,23 @@ function buildStage(r, s) {
   const twist = stageTwist(r, s);
   let ai = (g * 3 + r) % ARENAS.length;
   while ((TWIST_ARENA_SKIP[twist] || []).includes(ARENAS[ai].name) || (twist === 'drift' && ARENAS[ai].name === 'Drifting Reef')) ai = (ai + 1) % ARENAS.length;
-  // the shrine needs a second island to stand on, away from where the hero lands
-  if (goal === 'shrine') while (ARENAS[ai].isl.length < 2) ai = (ai + 1) % ARENAS.length;
+  // shrine and beacon stages need multiple islands away from where the hero lands
+  if (goal === 'shrine' || goal === 'beacons') while (ARENAS[ai].isl.length < 3) ai = (ai + 1) % ARENAS.length;
   const arena = twistArena(ARENAS[ai], twist);
   const tier = Math.max(0, r - 4);   // from Toxic Mire on, foes get sturdier and hit harder chapter by chapter
   const foe = () => ({ type: ease && ease.noBrutes ? rollType(rng, r, s).replace('brute', 'grunt') : rollType(rng, r, s), element: rollElement(rng, realm, mix), d, hpMul: (1 + tier * 0.08) * (ce ? ce.hp : 1), dmgBoost: (1 + tier * 0.06) * (ce ? ce.dmg : 1) });
   const base = { realm: r, stage: s, arena, d, boss: false, twist, goal };
 
-  if (goal === 'shrine' || goal === 'survive') {
+  if (goal === 'shrine' || goal === 'survive' || goal === 'beacons') {
     // a pool the rift draws from; never more than `cap` alive at once
     const pool = Array.from({ length: 12 }, foe);
     capRoles(pool, realm);
     const cap = Math.min(4, 2 + Math.floor((r + s / 4) / 3)) + (ce ? Math.min(0, ce.foes) : 0);
     if (goal === 'shrine') return Object.assign(base, { waves: [], pool, cap, need: 15 + Math.min(r, 8), bonus: { kind: 'time', par: Math.round(42 + Math.min(r, 8) * 2.6) } });
+    if (goal === 'beacons') {
+      const need = 4 + Math.min(3, Math.floor(r / 3));
+      return Object.assign(base, { waves: [], pool, cap, need, bonus: { kind: 'time', par: Math.round(34 + need * 7) } });
+    }
     const time = Math.min(56, 36 + r * 2);
     return Object.assign(base, { waves: [], pool, cap, time, bonus: { kind: 'kills', n: Math.round(time / 3.6) + Math.min(r, 6) } });
   }

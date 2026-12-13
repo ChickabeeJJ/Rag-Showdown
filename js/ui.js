@@ -1102,7 +1102,7 @@ const UI = (() => {
     banner(s === STAGES_PER_REALM - 1 ? 'BOSS STAGE' : `${stageLabel(r, s)} · ${G.name.toUpperCase()}`, s === STAGES_PER_REALM - 1 ? 'boss' : '');
     if (s !== STAGES_PER_REALM - 1) setTimeout(() => { if (Game.state === 'play') toast(G.desc.toUpperCase()); }, 1200);
   }
-  const GOAL_SHORT = { purge: 'PURGE', shrine: 'SHRINE', survive: 'SURVIVE', hunt: 'HUNT', boss: 'BOSS' };
+  const GOAL_SHORT = { purge: 'PURGE', beacons: 'BEACONS', shrine: 'SHRINE', survive: 'SURVIVE', hunt: 'HUNT', boss: 'BOSS' };
   function startRift() {
     lastStart = { mode: 'rift' };
     closeModal(); show(null);
@@ -1351,13 +1351,15 @@ const UI = (() => {
       set('skt' + i, t, v => { document.querySelector(`.skill[data-i="${i}"] .sk-cd`).textContent = v; });
     });
     const G = h.goal;
-    if (Game.mode === 'stage' && G && (G.kind === 'shrine' || G.kind === 'survive')) {
+    if (Game.mode === 'stage' && G && (G.kind === 'shrine' || G.kind === 'survive' || G.kind === 'beacons')) {
       // streaming goals: a progress bar in the wave-dot row, and the goal's own readout
-      const pct = G.kind === 'shrine' ? Math.round(G.k * 100) : Math.ceil(G.t);
+      const pct = G.kind === 'beacons' ? (G.lit || 0) : G.kind === 'shrine' ? Math.round(G.k * 100) : Math.ceil(G.t);
       set('goal', G.kind + pct + ':' + G.contested + ':' + G.inside, () => {
-        const frac = G.kind === 'shrine' ? G.k : 1 - G.t / Math.max(1, G.total);
+        const frac = G.kind === 'survive' ? 1 - G.t / Math.max(1, G.total) : G.k;
         $('waveDots').innerHTML = `<span class="goal-bar${G.contested ? ' contested' : ''}"><i style="width:${Math.round(clamp(frac, 0, 1) * 100)}%"></i></span>`;
-        $('chipSub').textContent = G.kind === 'shrine'
+        $('chipSub').textContent = G.kind === 'beacons'
+          ? `LIGHT BEACONS · ${G.lit || 0}/${G.need || 4}`
+          : G.kind === 'shrine'
           ? (G.contested ? 'SHRINE CONTESTED' : G.inside ? `PURIFYING ${pct}%` : `STAND IN THE SHRINE · ${pct}%`)
           : `HOLD OUT · ${Math.floor(pct / 60)}:${String(pct % 60).padStart(2, '0')}`;
       });

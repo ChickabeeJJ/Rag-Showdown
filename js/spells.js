@@ -495,6 +495,7 @@ const Spells = (() => {
    icon: inner SVG (24x24) for the ability. */
 function KIT(id, def) {
   const slots = ['main', 'p1', 'p2', 'ult'];
+  const isRangedKit = def.moves[0] && !def.moves[0].melee;
   def.moves.forEach((mv, i) => {
     mv.slot = slots[i];
     mv.kind = 'spell';
@@ -505,6 +506,16 @@ function KIT(id, def) {
     if (mv.recover == null) mv.recover = 0.2;
     if (mv.cd == null) mv.cd = i === 0 ? 0.4 : i === 3 ? 1 : 4;
     if (i === 0 && !mv.combo) mv.combo = { n: 3 };
+    // Ranged spirit balance: trade safe distance for fairer fire rate, damage, knockback & energy gain vs melee
+    if (i === 0 && mv.type === 'ranged') {
+      mv.cd = Math.max(mv.cd, 0.48) * 1.12;
+      mv.windup = Math.max(mv.windup, 0.13);
+      if (mv.dmg != null) mv.dmg = Math.max(1, Math.round(mv.dmg * 0.86 * 10) / 10);
+      if (mv.knock != null) mv.knock = Math.round(mv.knock * 0.82);
+      if (mv.gain != null) mv.gain = Math.round(mv.gain * 0.85 * 10) / 10;
+    } else if (isRangedKit && (i === 1 || i === 2)) {
+      mv.cd = Math.round(mv.cd * 1.08 * 100) / 100;
+    }
     Spells.define(mv);
   });
   KITS[id] = def;
