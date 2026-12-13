@@ -407,6 +407,10 @@ const Game = (() => {
     if (spec.frenzy || spec.speedMul > 1) f.frenzy = true;
     if (run && run.twist === 'lowgrav') f.gMul = LOWGRAV;
     f.ai = { stats, thinkT: 0.6, kit: enemyKit(spec.element, spec.type, realm.id), boss: spec.boss || null, rival: !!spec.rival, summoned: 0, d: spec.d, jumpCd: 0, grace: 1, seen: 0 };
+    // Spirit-Touched: some Husks and Grave Oxen keep their spirit's power and add a long-range lance
+    if (spec.spirit == null && (spec.type === 'grunt' || spec.type === 'brute') && spec.element !== 'none' && !spec.boss && mode !== 'tutorial' && mode !== 'test')
+      spec.spirit = rand(0, 1) < (spec.type === 'brute' ? 0.4 : 0.22 + 0.16 * Math.min(1, spec.d || 0));
+    if (spec.spirit) { f.spiritTouched = true; f.ai.kit = Object.assign({}, f.ai.kit, { ranged: SPIRIT_LANCE }); }
     initBreak(f);
     if (spec.affix) applyAffix(f, spec.affix);
     if (spec.champion) { f.champion = true; f.ai.boss = spec.boss; }
@@ -3832,11 +3836,34 @@ const Game = (() => {
     else { c.font = '800 13px Oxanium, Rubik, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffd34a'; c.fillText('NEW', h.x, y + 1); }
     c.restore();
   }
+  // a Spirit-Touched Hollow: a wisp of its spirit circling above its head, and while the lance
+  // charges, a glowing orb in the hand and a dashed aim line so the shot is readable
+  function drawSpiritTouch(c, e, col) {
+    const h = e.head(), t = time * 3 + (e.root.x % 7);
+    const wx = h.x + Math.cos(t) * 14 * e.s, wy = h.y - 30 * e.s + Math.sin(t * 1.3) * 4;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    Glow.draw(c, col, wx, wy, 16, 0.7);
+    c.globalCompositeOperation = 'source-over';
+    c.fillStyle = col; c.fillRect(Math.round(wx) - 3, Math.round(wy) - 3, 6, 6);
+    c.fillStyle = '#ffffff'; c.fillRect(Math.round(wx) - 1, Math.round(wy) - 1, 2, 2);
+    const A = e.action;
+    if (A && A.move && A.move.id === 'spirit_lance' && !A.fired) {
+      const k = Math.min(1, A.t / A.move.windup), hd = e.hand(), a = e.aim;
+      c.globalCompositeOperation = 'lighter';
+      Glow.draw(c, col, hd.x, hd.y, 12 + 26 * k, 0.5 + 0.4 * k);
+      c.globalCompositeOperation = 'source-over';
+      c.strokeStyle = col; c.globalAlpha = 0.25 + 0.5 * k; c.lineWidth = 2; c.setLineDash([10, 8]);
+      c.beginPath(); c.moveTo(hd.x, hd.y); c.lineTo(hd.x + Math.cos(a) * 520, hd.y + Math.sin(a) * 520); c.stroke();
+      c.setLineDash([]);
+    }
+    c.restore();
+  }
   function drawRoleTells(c) {
     for (const e of enemies) {
       if (!e.alive || e.decor || !e.ai) continue;
       const R = e.ai.rite, col = AURA[e.el] || '#d8c8ff';
       if (e.newTagT && time < e.newTagT && !e.veil) drawNewTag(c, e, e.newTagT - time);
+      if (e.spiritTouched && !e.veil) drawSpiritTouch(c, e, col);
       if (e.kind === 'shaman') {
         // soul chains to the linked packmates
         const h = e.hand();
@@ -4756,7 +4783,7 @@ const Game = (() => {
       if (ok) { tryMove(e, pw, pc.x + err(), pc.y + err()); return; }
     }
     const turn = ai.rival || e.kind === 'boss' || volleyT <= 0;   // shooters take turns, so shots come as a rhythm, not a hail
-    if (turn && kit.ranged && ready(kit.ranged) && adx > 110 && dd < 950 && (e.kind === 'caster' || e.kind === 'shaman' || !kit.melee || adx > 260 || Math.abs(dy) > 120)) {
+    if (turn && kit.ranged && ready(kit.ranged) && adx > 110 && dd < (kit.ranged.long ? 1350 : 950) && (e.kind === 'caster' || e.kind === 'shaman' || !kit.melee || adx > 260 || Math.abs(dy) > 120)) {
       if (!ai.rival && e.kind !== 'boss') volleyT = lerp(0.75, 0.4, Math.min(ai.d, 1.2));
       const sp = kit.ranged.speed || 900;
       const tt = dd / sp;

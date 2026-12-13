@@ -348,7 +348,6 @@ const UI = (() => {
       const refresh = () => { applyAccentTheme(sel[0]); drawSlots(); drawGrid(); sh.querySelector('#loDone').classList.toggle('is-off', !sel.length); };
       mountTools(sh.querySelector('#loTools'), loFilter, drawGrid);
       refresh();
-      nudgeScroll(grid, 'y');
       // the back arrow saves like DONE, but with nothing equipped it discards the edits
       sh.querySelector('#loBack').onclick = () => {
         if (sel.length) { sh.querySelector('#loDone').click(); return; }
@@ -376,7 +375,6 @@ const UI = (() => {
     setShopTab(tab || 'elements');
     const on = $('codexList').querySelector('.et.on');
     if (on) on.scrollIntoView({ block: 'nearest' });
-    nudgeScroll($('codexList'), 'y');
   }
 
   /* --------------------------------------------------------------- shop */
@@ -744,7 +742,7 @@ const UI = (() => {
   let forgeShown = null;   // the Spirit Power last drawn, so a purchase can tick it up
   const FORGE_TIERS = [[0, 'INITIATE'], [6, 'ADEPT'], [14, 'WARDEN'], [24, 'CHAMPION'], [36, 'ASCENDANT'], [48, 'SOVEREIGN']];
   const forgeTier = r => { let t = FORGE_TIERS[0][1]; for (const [req, name] of FORGE_TIERS) if (r >= req) t = name; return t; };
-  function openForge() { forgeShown = null; show('forge'); renderForge(); nudgeScroll($('forge'), 'y'); }
+  function openForge() { forgeShown = null; show('forge'); renderForge(); }
   function renderForge(boughtId) {
     const grid = $('forgeGrid');
     const lv = Save.data.upgrades, gems = Save.data.essence;
@@ -840,38 +838,10 @@ const UI = (() => {
     Icons.hydrate(s);
     m.classList.remove('hidden');
     if (keep) s.scrollTop = top;
-    else { s.scrollTop = 0; s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; if (!/\b(streak)\b/.test(cls)) nudgeScroll(s, 'y'); }
+    else { s.scrollTop = 0; s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; }
     onOpen && onOpen(s);
   }
 
-  // touch screens: a scrollable menu left untouched for a moment shows a small scroll nudge and a hint
-  const nudges = new Map();
-  function nudgeScroll(el, axis) {
-    if (!document.body.classList.contains('touch') || !el) return;
-    clearTimeout(nudges.get(el));
-    const hint = el.querySelector(':scope > .scroll-hint'); if (hint) hint.remove();
-    let touched = false;
-    const stop = () => { touched = true; clearTimeout(nudges.get(el)); const h = el.querySelector(':scope > .scroll-hint'); if (h) h.classList.add('gone'); };
-    el.addEventListener('scroll', stop, { once: true, passive: true });
-    el.addEventListener('pointerdown', stop, { once: true, passive: true });
-    nudges.set(el, setTimeout(() => {
-      const more = axis === 'y' ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
-      if (touched || more < 24 || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return;
-      el.removeEventListener('scroll', stop);
-      const d = Math.min(70, more);
-      el.scrollTo(axis === 'y' ? { top: d, behavior: 'smooth' } : { left: d, behavior: 'smooth' });
-      setTimeout(() => el.scrollTo(axis === 'y' ? { top: 0, behavior: 'smooth' } : { left: 0, behavior: 'smooth' }), 520);
-      if (axis === 'y') {
-        const h = document.createElement('div');
-        h.className = 'scroll-hint';
-        h.innerHTML = '<span>SCROLL FOR MORE</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        el.appendChild(h);
-        setTimeout(() => el.addEventListener('scroll', () => h.classList.add('gone'), { once: true, passive: true }), 1100);
-        setTimeout(() => h.classList.add('gone'), 5000);
-        new MutationObserver((_, ob) => { if (h.classList.contains('gone')) { ob.disconnect(); setTimeout(() => h.remove(), 380); } }).observe(h, { attributes: true, attributeFilter: ['class'] });
-      }
-    }, 2600));
-  }
   function closeModal() { $('modal').classList.add('hidden'); }
 
   // the combat guide: the ideas the fight is built on

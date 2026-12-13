@@ -1639,13 +1639,7 @@ body.touch .banner span { font-size: clamp(20px, 3.4vw, 36px); padding: 6px 34px
 @keyframes barUp { from { transform: skewX(-14deg); } to { transform: skewX(-14deg) translateY(110%); } }
 
 /* touch: a scrolling menu shows a small nudge */
-.scroll-hint { position: sticky; bottom: 6px; left: 0; align-self: center; margin: 8px auto 0; width: max-content; display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: rgba(16, 13, 27, 0.94); border: 1.5px solid var(--hot); color: var(--hot-hi); font-family: var(--display); font-weight: 800; font-size: 11px; letter-spacing: 0.1em; pointer-events: none; z-index: 5; transform: skewX(var(--sk)); animation: hintIn 0.3s ease; transition: opacity 0.35s; }
-.scroll-hint svg { width: 14px; height: 14px; animation: hintBob 0.9s ease-in-out infinite; }
-.scroll-hint.gone { opacity: 0; }
-@keyframes hintIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes hintBob { 50% { transform: translateY(3px); } }
-.screen .scroll-hint { grid-column: 1 / -1; }
-
+.screen 
 /* zoom for big screens (set from js/ui.js) */
 .screen:not(#home) > * { zoom: var(--ui); }
 

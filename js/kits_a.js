@@ -123,6 +123,31 @@ const HOLLOW_BOLT = Spells.define({
   },
 });
 
+// Spirit-Touched Hollows (some Husks and Grave Oxen) keep a shard of their fallen spirit's power:
+// a long-range lance in that spirit's colour. A long, visible charge (a glowing orb in the hand and
+// an aim line, drawn by game.js) gives the hero time to step, ward or close in.
+const SPIRIT_LANCE = Spells.define({
+  id: 'spirit_lance', name: 'Spirit Lance', slot: 'main', type: 'ranged', kind: 'spell', pose: 'cast', icon: 'bolt', long: true,
+  cd: 3.4, windup: 0.62, active: 0.06, recover: 0.3, speed: 980, dmg: 10, knock: 420, lift: 0.28, noSigil: true,
+  cast(f, mv, act, X) {
+    const h = f.hand(), col = AURA[f.el] || '#9fe8ff', a = f.aim;
+    Sfx.cast(f.el && f.el !== 'none' ? f.el : 'void');
+    S_.bolt(f, {
+      x: h.x, y: h.y, vx: Math.cos(a) * 980, vy: Math.sin(a) * 980, r: 12, life: 1.7, col, hit: X.o({ el: f.el }),
+      draw(c, p) {
+        const ang = Math.atan2(p.vy, p.vx);
+        S_.trail(c, p, col, 9, 0.55);
+        S_.glow(c, col, p.x, p.y, 34, 0.55);
+        c.save(); c.translate(p.x, p.y); c.rotate(ang);
+        c.fillStyle = col; c.beginPath(); c.moveTo(20, 0); c.lineTo(-4, -7); c.lineTo(-22, 0); c.lineTo(-4, 7); c.closePath(); c.fill();
+        c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(15, 0); c.lineTo(-2, -3); c.lineTo(-12, 0); c.lineTo(-2, 3); c.closePath(); c.fill();
+        c.restore();
+      },
+      onEnd(p, x, y) { S_.K.fx.burst(x, y, col, 12, 240); },
+    });
+  },
+});
+
 /* ================================================================ GRYPHON */
 
 KIT('wind', {
