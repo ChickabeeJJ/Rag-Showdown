@@ -2035,3 +2035,16 @@ body.portrait #hud:has(#bossBar:not(.hidden)) .hold-timer { top: calc(150px + va
 .ri-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ri-chips span { font-family: var(--display); font-size: 12px; font-weight: 800; letter-spacing: 0.06em; color: #fff; padding: 3px 9px;
   background: rgba(255, 255, 255, 0.08); clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+
+/* results v2: lean, centred, no scrolling */
+.sheet.result > .result-content { align-items: center; text-align: center; }
+.sheet.result > .result-content > * { width: 100%; }
+.sheet.result .big-stars { padding-top: 6px; margin-bottom: 2px; }
+.sheet.result .star-goals { width: max-content; max-width: 100%; margin: 2px auto 4px; }
+.stat-tiles > .grade { display: block; width: auto; min-width: 0; text-align: center; }
+.stat-tiles > .grade b { display: block; font-size: 24px; line-height: inherit; }
+.stat-tiles > .grade small { font-size: 10.5px; letter-spacing: 0.1em; }
+body.touch .sheet.result { overflow: hidden; }
+body.touch .sheet.result > h2 { text-align: center; }
+body.touch .sheet.result .stat-tiles > .grade b { font-size: clamp(17px, 3.2vh, 22px); }
+body.touch .sheet.result .stat-tiles > .grade small { font-size: 10px; }

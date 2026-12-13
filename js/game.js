@@ -399,7 +399,8 @@ const Game = (() => {
       x, y: instant ? y : y - 520, facing: player && x > player.root.x ? -1 : 1, scale: (spec.scale || T.scale) * (spec.elite ? 1.2 : 1),
       kind: spec.type, el: spec.element, body, shade, accent: AURA[spec.element], weight: (spec.weight || T.weight) * (spec.elite ? 1.4 : 1),
       speed: T.speed * (1 + Math.min(spec.d, 1.2) * 0.3) * (spec.speedMul || 1), jumpV: 1000, maxJumps: spec.type === 'boss' ? 3 : 2,
-      hp: spec.hp || Math.round(stats.hp * (spec.hpMul || 1)),
+      // bosses (and rival bosses) carry 15% less health so the fight ends before it drags
+      hp: Math.round((spec.hp || stats.hp * (spec.hpMul || 1)) * (spec.boss ? 0.85 : 1)),
     });
     f.team = 'enemy';
     if (spec.elite) f.elite = true;

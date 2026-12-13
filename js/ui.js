@@ -940,7 +940,6 @@ const UI = (() => {
       <h2>PAUSED</h2>
       <p class="sub">${label}</p>
       ${relics}
-      ${foeTips()}
       <div class="pause-stack">
         <button class="btn primary" id="pResume"><b>RESUME</b></button>
         <button class="btn" id="pRestart"><b>RESTART</b></button>
@@ -960,12 +959,6 @@ const UI = (() => {
       };
     }, 'pause');
   }
-  // the roles on the field, each with its one rule and how to beat it
-  function foeTips() {
-    const types = Game.fieldFoes ? Game.fieldFoes() : [];
-    if (!types.length) return '';
-    return `<div class="foe-tips"><small>ON THE FIELD</small>${types.map(t => `<div class="ft"><b>${ENEMY_TYPES[t].label.toUpperCase()}</b><i>${FOE_RULES[t]}</i><span>${FOE_TIPS[t]}.</span></div>`).join('')}</div>`;
-  }
   function resume() {
     Sfx.click(); closeModal();
     if (!Game.paused) return;
@@ -983,10 +976,9 @@ const UI = (() => {
     // combat grade: rewards style (combos, perfect wards and steps, breaks, Unleashes), not just survival
     const score = res.bestCombo + res.parries * 4 + res.steps * 4 + res.purified * 3 + res.breaks * 2 + res.unleashes * 3 + res.ringouts + res.flowBest * 6 + res.flowS * 8;
     const grade = !res.won && res.mode === 'stage' ? '' : score >= 80 ? 'S' : score >= 45 ? 'A' : score >= 22 ? 'B' : 'C';
-    const medal = (icon, n, label) => `<span class="medal${n ? '' : ' none'}">${ic(icon)}<b>${n}</b><small>${label}</small></span>`;
-    const tiles = `<div class="stat-tiles"><div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div><div><b>${res.unleashes || 0}</b><small>UNLEASHES</small></div></div>
-      <div class="medals">${grade ? `<span class="grade g${grade}"><b>${grade}</b><small>GRADE</small></span>` : ''}${medal('ward', res.parries, 'PERFECT WARDS')}${medal('dash', res.steps, 'PERFECT STEPS')}${medal('crush', res.breaks, 'BREAKS')}${medal('heal', res.purified, 'PURIFIED')}</div>`;
-    const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span>${res.bonus ? `<small>INCL. ${res.bonus} ${res.mode === 'rift' ? 'DEPTH' : 'CLEAR'} BONUS</small>` : ''}</div>`;
+    // lean summary: grade + two headline numbers (the detailed style stats live in the profile)
+    const tiles = `<div class="stat-tiles">${grade ? `<div class="grade g${grade}"><b>${grade}</b><small>GRADE</small></div>` : `<div><b>${res.unleashes || 0}</b><small>UNLEASHES</small></div>`}<div><b>${res.kills}</b><small>DEFEATED</small></div><div><b>${res.bestCombo}</b><small>BEST COMBO</small></div></div>`;
+    const reward = `<div class="payout"><span class="ic" data-icon="gem"></span><span id="payoutNum">+${res.essence}</span></div>`;
     // no ads anywhere: no ad-for-reward offers
     const bonusOffer = '';
     const bindBonus = () => {};
@@ -1032,7 +1024,6 @@ const UI = (() => {
         <h2 class="win">${boss ? 'REALM CONQUERED!' : 'VICTORY!'}</h2>
         <div class="result-content">
           <div class="big-stars">${[1, 2, 3].map(k => `<span class="ic${k <= res.stars ? ' on' : ''}" data-icon="star"></span>`).join('')}</div>
-          <p class="sub">${REALMS[r].name.toUpperCase()} · STAGE ${stageLabel(r, s)}</p>
           ${res.bonusText ? `<ul class="star-goals">
             <li class="on">${ic('check')}${GOALS[res.goal].name.toUpperCase()}</li>
             <li class="${res.cleanMet ? 'on' : ''}">${ic(res.cleanMet ? 'check' : 'close')}CLEAN FIGHT · 40% HEALTH, NO FALLS</li>
