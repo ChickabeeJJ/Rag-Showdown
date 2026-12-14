@@ -20,6 +20,7 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
 
 ## Combat
 
+- **Hit stun**: a hit takes control away for a short stagger (0.28 s) and, on heavy hits, a tumble of 0.28–0.88 s. Both are scaled by `HITSTUN = 0.8` in `js/ragdoll.js` (20% shorter than before), and the getting-up guard against stun-locks uses the same scaled time.
 - **Spirit Step** (`Shift`, or the dash orb on touch): a burst dash with **2 charges** that refill (about 1 s each); one air step per jump. It has a short window of no-hit frames and cancels a basic attack's follow-through. Step through an attack as it lands for a **Perfect Step**: nearby foes drop into **Spirit Time** (they move and act at 30% speed for about 1.3 s), the charge is refunded, you gain energy and Bond, and your next hit is a **Counter** (+50% damage and Break).
 - **Three meters, no hidden ranks**: Health, Spirit Energy and Bond. The old Flow rank is folded into Bond. Varied play fills Bond faster: switching between moves, Perfect Wards and Steps, Counters, Breaks, Purifies and ring-outs. Repeating one move does not.
 - **Directional basics**: the basic attack changes with intent.

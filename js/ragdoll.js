@@ -32,6 +32,9 @@ const HEAD_R = 13;
 const ROOT_G = 2700;
 const BODY_G = 2700;
 
+// hit stun scale: how long a hit takes control away (the knock-back stagger and the tumble)
+const HITSTUN = 0.8;
+
 class Fighter {
   // the world-space point light comes from (the realm's sun), and the realm's rim-light tint
   static SUN = { x: 1200, y: 200, rim: '#ffd7a0' };
@@ -170,10 +173,10 @@ class Fighter {
     if (this.mode === 'active' || this.mode === 'rising') {
       r.vx += kx; r.vy += ky;
       if (ky < -50) { r.grounded = false; r.plat = null; }
-      this.knockT = 0.35;
+      this.knockT = 0.35 * HITSTUN;
     }
     this.impulse(idx != null ? idx : P.PELVIS, kx * 0.9, ky * 0.9, 0.5);
-    if (tumbleFor > 0) this.tumble(tumbleFor, kx, ky);
+    if (tumbleFor > 0) this.tumble(tumbleFor * HITSTUN, kx, ky);
   }
 
   tumble(dur, kx = 0, ky = 0) {

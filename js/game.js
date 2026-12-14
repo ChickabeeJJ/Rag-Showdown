@@ -2064,7 +2064,7 @@ const Game = (() => {
     // the hero can't be knocked down again right after getting up (no stun-locks); hits still land
     if (t.isPlayer && !dead && att && att !== t) {
       if (time < (t.tumbleGuard || 0)) tumbleFor = 0;
-      else if (tumbleFor > 0) t.tumbleGuard = time + tumbleFor + 0.9;
+      else if (tumbleFor > 0) t.tumbleGuard = time + tumbleFor * HITSTUN + 0.9;
     }
     t.knock(kx, ky, o.idx, tumbleFor);
     if (jl && !dead && t.mode === 'tumble') {
