@@ -295,6 +295,7 @@ KIT('fire', {
             S_.shed(p, fin ? 0.025 : 0.04, () => S_.K.fx.add({ kind: 'spark', x: p.x, y: p.y, vx: -p.vx * 0.08 + rand(-40, 40), vy: -p.vy * 0.08 - rand(30, 90), color: pick(['#ffd36b', '#ff8a3d', '#ffffff']), size: rand(2, 4), life: rand(0.2, 0.4), drag: 2 }));
           },
           onEnd(p, x, y) { S_.impact(x, y, '#ff8a3d', fin, p); S_.K.fx.burst(x, y, '#ffb347', fin ? 12 : 5, 200);
+            S_.vfx({ life: fin ? 0.45 : 0.28, x, y, draw(cc, e, u) { S_.fire(cc, e.x, e.y + 10, { h: (fin ? 70 : 40) * (1 - u) * Math.min(1, u * 8), w: fin ? 28 : 17, n: 3, t: e.t, seed: e.x * 0.01, licks: 2, a: 1 - u * 0.6 }); } });
             // the dart bursts into a little fountain of embers that float up and fade
             for (let i = 0; i < (fin ? 14 : 7); i++) S_.K.fx.add({ kind: 'ember', x: x + rand(-6, 6), y: y + rand(-6, 6), vx: rand(-160, 160), vy: -rand(120, 360), color: pick(['#ffd36b', '#ff8a3d', '#ff5a1f', '#fff0b0']), size: rand(4, 8), life: rand(0.3, 0.55), drag: 2.2 }); },
         });
@@ -357,6 +358,13 @@ KIT('fire', {
         for (let i = 0; i < 26; i++) S_.K.fx.add({ kind: 'cinder', x: c.x + rand(-20, 20), y: c.y + rand(-50, 40), vx: (tx - c.x) * rand(0.6, 1.2), vy: (ty2 - c.y) * rand(0.6, 1.2) - 60, color: pick(['#3a2a2a', '#ff8a3d', '#6b4a3a']), size: rand(4, 8), life: 0.35, drag: 1, add: false });
         f.hidden = true; f.invuln = Math.max(f.invuln, 0.5);
         Sfx.whoosh();
+        // the body flares and streams to the target as a comet of fire, scattering ash
+        S_.vfx({ life: 0.32, draw(cc, e, u) {
+          const k = Math.min(1, u * 1.15), hx = c.x + (tx - c.x) * k, hy = c.y + (ty2 - 40 - c.y) * k, ang = Math.atan2(ty2 - 40 - c.y, tx - c.x);
+          S_.glow(cc, '#ff8a3d', hx, hy, 90, 0.7 * (1 - u * 0.5));
+          S_.fire(cc, hx, hy, { ang: ang + Math.PI, h: 120, w: 34, n: 3, t: e.t, seed: 5, licks: 3, glow: false });
+          if (u < 0.2) S_.fire(cc, c.x, c.y + 50, { h: 140 * (1 - u * 5), w: 44, n: 5, t: e.t, seed: 1, licks: 2, a: 1 - u * 5 });
+        } });
         S_.after(0.3, () => {
           f.hidden = false;
           if (!f.alive) return;

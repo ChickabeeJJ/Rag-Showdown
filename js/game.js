@@ -3859,6 +3859,21 @@ const Game = (() => {
     }
     c.restore();
   }
+  // Scorch: real flames lick off a burning body (head, chest, a hand), growing with the burn left
+  function drawBurning(c) {
+    if (typeof Spells === 'undefined' || !Spells.fire) return;
+    const list = player ? enemies.concat([player]) : enemies;
+    for (const f of list) {
+      if (!f.alive || f.decor || f.veil || !(f.status.burn > 0)) continue;
+      if (f._fireSeed == null) f._fireSeed = (drawBurning.n = (drawBurning.n || 0) + 1) * 2.3;
+      const k = Math.min(1, f.status.burn / 1.5) * (f.s || 1), sd = f._fireSeed;
+      const pts = [[P.NECK, 1], [P.PELVIS, 0.8], [P.FHAND, 0.55]];
+      for (let i = 0; i < pts.length; i++) {
+        const q = f.pts[pts[i][0]], m = pts[i][1] * k;
+        Spells.fire(c, q.x, q.y + 6, { h: 38 * m + 8, w: 16 * m + 5, n: 3, t: time, seed: sd + i * 3, licks: 1, a: 0.85, glow: i === 0 });
+      }
+    }
+  }
   function drawRoleTells(c) {
     for (const e of enemies) {
       if (!e.alive || e.decor || !e.ai) continue;
@@ -6331,6 +6346,7 @@ const Game = (() => {
     drawStrikeMarkers(c);
     drawSpecials(c);
     drawTwistWorld(c);
+    drawBurning(c);
     fx.draw(c);
     if (dev.cinematic) { amb.drawFront(sc, view, time); c.setTransform(dpr, 0, 0, dpr, 0, 0); return false; }
     for (const e of enemies) if (e.alive && !e.decor && e.kind !== 'boss' && !e.champion && !isMe(e)) drawEnemyBar(c, e);
