@@ -246,7 +246,8 @@ class FX {
         const ang = Math.atan2(p.vy, p.vx), L = p.size * (p.kind === 'flame' ? 2.6 : 3.2) * (0.5 + a * 0.5), Wd = p.size * (p.kind === 'flame' ? 0.9 : 0.55);
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(ang);
         ctx.globalAlpha = a * (p.kind === 'flame' ? 0.65 : 1);
-        ctx.fillStyle = p.color;
+        // flames cool to a deep ember red as they die
+        ctx.fillStyle = p.kind === 'flame' && a < 0.4 ? '#b8300f' : p.color;
         ctx.beginPath();
         if (p.kind === 'flame') { ctx.moveTo(L, 0); ctx.quadraticCurveTo(0, -Wd * 1.4, -Wd, 0); ctx.quadraticCurveTo(0, Wd * 1.4, L, 0); }
         else { ctx.moveTo(L, 0); ctx.lineTo(0, -Wd); ctx.lineTo(-L * 0.35, 0); ctx.lineTo(0, Wd); ctx.closePath(); }

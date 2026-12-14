@@ -505,6 +505,47 @@ const Spells = (() => {
     c.beginPath(); c.moveTo(-len * 0.6, 0); c.lineTo(len * 0.5, 0); c.stroke();
     c.restore();
   }
+  /* Layered living flame: a cluster of tongues in four heat bands (ember red rim, orange body,
+     gold, white-hot core) that flicker and sway independently, with licks that tear off the tips.
+     Drawn pointing along `ang` (default straight up) from its base at (x, y). */
+  const FIRE_BANDS = [['#9e1f0b', 1, 1], ['#ff5418', 0.8, 0.86], ['#ffa62c', 0.58, 0.7], ['#fff2b8', 0.32, 0.5]];
+  function fire(c, x, y, o = {}) {
+    const h = o.h || 80, w = o.w || 30, t = o.t || 0, a = o.a == null ? 1 : o.a, n = Math.max(1, o.n || 5), sd = o.seed || 0;
+    if (a <= 0.02 || h < 2) return;
+    c.save(); c.translate(x, y); c.rotate((o.ang == null ? -Math.PI / 2 : o.ang) + Math.PI / 2);
+    if (o.glow !== false) glow(c, '#ff7a2a', 0, -h * 0.35, Math.max(h, w) * 0.95, 0.55 * a);
+    for (let L = 0; L < FIRE_BANDS.length; L++) {
+      const [col, sh, sw] = FIRE_BANDS[L];
+      c.globalCompositeOperation = L >= 2 ? 'lighter' : 'source-over';
+      c.globalAlpha = a * (L === 0 ? 0.85 : L === 3 ? 0.9 : 0.95);
+      c.fillStyle = col;
+      c.beginPath();
+      for (let i = 0; i < n; i++) {
+        const k = n === 1 ? 0 : i / (n - 1) - 0.5, edge = Math.abs(k) * 2;
+        if (L === 3 && edge > 0.7) continue;
+        const bx = k * w * 1.05 * (1 - L * 0.12);
+        const hi = h * sh * (1 - edge * 0.55) * (0.72 + 0.28 * Math.sin(t * 13 + i * 2.3 + sd) * Math.sin(t * 7.1 + i * 1.3 + sd * 0.7));
+        const wi = w * (n === 1 ? 0.5 : 0.34) * sw * (1 - edge * 0.25);
+        const sway = (Math.sin(t * 9 + i * 1.7 + sd) * 0.6 + Math.sin(t * 17 + i) * 0.25) * w * 0.32 + k * w * 0.25;
+        c.moveTo(bx - wi, 0);
+        c.bezierCurveTo(bx - wi * 1.05, -hi * 0.45, bx + sway * 0.4 - wi * 0.35, -hi * 0.75, bx + sway, -hi);
+        c.bezierCurveTo(bx + sway * 0.4 + wi * 0.35, -hi * 0.75, bx + wi * 1.05, -hi * 0.45, bx + wi, 0);
+        c.quadraticCurveTo(bx, wi * 0.9, bx - wi, 0);
+      }
+      c.fill();
+    }
+    // licks that tear off the tips and rise away, shrinking and cooling
+    c.globalCompositeOperation = 'lighter';
+    const licks = o.licks == null ? Math.min(4, n) : o.licks;
+    for (let i = 0; i < licks; i++) {
+      const ph = (t * 2.4 + i * 0.37 + sd * 0.13) % 1, k = (((i * 0.618 + sd * 0.31) % 1) - 0.5) * w * 0.9;
+      const ly = -h * (0.72 + ph * 0.6), r = w * 0.16 * (1 - ph);
+      if (r < 0.8) continue;
+      c.globalAlpha = a * (1 - ph) * 0.85; c.fillStyle = ph < 0.4 ? '#ffb238' : '#ff5418';
+      c.beginPath(); c.ellipse(k + Math.sin(t * 8 + i) * w * 0.15, ly, r, r * 1.7, 0, 0, TAU); c.fill();
+    }
+    c.restore(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
   function star(c, x, y, r, col, rot = 0, pts = 4, inner = 0.25) {
     c.save(); c.translate(x, y); c.rotate(rot); c.fillStyle = col; c.beginPath();
     for (let i = 0; i < pts * 2; i++) { const a = i / (pts * 2) * TAU, rr = i % 2 ? r * inner : r; i ? c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : c.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
@@ -588,7 +629,7 @@ const Spells = (() => {
     bind, clear, add, define, has, cast, active, update, draw, reflect, eraseBolts, removeOwnedBy,
     foes, foesIn, nearest, hitCircle, hitSeg, hitOne, solidAt, groundBelow,
     swipe, bolt, zone, after, vfx, dash, leap, pull, speedBuff, manifest, gimmick, fields, timeScaleAt,
-    glow, drawOrb, drawSlash, drawClaws, feather, star, ring, trail, limb, bolt2d, ribbon, shed, impact,
+    glow, fire, drawOrb, drawSlash, drawClaws, feather, star, ring, trail, limb, bolt2d, ribbon, shed, impact,
     get K() { return K; }, get ents() { return ents; },
   };
 })();

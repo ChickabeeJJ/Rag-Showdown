@@ -285,8 +285,7 @@ KIT('fire', {
             S_.ribbon(c, p, '#ff5a1f', fin ? 20 : 13, 0.34, 2);
             S_.ribbon(c, p, '#ffc25a', fin ? 9 : 6, 0.5);
             S_.glow(c, '#ff8a3d', p.x, p.y, fin ? 40 : 24, 0.75);
-            flameTongue(c, p.x, p.y, ang, fin ? 38 : 26, fin ? 11 : 7, '#ff7a2a', p.age);
-            flameTongue(c, p.x, p.y, ang, fin ? 26 : 17, fin ? 7 : 4.5, '#ffd36b', p.age + 0.3);
+            S_.fire(c, p.x + ca * 4, p.y + sa * 4, { ang: ang + Math.PI, h: fin ? 62 : 40, w: fin ? 22 : 13, n: 3, t: p.age, seed: p.x * 0.01, licks: 2, glow: false });
             if (fin) {
               S_.feather(c, p.x - ca * 6, p.y - sa * 6, ang + Math.PI, 30, '#c8361a', 0.36);
               S_.feather(c, p.x - ca * 6, p.y - sa * 6, ang + Math.PI, 22, '#ff9a3c', 0.28);
@@ -319,6 +318,7 @@ KIT('fire', {
               if (!e.live) continue;
               any = true;
               e.a += dt * 3.2;
+              if (e.x != null && Math.random() < dt * 9) S_.K.fx.add({ kind: 'ember', x: e.x, y: e.y, vx: rand(-30, 30), vy: -rand(40, 110), color: pick(['#ffd36b', '#ff8a3d']), size: rand(3, 5), life: rand(0.3, 0.5), drag: 1.5 });
               e.x = c.x + Math.cos(e.a) * 74 * f.s; e.y = c.y + Math.sin(e.a) * 54 * f.s;
               const t = S_.nearest(f, e.x, e.y, 40);
               if (t) {
@@ -332,8 +332,10 @@ KIT('fire', {
           draw(c) {
             for (const e of embers) {
               if (!e.live || e.x == null) continue;
-              S_.glow(c, '#ff8a3d', e.x, e.y, 26, 0.7);
-              flameTongue(c, e.x, e.y, -Math.PI / 2, 22, 7, '#ffd36b', this.t + e.a);
+              S_.glow(c, '#ff8a3d', e.x, e.y, 34, 0.75);
+              // the flame trails back along the orbit, so the ring reads as spinning fire
+              S_.fire(c, e.x, e.y + 6, { ang: -Math.PI / 2 - Math.sign(Math.cos(e.a)) * 0.5, h: 40, w: 17, n: 3, t: this.t, seed: e.a * 5, licks: 2, glow: false });
+              c.fillStyle = '#fff6d0'; c.beginPath(); c.arc(e.x, e.y + 2, 3.5, 0, TAU); c.fill();
             }
           },
         });
@@ -360,11 +362,17 @@ KIT('fire', {
           if (!f.alive) return;
           S_.K.teleport(f, tx, ty2 - 2);
           S_.hitCircle(f, tx, ty2 - 50, 115, X.o({ away: true, st: { burn: { dps: 4, dur: 2.5 } } }), new Set());
-          S_.vfx({ life: 0.6, x: tx, y: ty2, draw(cc, e, u) {
-            const a = 1 - u;
-            S_.glow(cc, '#ff8a3d', e.x, e.y - 90, 140, 0.6 * a);
-            for (let i = 0; i < 7; i++) flameTongue(cc, e.x + (i - 3) * 16, e.y - 60 - Math.abs(i - 3) * -10, -Math.PI / 2, 170 * (1 - Math.abs(i - 3) / 5) * (0.6 + u * 0.6), 18, rgba(i % 2 ? '#ffd36b' : '#ff5a1f', 0.8 * a), e.t + i);
+          S_.vfx({ life: 0.85, x: tx, y: ty2, draw(cc, e, u) {
+            const rise = Math.min(1, u / 0.12), fall = Math.pow(Math.max(0, (u - 0.5) / 0.5), 0.8);
+            const hh = 300 * rise * (1 - fall * 0.85), a = 1 - fall * 0.9;
+            S_.glow(cc, '#ff8a3d', e.x, e.y - hh * 0.4, 120 + hh * 0.5, 0.6 * a);
+            S_.fire(cc, e.x, e.y + 4, { h: hh, w: 74 * (1 - fall * 0.4), n: 7, t: e.t, seed: 3, licks: 4, a });
+            // a scorched ring of ground flame around the base
+            S_.fire(cc, e.x - 62, e.y + 2, { h: hh * 0.32, w: 30, n: 3, t: e.t, seed: 9, licks: 1, a: a * 0.9, glow: false });
+            S_.fire(cc, e.x + 62, e.y + 2, { h: hh * 0.32, w: 30, n: 3, t: e.t, seed: 17, licks: 1, a: a * 0.9, glow: false });
           } });
+          for (let i = 0; i < 18; i++) S_.K.fx.add({ kind: i % 3 ? 'ember' : 'flame', x: tx + rand(-40, 40), y: ty2 - rand(10, 200), vx: rand(-70, 70), vy: -rand(160, 420), color: pick(['#ffd36b', '#ff8a3d', '#ff5a1f']), size: rand(5, 10), life: rand(0.4, 0.8), drag: 1.6, add: true });
+          S_.after(0.45, () => { for (let i = 0; i < 8; i++) S_.K.fx.add({ kind: 'smoke', x: tx + rand(-36, 36), y: ty2 - rand(120, 240), vx: rand(-30, 30), vy: -rand(40, 90), color: pick(['#3a2a2a', '#4a3632']), size: rand(18, 30), life: rand(0.7, 1.1), drag: 1 }); });
           S_.K.fx.ring(tx, ty2 - 30, '#ff8a3d', 130, 0.35, 10); S_.K.shake(9); Sfx.boom(0.8);
         });
       },

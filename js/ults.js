@@ -146,18 +146,30 @@ const ULTS = (() => {
           Kn().shake(20); Sfx.boom(1.6); Kn().fx.ring(c.x, c.y, '#ffd36b', 440, 0.55, 14); Kn().fx.ring(c.x, c.y, X.col, 560, 0.8, 8);
           Kn().fx.chunks(c.x, c.y, '#ffe9b0', 16, 600, 8);
           KA.scatter(c.x, c.y, '#ffb347', 30, 700, 'ember', 8);
+          S.vfx({ life: 0.75, draw(cx, e, u) { const rr = 70 + ez(Math.min(1, u * 1.6)) * 300, a = 1 - u; for (let k = 0; k < 14; k++) { const an = k / 14 * TAU; S.fire(cx, c.x + Math.cos(an) * rr, c.y + Math.sin(an) * rr * 0.75, { ang: an, h: 130 * (1 - u * 0.7), w: 46, n: 3, t: e.t, seed: k * 3, licks: 1, a, glow: k % 2 === 0 }); } } });
           S.vfx({ life: 0.9, draw(cx, e, u) { cx.globalCompositeOperation = 'lighter'; for (const s of [-1, 1]) for (let i = 0; i < 7; i++) S.feather(cx, c.x + s * (40 + i * 26) * ez(u * 2), c.y - 30 - i * 12 * ez(u * 2), -Math.PI / 2 + s * (0.5 + i * 0.16), 120 - i * 8, rgba(i % 2 ? '#ffd36b' : X.col, 0.7 * (1 - u)), 0.3); cx.globalCompositeOperation = 'source-over'; } });
         },
         stop() { letGo(f, ME); },
         draw(c, u) {
           const fc = f.center(), r = 70 + Math.sin(this.t * 22) * 3 * u, crack = u > 0.55;
           S.glow(c, '#ff8a3d', fc.x, fc.y, 190 + u * 80, 0.5 + u * 0.4);
+          // a shell of roaring flame wraps the egg and grows fiercer as it nears hatching
+          S.fire(c, fc.x, fc.y + r * 0.7, { h: r * (2.1 + u * 0.9), w: r * 1.2, n: 7, t: this.t, seed: 2, licks: 5 });
           c.save(); c.translate(fc.x, fc.y);
-          c.fillStyle = rgba('#ffb347', 0.55 + u * 0.25); c.beginPath(); c.ellipse(0, 0, r * 0.82, r * 1.08, 0, 0, TAU); c.fill();
-          c.fillStyle = rgba('#fff2c0', 0.35 + u * 0.4); c.beginPath(); c.ellipse(-r * 0.2, -r * 0.3, r * 0.28, r * 0.4, -0.3, 0, TAU); c.fill();
-          if (crack) { c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.beginPath(); c.moveTo(-r * 0.6, -4); for (let i = 0; i < 6; i++) c.lineTo(-r * 0.6 + i * r * 0.24, (i % 2 ? -14 : 8) * (u - 0.5) * 2); c.stroke(); }
+          c.fillStyle = rgba('#c8300f', 0.9); c.beginPath(); c.ellipse(0, 0, r * 0.84, r * 1.1, 0, 0, TAU); c.fill();
+          c.fillStyle = rgba('#ff8a2a', 0.95); c.beginPath(); c.ellipse(-r * 0.05, -r * 0.04, r * 0.72, r * 0.98, 0, 0, TAU); c.fill();
+          c.fillStyle = rgba('#ffc65a', 0.75 + u * 0.2); c.beginPath(); c.ellipse(-r * 0.12, -r * 0.12, r * 0.5, r * 0.72, 0, 0, TAU); c.fill();
+          c.fillStyle = rgba('#fff2c0', 0.45 + u * 0.4); c.beginPath(); c.ellipse(-r * 0.26, -r * 0.36, r * 0.2, r * 0.32, -0.3, 0, TAU); c.fill();
+          if (crack) {
+            const k = (u - 0.55) / 0.45;
+            c.globalCompositeOperation = 'lighter'; c.strokeStyle = '#fff8e0'; c.lineWidth = 2 + k * 3; c.lineJoin = 'miter';
+            c.beginPath(); c.moveTo(-r * 0.78, -2); for (let i = 1; i <= 6; i++) c.lineTo(-r * 0.78 + i * r * 0.26, (i % 2 ? -12 : 9) * (0.5 + k));
+            c.moveTo(r * 0.02, -6); c.lineTo(r * 0.1, -r * 0.4 * k); c.lineTo(-r * 0.05, -r * 0.7 * k); c.stroke();
+            c.globalCompositeOperation = 'source-over';
+          }
           c.restore();
-          for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + this.t * 2, rr = 260 * (1 - ((this.t * 1.4 + i * 0.1) % 1)); c.fillStyle = rgba('#ffd36b', 0.7); c.fillRect(fc.x + Math.cos(a) * rr - 3, fc.y + Math.sin(a) * rr * 0.7 - 3, 6, 6); }
+          // embers spiral inward, feeding the egg
+          for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + this.t * 2, q = (this.t * 1.4 + i * 0.083) % 1, rr = 280 * (1 - q); c.fillStyle = rgba(q > 0.6 ? '#fff0b0' : '#ffb347', 0.85); c.fillRect(fc.x + Math.cos(a) * rr - 3, fc.y + Math.sin(a) * rr * 0.7 - 3, 6, 6); }
         } });
     },
   });
