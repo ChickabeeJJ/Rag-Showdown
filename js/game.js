@@ -134,6 +134,7 @@ const Game = (() => {
     Fighter.SUN = { x: W * realm.sunPos[0], y: H * realm.sunPos[1], rim: mixHex(realm.sun || '#ffe2b0', realm.top, 0.35) };
     // outlines catch the light from the sun's side (aimed from a fighter at mid-stage)
     if (typeof PixelPipe !== 'undefined') PixelPipe.setLight(realm.sunPos[0] - 0.5, Math.min(realm.sunPos[1] - 0.62, -0.25), Fighter.SUN.rim);
+    if (typeof PixelPipe !== 'undefined' && PixelPipe.setEnv && typeof lightingOf !== 'undefined') PixelPipe.setEnv(lightingOf(realm));
     amb.setRealm(realm, view);
     Sfx.setRealm(realmIdx);
     hooks.onRealm && hooks.onRealm(realmIdx);

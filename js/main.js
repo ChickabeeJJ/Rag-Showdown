@@ -93,9 +93,22 @@
 
   /* ------------------------------------------------------------- loop */
   let last = performance.now();
+  // frame-rate watch for automatic quality: averaged frame time over live fights only (menus and
+  // pauses don't count), a 6 s settle after any change, and a step down after 5 s well under target
+  let ema = 1 / 60, slow = 0, settle = 6;
+  function watchPerf(raw) {
+    if (UI.screen !== null || UI.modalOpen() || Game.state !== 'play' || Game.paused || raw > 0.25) { slow = 0; return; }
+    ema += (raw - ema) * 0.05;
+    if (settle > 0) { settle -= raw; return; }
+    const q = Save.data.settings.gfx, limit = q === 'high' ? 1 / 42 : q === 'medium' ? 1 / 30 : 0;
+    slow = limit && ema > limit ? slow + raw : 0;
+    if (slow > 5) { slow = 0; settle = 6; ema = 1 / 60; UI.lowerGfx(); }
+  }
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const raw = (now - last) / 1000;
+    const dt = Math.min(0.05, raw);
     last = now;
+    watchPerf(raw);
     Game.update(dt);
     Game.render();
     UI.tick();

@@ -128,12 +128,29 @@ class Island {
     const cap = Math.max(3, Math.round(tp * st.cap));
     const half = iw / 2;
 
-    // --- body: neat stepped blocky sanctuary stonework (clean ashlar courses, crisp bevels, zero messy static)
+    // --- body: lit stone masonry. Every brick is its own stone: a sun-facing bevel, a turned-away
+    // edge, fine grain and soft mottling, the odd chipped corner. Light comes from the realm's sun
+    // (warm on the lit side, cool in shade); mortar seams, the space under every overhang and the
+    // underside fall into soft ambient occlusion; moss gathers in the seams near the top and on the
+    // shaded side; the grass above bounces a little green light onto the stone just below it.
+    const M = st.m;
+    const sunR = (realm.sunPos ? realm.sunPos[0] : 0.3) >= 0.5 ? 1 : -1;
+    const n2 = (x, y, s) => {
+      const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+      const a = h1(i + j * 157, s), b = h1(i + 1 + j * 157, s), c = h1(i + (j + 1) * 157, s), d = h1(i + 1 + (j + 1) * 157, s);
+      return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy;
+    };
+    // ordered-dither each channel onto 1/28 steps: smooth light, still crisp pixels
+    const out = (X, Y, r, g, b) => {
+      const d = dz(X, Y) - 0.5, q = v => Math.max(0, Math.min(255, Math.round(Math.round(v * 28 + d * 0.9) / 28 * 255)));
+      buf[Y * W + X] = (255 << 24 | q(b) << 16 | q(g) << 8 | q(r)) >>> 0;
+    };
     const courseH = Math.max(5, Math.round(tp * 0.5));
     const blockW = Math.max(9, Math.round(tp * 0.85));
+    const nRows = rows.length;
     for (let py = 0; py < ih; py++) {
       const ly = (py + 0.5) * ap, r = Math.floor(ly / t);
-      if (r >= rows.length) continue;
+      if (r >= nRows) continue;
       const [a, b] = rows[r], next = rows[r + 1], prev = rows[r - 1];
       const dt = Math.floor(py - r * tp), db = Math.floor((r + 1) * tp - py - 0.5);
       const course = Math.floor(py / courseH);
@@ -152,34 +169,80 @@ class Island {
         if (colTop[X] < 0) colTop[X] = Y;
         colBot[X] = Y;
 
-        // neat ashlar block coordinates
-        const bx = (px + stagger) % blockW;
+        const bx = (px + stagger) % blockW, ex = blockW - 1 - bx;
         const bi = Math.floor((px + stagger) / blockW) + course * 31;
-        const blockTone = (h1(bi, 5) - 0.5) * 0.65;
-        const side = (px + 0.5 - half) / half;
-        // clean directional shading: sunlit upper-left to cool shaded lower-right
-        let v = 1.35 + r * 0.42 + blockTone + (side > 0.15 ? (side - 0.15) * 1.15 : side < -0.5 ? -0.35 : 0);
+        const mortar = cy === 0 || bx === 0;
+        const chip = !mortar && (cy === 1 || cy === courseH - 1) && (bx === 1 || ex === 0) && h1(bi * 7 + bx + cy * 3, 8) < 0.3;
+        const depth = Y - pt;                                   // art pixels below the island's top
+        const sideK = (px + 0.5 - half) / half * sunR;          // +1 on the sun's side
+        let L;
+        if (mortar || chip) L = 0.4 + (h1(i, 9) - 0.5) * 0.05;
+        else {
+          L = 0.76 + (h1(bi, 5) - 0.5) * 0.17;
+          if (cy === 1) L += 0.15; else if (cy === courseH - 1) L -= 0.11;
+          const lit = sunR > 0 ? ex : bx - 1, away = sunR > 0 ? bx - 1 : ex;
+          if (lit === 0) L += 0.08; else if (away === 0) L -= 0.09;
+          L += (h1(i, 9) - 0.5) * 0.07 + (n2(px / 4, py / 4, 11) - 0.5) * 0.13;
+        }
+        L *= 1 + sideK * 0.1;
+        if (dl < 2) L *= sunR < 0 ? 1.16 : 0.8;
+        if (dr < 2) L *= sunR > 0 ? 1.16 : 0.8;
+        // occlusion: under the grass cap, under each overhanging tier, and toward the underside
+        let ao = 1 - 0.4 * Math.exp(-Math.max(0, depth - cap) / 3);
+        if (r > 0) ao *= 1 - 0.3 * Math.exp(-dt / 2.4);
+        ao *= 1 - 0.06 * r;
+        if (exB && db < 3) ao *= 0.74 + db * 0.06;
+        L *= ao;
+        let cr = M.stone[0] * L, cg = M.stone[1] * L, cb = M.stone[2] * L;
+        const hj = (h1(bi, 6) - 0.5) * 0.06; cr *= 1 + hj; cb *= 1 - hj;
+        // warm key light on lit stone, cool sky fill in shade
+        const wk = Math.max(0, Math.min(1, (L - 0.72) * 2.6)), ck = Math.max(0, Math.min(1, (0.7 - L) * 2));
+        cr *= 1 + wk * 0.09; cb *= 1 - wk * 0.1;
+        cr *= 1 - ck * 0.1; cg *= 1 - ck * 0.03; cb *= 1 + ck * 0.1;
+        // green bounce from the grass just above
+        if (M.bounce) { const k = 0.32 * Math.exp(-Math.max(0, depth - cap) / 5); cr *= 1 - k * 0.12; cg *= 1 + k * 0.1; cb *= 1 - k * 0.14; }
+        // moss: in the seams, near the top, a little more on the shaded side
+        if (M.moss) {
+          const m = n2(px / 7, py / 5, 13) * 0.75 + (mortar ? 0.2 : 0) + 0.4 * Math.exp(-depth / 7) + (sideK < 0 ? 0.07 : 0) - (r > 1 ? 0.12 : 0);
+          if (m > 0.78 || (mortar && m > 0.64)) {
+            const mo = h1(i, 14) < 0.22 && !mortar ? M.moss[1] : M.moss[0], k = 0.65 + 0.45 * Math.min(1.2, L / 0.76);
+            cr = mo[0] * k; cg = mo[1] * k; cb = mo[2] * k;
+          }
+        }
+        out(X, Y, cr, cg, cb);
+      }
+    }
 
-        // crisp 1px recessed mortar seams between ashlar blocks (non-black, softly shaded)
-        if (cy === 0 || bx === 0) v += 1.25;
-        else if (cy === 1 || bx === 1) v -= 0.65;        // clean sunlit bevel on top/left of each block
-
-        // clean architectural tier seams & outer corner bevels
-        if (dt === 0 && r > 0) v = 4.1;                  // crisp tier step shadow
-        else if (dt === 1 && r > 0) v -= 0.85;           // clean sunlit coping under step
-        if (dl < 2) v -= 0.85;                           // lit left edge
-        if (dr < 2) v += 0.65;                           // shaded right edge
-        if (exB && db < 2) v += 0.9;                     // neat underside bevel
-
-        const lv = Math.max(0, Math.min(ramp.length - 1.001, v)), li = Math.floor(lv);
-        buf[i] = ramp[lv - li > 0.5 + (dz(X, Y) - 0.5) * 0.35 ? li + 1 : li];
+    // --- grass cap (grassy realms): layered turf with sunlit tips, a ragged lower edge with strands
+    // hanging over the stone, and a soft contact shadow where it overhangs
+    const shadeAt = (i, f) => { const v = buf[i]; const r = (v & 255) * f, g = (v >>> 8 & 255) * f, b = (v >>> 16 & 255) * f; buf[i] = (255 << 24 | b << 16 | g << 8 | r) >>> 0; };
+    const grassy = st.lip === 'grass' && M.grass;
+    if (grassy) {
+      const Gs = M.grass;
+      for (let X = 0; X < W; X++) {
+        if (colTop[X] !== pt) continue;
+        const px = X - pl, sideK = (px + 0.5 - half) / half * sunR;
+        let d = Math.max(2, Math.round(cap * (0.8 + 0.4 * vn(px / st.lump, 1))));
+        const hang = h1(X, 41) < 0.2 ? 1 + Math.floor(h1(X, 42) * 3) : 0;
+        for (let k = 0; k < d + hang; k++) {
+          const Y = pt + k, i = Y * W + X;
+          if (!solid[i]) break;
+          const f = k / d, sp = h1(i, 43);
+          let c;
+          if (k >= d) c = Gs[0];
+          else if (k === 0) c = sideK > -0.2 && sp < 0.6 ? Gs[3] : Gs[2];
+          else if (f < 0.45) c = sp < 0.12 ? Gs[3] : sp < 0.62 ? Gs[2] : Gs[1];
+          else c = sp < 0.2 ? Gs[2] : f < 0.8 ? Gs[1] : Gs[0];
+          buf[i] = pack(c); solid[i] = 1;
+        }
+        for (let k = 0; k < 3; k++) { const i = (pt + d + hang + k) * W + X; if (solid[i] === 1) shadeAt(i, 0.62 + k * 0.12); }
       }
     }
 
     // --- top lip: tidy coping with crisp sunlit highlight edge and clean underside trim
     const lipCol = new Int16Array(W);
     for (let X = 0; X < W; X++) {
-      if (colTop[X] < 0 || colTop[X] !== pt) continue;
+      if (grassy || colTop[X] < 0 || colTop[X] !== pt) continue;
       const px = X - pl;
       let d = Math.round(cap * (0.86 + 0.28 * vn(px / st.lump, 1)));
       if (st.lip === 'snow') d += Math.round(Math.max(0, Math.sin(px * 0.55 + seed) * 1.3));
@@ -206,7 +269,15 @@ class Island {
     for (let X = 0; X < W; X++) {
       if (colTop[X] !== pt) continue;
       const r = h1(X, 31);
-      if (st.top === 'grass') {
+      if (st.top === 'grass' && grassy) {
+        // blade clusters: denser in patches, darker at the root, sunlit tips (warmest on the sun's side)
+        const Gs = M.grass, cl = vn((X - pl) / 5, 33), sideK = (X - pl + 0.5 - half) / half * sunR;
+        if (r < 0.3 + cl * 0.5) {
+          const hgt = 1 + Math.floor(h1(X, 32) * (1.5 + cl * 4));
+          for (let k = 1; k <= hgt; k++) put(X, pt - k, pack(k === hgt ? (sideK > -0.3 ? Gs[3] : Gs[2]) : k > hgt * 0.5 ? Gs[2] : Gs[1]));
+        }
+        if (r > 0.972) { const fl = M.flowers[Math.floor(h1(X, 34) * M.flowers.length)]; put(X, pt - 1, pack(Gs[1])); put(X, pt - 2, pack(Gs[1])); put(X, pt - 3, pack(fl)); }
+      } else if (st.top === 'grass') {
         if (r < 0.42) { const hgt = 1 + Math.floor(h1(X, 32) * 3); for (let k = 1; k <= hgt; k++) put(X, pt - k, k === hgt ? C.hi : C.lip); }
         if (r > 0.965) { put(X, pt - 1, C.lip); put(X, pt - 2, C.flower); }
       } else if (st.top === 'snow') {
@@ -268,7 +339,9 @@ class Island {
     const rockRaw = rgb(realm.rock), darkRaw = rgb(realm.rockDark), top = rgb(realm.top), topD = rgb(realm.topDark);
     const tint = rgb(realm.tint || realm.top), white = [255, 255, 255];
     const S = {
-      verdant: { lip: 'grass', top: 'grass', hang: 'root', flower: [255, 214, 120], hangC: [86, 158, 124], hangHi: [158, 236, 190], drip: true, rim: [94, 198, 174] },
+      verdant: { lip: 'grass', top: 'grass', hang: 'root', flower: [255, 214, 120],
+        stone: [92, 100, 96], grass: [[34, 66, 34], [60, 112, 44], [104, 160, 58], [206, 228, 112]],
+        moss: [[46, 84, 40], [82, 124, 52]], flowers: [[255, 242, 200], [255, 212, 110], [242, 162, 192]], hangC: [86, 158, 124], hangHi: [158, 236, 190], drip: true, rim: [94, 198, 174] },
       ember:   { lip: 'ash', top: 'ember', hang: 'drip', glow: [255, 148, 62], hangC: [255, 112, 48], hangHi: [255, 214, 126], rim: [238, 132, 74] },
       reef:    { lip: 'grass', top: 'coral', hang: 'kelp', flower: [255, 136, 162], hangC: [56, 176, 148], hangHi: [132, 238, 206], drip: true, rim: [78, 212, 224] },
       frost:   { lip: 'snow', top: 'snow', hang: 'icicle', hangC: [158, 212, 248], hangHi: [238, 250, 255], drip: true, lump: 5, rim: [142, 204, 248] },
@@ -284,7 +357,19 @@ class Island {
     const dark = mix(darkRaw, S.rim, 0.30);
     const lit = mix(rock, white, 0.28);
     const deepChroma = mix(dark, S.rim, 0.38);
+    // stone material: the realm's rock pulled toward a natural grey (no flat tinted tiles), scaled so a
+    // brick face at normal light lands on the rock colour; grassy realms add a turf ramp, moss and bounce
+    const grey = c => { const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return [l, l, l]; };
+    const stoneRgb = S.stone || mix(rockRaw, grey(rockRaw), 0.3);
+    const grassLip = S.lip === 'grass' && (S.top === 'grass' || S.top === 'coral');
+    const m = {
+      stone: stoneRgb.map(v => v / 255 / 0.76),
+      grass: S.grass || (grassLip ? [mix(topD, [0, 0, 0], 0.4), topD, top, mix(top, white, 0.35)] : null),
+      moss: grassLip ? (S.moss || [mix(topD, darkRaw, 0.35), mix(topD, top, 0.3)]).map(c => c.map(v => v / 255)) : null,
+      bounce: grassLip, flowers: S.flowers || [S.flower || white],
+    };
     const st = {
+      m,
       lip: S.lip, top: S.top, hang: S.hang, drip: !!S.drip,
       cap: S.lip === 'snow' ? 0.4 : S.lip === 'sand' ? 0.36 : 0.32,
       lump: S.lump || 7, speck: S.lip === 'sand' ? 0.18 : 0.12,
@@ -978,15 +1063,17 @@ class Ambience {
       c.x += c.v * dt;
       if (c.x - 260 * c.s > view.x0 + view.w) c.x = view.x0 - 260 * c.s;
     }
-    const want = r.ambientN || { lantern: 22, leaf: 26, ember: 60, snow: 110, rain: 150, mote: 70, bubble: 45, spore: 55, shard: 60, grit: 120, glimmer: 55 }[r.ambient] || 0;
+    const want = r.ambientN || { lantern: 48, leaf: 26, ember: 60, snow: 110, rain: 150, mote: 70, bubble: 45, spore: 55, shard: 60, grit: 120, glimmer: 55 }[r.ambient] || 0;
     const n = typeof FX !== 'undefined' && FX.lite ? Math.round(want * 0.45) : want;   // Performance mode: lighter weather
     if (this.parts.length > n) this.parts.length = n;
-    while (this.parts.length < n) this.parts.push(this.spawn(view, true));
-    for (const p of this.parts) {
+    while (this.parts.length < n) this.parts.push(this.spawn(view, true, this.parts.length));
+    for (let i = 0; i < this.parts.length; i++) {
+      const p = this.parts[i];
       p.t += dt;
       p.x += p.vx * dt; p.y += p.vy * dt;
-      if (r.ambient === 'leaf' || r.ambient === 'snow') p.x += Math.sin(p.t * p.f + p.ph) * (r.ambient === 'snow' ? 9 : 22) * dt;
-      if (p.y > view.y0 + view.h + 20 || p.y < view.y0 - 40 || p.x > view.x0 + view.w + 40 || p.x < view.x0 - 60) Object.assign(p, this.spawn(view, false));
+      if (p.k === 'leaf' || p.k === 'snow') p.x += Math.sin(p.t * p.f + p.ph) * (p.k === 'snow' ? 9 : 22) * dt;
+      else if (p.k === 'pollen') { p.x += Math.sin(p.t * p.f + p.ph) * 6 * dt; p.y += Math.cos(p.t * p.f * 0.7 + p.ph) * 4 * dt; }
+      if (p.y > view.y0 + view.h + 20 || p.y < view.y0 - 40 || p.x > view.x0 + view.w + 40 || p.x < view.x0 - 60) Object.assign(p, this.spawn(view, false, i));
     }
     if (r.flashes) {
       this.flash = Math.max(0, this.flash - dt * 3);
@@ -1003,12 +1090,16 @@ class Ambience {
     }
   }
 
-  spawn(view, anywhere) {
-    const r = this.realm.ambient;
+  spawn(view, anywhere, idx = 0) {
+    // the Lantern Grove mixes three: rising paper lanterns, drifting pollen and dust, a few falling leaves
+    let r = this.realm.ambient;
+    if (r === 'lantern') r = idx % 24 < 11 ? 'lantern' : idx % 6 === 0 ? 'leaf' : 'pollen';
     const x = rand(view.x0 - 40, view.x0 + view.w);
     const top = view.y0 - 20, bot = view.y0 + view.h + 10;
     const p = { x, y: anywhere ? rand(top, bot) : top, t: 0, f: rand(0.8, 2), ph: rand(0, 6), s: rand(0.6, 1.4), rot: rand(0, 6) };
+    p.k = r;
     if (r === 'leaf') { p.vx = rand(20, 60); p.vy = rand(30, 60); }
+    else if (r === 'pollen') { p.y = anywhere ? rand(top, bot) : rand(top, bot); p.x = anywhere ? x : view.x0 - 30; p.vx = rand(4, 14); p.vy = rand(-5, 3); }
     else if (r === 'snow') { p.vx = 6 + p.s * 6; p.vy = 26 + p.s * 42; }   // nearer (bigger) flakes fall faster: reads as depth, not noise
     else if (r === 'rain') { p.vx = -180; p.vy = rand(900, 1200); }
     else if (r === 'grit') { p.x = anywhere ? x : view.x0 - 50; p.y = rand(top, bot); p.vx = rand(260, 520); p.vy = rand(-20, 30); }   // wind-blown sand
@@ -1089,8 +1180,24 @@ class Ambience {
         if (tw > 0.85 && p.s > 1) { px(x - 2 * u, y, 1, 1, '#ffd070'); px(x + 2 * u, y, 1, 1, '#ffd070'); px(x, y - 2 * u, 1, 1, '#ffd070'); px(x, y + 2 * u, 1, 1, '#ffd070'); }
       }
     } else if (kind === 'lantern') {
-      // paper spirit lanterns drifting upward: a 3x4 body, dark caps, a lit core
+      // paper spirit lanterns drifting upward: a 3x4 body, dark caps, a lit core; between them slow
+      // pollen and dust motes catch the low sun, and the odd leaf tumbles past
       for (const p of this.parts) {
+        if (p.k === 'pollen') {
+          const tw = 0.5 + 0.5 * Math.sin(p.t * 1.7 + p.ph), x = q(p.x), y = q(p.y);
+          if (p.s > 1.1) { ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, '#ffe7a0', p.x, p.y, 7 * p.s, 0.18 * tw); ctx.globalCompositeOperation = 'source-over'; }
+          px(x, y, 1, 1, p.s > 1 ? `rgba(255,240,190,${0.45 + 0.45 * tw})` : `rgba(226,236,200,${0.3 + 0.3 * tw})`);
+          continue;
+        }
+        if (p.k === 'leaf') {
+          const f = Math.floor((p.rot + p.t * p.f) * 2.5) & 3, c = p.s > 1 ? '#6f9a3e' : '#8fb04c', d = p.s > 1 ? '#3f6a2c' : '#557a34';
+          const x = q(p.x), y = q(p.y);
+          if (f === 0) { px(x - u, y, 3, 1, c); px(x, y + u, 2, 1, d); }
+          else if (f === 1) { px(x - u, y - u, 2, 1, c); px(x, y, 2, 1, d); }
+          else if (f === 2) { px(x, y - u, 1, 3, d); }
+          else { px(x, y - u, 2, 1, c); px(x - u, y, 2, 1, d); }
+          continue;
+        }
         const x = q(p.x + Math.sin(p.t * p.f + p.ph) * 10), y = q(p.y), big = p.s > 1;
         ctx.globalCompositeOperation = 'lighter';
         Glow.draw(ctx, '#ffb45a', x, y, 22 * p.s, 0.35 + Math.sin(p.t * 3 + p.ph) * 0.08);

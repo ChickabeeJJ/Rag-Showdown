@@ -867,10 +867,13 @@ const UI = (() => {
 
   function openSettings(fromPause) {
     const st = Save.data.settings;
-    const rows = [['sfx', 'SOUND'], ['music', 'MUSIC'], ['shake', 'SCREEN SHAKE'], ['numbers', 'DAMAGE NUMBERS'], ['shaders', 'CINEMATIC SHADERS'], ['perf', 'PERFORMANCE MODE']];
+    const rows = [['sfx', 'SOUND'], ['music', 'MUSIC'], ['shake', 'SCREEN SHAKE'], ['numbers', 'DAMAGE NUMBERS']];
+    const GFX = [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']];
     modal(`
       <h2>SETTINGS</h2>
       <div class="toggles">${rows.map(([k, label]) => `<button class="toggle${st[k] ? ' on' : ''}" data-k="${k}">${label}<span class="sw"></span></button>`).join('')}</div>
+      <div class="gfx-row"><span>GRAPHICS</span><nav class="seg gfx-seg">${GFX.map(([k, l]) => `<button data-gfx="${k}" class="${st.gfx === k ? 'active' : ''}">${l}</button>`).join('')}</nav></div>
+      <p class="fine center gfx-note">${{ low: 'Flat lighting, lighter weather. Best for older phones.', medium: 'Cinematic light, shadows, fog and grade.', high: 'Adds bloom, god rays, light spill and lens effects.' }[st.gfx]}</p>
       ${document.body.classList.contains('touch') ? '' : `<div class="keys">
         <span><kbd>${key('KeyA')}</kbd><kbd>${key('KeyD')}</kbd></span><span>Move, <kbd>${key('KeyS')}</kbd> to drop through</span>
         <span><kbd>${key('KeyW')}</kbd><kbd>SPACE</kbd></span><span>Jump, again in the air</span>
@@ -890,6 +893,10 @@ const UI = (() => {
         st[k] = !st[k];
         t.classList.toggle('on', st[k]);
         applySettings(); Save.save(); refreshMuteBtn(); Sfx.click();
+      });
+      s.querySelectorAll('[data-gfx]').forEach(b => b.onclick = () => {
+        if (st.gfx === b.dataset.gfx) return;
+        st.gfx = b.dataset.gfx; applySettings(); Save.save(); Sfx.click(); openSettings(fromPause);
       });
       s.querySelector('#setBack').onclick = () => { Sfx.click(); fromPause ? openPause() : closeModal(); };
       s.querySelector('#setReset').onclick = () => confirmReset(fromPause);
@@ -923,10 +930,22 @@ const UI = (() => {
     Sfx.setSfx(st.sfx); Sfx.setMusic(st.music);
     // Cinematic shaders: rim light, depth, bloom, grade and vignette in the final pass (off by default).
     // Performance mode: no bloom, fewer particles and weather, a 1x overlay canvas.
-    if (typeof PixelPipe !== 'undefined') { PixelPipe.cinematic = st.shaders === true; PixelPipe.bloom = !st.perf; }
+    // Graphics quality: LOW = flat light, lighter weather and a 1x overlay; MEDIUM = the cinematic
+    // pass (light, shadow, fog, grade); HIGH adds bloom, god rays, light spill and lens effects
+    const q = st.gfx || 'medium';
+    st.shaders = q !== 'low'; st.perf = q === 'low';
+    if (typeof PixelPipe !== 'undefined') { PixelPipe.cinematic = st.shaders; PixelPipe.bloom = q === 'high'; }
     if (typeof FX !== 'undefined') FX.lite = !!st.perf;
     document.body.classList.toggle('lite', !!st.perf);
     if (applySettings.perf !== !!st.perf) { const first = applySettings.perf === undefined; applySettings.perf = !!st.perf; if (!first) Game.resize(); }
+  }
+
+  // automatic quality: if a fight runs well under frame rate for a few seconds, step graphics down once
+  function lowerGfx() {
+    const st = Save.data.settings, next = { high: 'medium', medium: 'low' }[st.gfx];
+    if (!next) return;
+    st.gfx = next; applySettings(); Save.save();
+    toast(`GRAPHICS SET TO ${next.toUpperCase()} FOR SMOOTHER PLAY`);
   }
 
   function openPause() {
@@ -1995,7 +2014,7 @@ const UI = (() => {
 
   return {
     netVisibility, applySettings, openSettings,
-    init, tick, show, openPause, resume, toast, checkRotate, applyUiScale, modalOpen, closeModal, startStage,
+    init, tick, show, openPause, lowerGfx, resume, toast, checkRotate, applyUiScale, modalOpen, closeModal, startStage,
     get screen() { return current; },
   };
 })();

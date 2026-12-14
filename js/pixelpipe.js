@@ -37,9 +37,10 @@ const PixelPipe = (() => {
 
   let P = 2, bw = 0, bh = 0;
   let scene, sctx, act, actx, glow, gctx, split;
-  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, uCine = null, uTime = null, uDim = null, uBloom = null, uImpact = null, uSun = null, uPlate = null, plate = false, ok = false;
+  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, uCine = null, uTime = null, uDim = null, uBloom = null, uImpact = null, uSun = null, uEnv = null, uFog = null, uPlate = null, plate = false, ok = false;
   let sun = [0.75, 0.75], impact = 0;
   let light = [0.45, 0.89], rim = [1, 0.85, 0.65];
+  let env = [1, 0.2, 1, 1], fog = [0.7, 0.75, 0.8];
   let outline = true, cine = true, bloom = true, dpr = 1, mounted = false, texW = 0, texH = 0;
   const DIM = 0.92;                       // the backdrop always sits a touch darker than the fight
 
@@ -111,6 +112,10 @@ uniform vec2 uLight;
 uniform vec3 uRim;
 uniform float uCine, uTime, uDim, uBloom, uImpact, uPlate;
 uniform vec2 uSun;
+// lighting environment (time of day): x god-ray strength, y fog density, z sun warmth in the grade,
+// w local light spill from emissive effects onto the world
+uniform vec4 uEnv;
+uniform vec3 uFog;
 float bayer(vec2 p) {
   vec2 q = mod(floor(p), 4.0);
   float x = q.x, y = q.y;
@@ -161,7 +166,7 @@ void main() {
     col = vec3(S(uv + off).r, S(uv).g, S(uv - off).b) * uDim;
     // atmosphere: a realm-tinted mist rising out of the abyss at the bottom of the frame
     float mist = smoothstep(0.34, 0.0, uv.y);
-    if (uPlate < 0.5) col = mix(col, uRim * 0.42 + vec3(0.04, 0.05, 0.09), mist * 0.2);
+    if (uPlate < 0.5) col = mix(col, uFog * 0.5 + vec3(0.03, 0.04, 0.07), mist * uEnv.y);
   } else col = S(uv) * uDim;
   vec4 a = A(px);
   bool so = solid(a, px);
@@ -180,6 +185,9 @@ void main() {
     float sh = max(A(px + uLight * 3.0).a, A(px + uLight * 5.0).a * 0.6);
     col *= 1.0 - min(0.32, occ * 0.03 + sh * 0.18);
   }
+  // emissive light: spells, orbs and lanterns light the stone, grass and sky around them (multiplied
+  // by the surface's own colour, so it reads as light falling on it rather than a glow on top)
+  if (hi && !so) col += (b2 * 0.2 + b3 * 0.22) * (col * 1.3 + 0.02) * uEnv.w;
   // ------------------------------------------------------------------ actors
   if (so) {
     col = a.rgb / max(a.a, 0.001);
@@ -202,7 +210,9 @@ void main() {
       // settles every body into the realm's palette
       if (hi) {
         vec3 env = S(uv + t * vec2(0.0, -16.0)) * 0.55 + S(uv + t * vec2(0.0, 18.0)) * 0.45;
-        col = mix(col, col * (0.6 + env * 0.85), 0.16);
+        // pale bodies keep their own white: the bounce fades out as a pixel gets brighter and greyer
+        float pale = smoothstep(0.55, 0.9, luma(col)) * (1.0 - smoothstep(0.04, 0.2, max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))));
+        col = mix(col, col * (0.6 + env * 0.85), 0.16 * (1.0 - pale * 0.8));
       }
     }
   } else {
@@ -265,7 +275,7 @@ void main() {
         ray += br * decay;
         decay *= 0.86;
       }
-      col += uRim * ray * 0.07 * fall;
+      col += uRim * ray * 0.07 * fall * uEnv.x;
     }
     // lens flare: when the sun itself is in frame and nothing stands in front of it, a soft
     // halo blooms round it and three ghosts line up through the centre of the frame
@@ -291,7 +301,7 @@ void main() {
   col = mix(vec3(l), col, 1.1 + 0.1 * smoothstep(0.12, 0.55, l) * (1.0 - smoothstep(0.75, 0.95, l)));
   // split tone: shadows lean cool and violet, highlights take the realm's sun colour
   float shd = (1.0 - l) * (1.0 - l);
-  col += vec3(-0.022, 0.004, 0.045) * shd + (uRim - vec3(0.8)) * 0.06 * l * l;
+  col += vec3(-0.022, 0.004, 0.045) * shd + (uRim - vec3(0.8)) * 0.06 * uEnv.z * l * l;
   // a soft toe lifts pure black a hair (film never quite reaches it), then a filmic S-curve
   col = clamp(col, 0.0, 1.0);
   col = col * 0.98 + 0.006;
@@ -338,6 +348,7 @@ void main() {
       uCine = gl.getUniformLocation(prog, 'uCine'); uTime = gl.getUniformLocation(prog, 'uTime');
       uDim = gl.getUniformLocation(prog, 'uDim'); uBloom = gl.getUniformLocation(prog, 'uBloom'); uPlate = gl.getUniformLocation(prog, 'uPlate');
       uImpact = gl.getUniformLocation(prog, 'uImpact'); uSun = gl.getUniformLocation(prog, 'uSun');
+      uEnv = gl.getUniformLocation(prog, 'uEnv'); uFog = gl.getUniformLocation(prog, 'uFog');
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       ok = true;
@@ -390,6 +401,7 @@ void main() {
       gl.uniform1f(uCine, cine ? 1 : 0); gl.uniform1f(uBloom, bloom ? 1 : 0); gl.uniform1f(uDim, plate ? 1 : DIM); gl.uniform1f(uPlate, plate ? 1 : 0);
       gl.uniform1f(uTime, (performance.now() / 1000) % 1000);
       gl.uniform1f(uImpact, impact); gl.uniform2f(uSun, sun[0], sun[1]);
+      gl.uniform4f(uEnv, env[0], env[1], env[2], env[3]); gl.uniform3f(uFog, fog[0], fog[1], fog[2]);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (mounted) { showGL(true); dst.clearRect(0, 0, dst.canvas.width, dst.canvas.height); }
       else dst.drawImage(glc, 0, 0, bw * P, bh * P);
@@ -432,6 +444,13 @@ void main() {
     setSun(x, y) { sun = [x, 1 - y]; },
     // where the realm's light comes from (a screen direction, y down) and its colour: the lit
     // side of every outline picks it up
+    // the realm's lighting environment (see LIGHTING in realms.js): god rays, fog, grade warmth,
+    // emissive spill, and the fog colour
+    setEnv(e) {
+      if (!e) return;
+      env = [e.rays ?? 1, e.fog ?? 0.2, e.warm ?? 1, e.spill ?? 1];
+      if (e.fogCol) { const n = parseInt(e.fogCol.slice(1, 7), 16); fog = [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+    },
     setLight(dx, dy, hex) {
       const l = Math.hypot(dx, dy) || 1;
       light = [dx / l, -dy / l];   // GL's y points up

@@ -4,13 +4,34 @@
    the endless-mode wave generator.
    ========================================================================= */
 
+/* Lighting environments (time of day) for the final shader pass. A realm names one with `light`
+   (and may override any field); the renderer reads them through lightingOf(). Adding a new time
+   of day is just a new entry here.
+     rays   god-ray strength through the sky and tree gaps
+     fog    density of the low atmospheric haze at the bottom of the frame
+     warm   how far the sun's colour tints highlights in the grade (kept low so whites stay white)
+     spill  how strongly emissive effects (spells, orbs, lanterns) light the world around them
+     fogCol haze colour (defaults to the realm's own fog colour) */
+const LIGHTING = {
+  sunset: { rays: 0.95, fog: 0.22, warm: 0.75, spill: 1, fogCol: '#b7b2c6' },
+  day:    { rays: 0.7, fog: 0.18, warm: 0.6, spill: 0.8 },
+  dusk:   { rays: 0.55, fog: 0.24, warm: 0.7, spill: 1.15 },
+  night:  { rays: 0.3, fog: 0.26, warm: 0.4, spill: 1.35 },
+  under:  { rays: 0.85, fog: 0.3, warm: 0.5, spill: 1.1 },
+};
+function lightingOf(realm) {
+  const L = realm.light;
+  const base = LIGHTING[typeof L === 'string' ? L : (L && L.preset) || 'day'] || LIGHTING.day;
+  return Object.assign({ fogCol: realm.fog }, base, typeof L === 'object' ? L : null);
+}
+
 const REALMS = [
   {
     id: 'verdant', name: 'Lantern Grove', element: 'nature', decor: 'spirit',
     sky: ['#1e2a4a', '#4a5f8a', '#e7b98a'], sun: '#ffe2b0', sunPos: [0.78, 0.22], showSun: true,
     hills: ['#3f6b6a', '#2b4d55', '#1b3340'], fog: '#b9d8c8',
     top: '#7fd39a', topDark: '#3f9a74', rock: '#5a787c', rockDark: '#3f5c64',
-    ambient: 'lantern', tint: '#ffcf7a',
+    ambient: 'lantern', tint: '#ffcf7a', light: 'sunset',
     boss: { name: 'Old Mossback', title: 'Warden of the Lanterns' },
   },
   {
@@ -18,7 +39,7 @@ const REALMS = [
     sky: ['#1a0a14', '#6b1f2a', '#e8743a'], sun: '#ffd08a', sunPos: [0.3, 0.34], glowTop: true,
     hills: ['#7a2a2a', '#4d1a22', '#2a0e16'], fog: '#ff7a4a',
     top: '#b85438', topDark: '#873624', rock: '#7c463c', rockDark: '#592e2a',
-    ambient: 'ember', tint: '#ff8a3d',
+    ambient: 'ember', tint: '#ff8a3d', light: { preset: 'dusk', warm: 0.9 },
     boss: { name: 'The Ash Matron', title: 'Mother of Cinders' },
   },
   {
@@ -26,7 +47,7 @@ const REALMS = [
     sky: ['#06243a', '#13587a', '#5fc1c9'], sun: '#dffcff', sunPos: [0.7, 0.16],
     hills: ['#2a7f8f', '#175a6d', '#0c3a4d'], fog: '#9ce6e6',
     top: '#9ee8d8', topDark: '#4fb8aa', rock: '#3a7e8f', rockDark: '#265c6e',
-    ambient: 'bubble', tint: '#7cc8ff',
+    ambient: 'bubble', tint: '#7cc8ff', light: 'under',
     boss: { name: 'Brinejaw', title: 'Keeper of the Drowned Bells' },
   },
   {
@@ -42,7 +63,7 @@ const REALMS = [
     sky: ['#0c0d22', '#262a5c', '#5a4f96'], sun: '#d7d2ff', sunPos: [0.32, 0.14], flashes: true,
     hills: ['#3d3f7a', '#282a55', '#181938'], fog: '#8078c4',
     top: '#9a8fe8', topDark: '#6158b8', rock: '#585699', rockDark: '#3f3d78',
-    ambient: 'rain', tint: '#fff27a',
+    ambient: 'rain', tint: '#fff27a', light: 'dusk',
     boss: { name: 'Skyrender', title: 'Lord of the Roost' },
   },
   {
@@ -50,7 +71,7 @@ const REALMS = [
     sky: ['#12180f', '#3a4a22', '#8fa04a'], sun: '#e9ff9e', sunPos: [0.3, 0.22],
     hills: ['#4a5f2a', '#30421c', '#1c2a10'], fog: '#b8d070',
     top: '#94c44a', topDark: '#5f8f28', rock: '#5e6b46', rockDark: '#424e30',
-    ambient: 'spore', tint: '#a6e35b',
+    ambient: 'spore', tint: '#a6e35b', light: 'dusk',
     boss: { name: 'Rotmother', title: 'Queen of the Fen' },
   },
   {
@@ -58,7 +79,7 @@ const REALMS = [
     sky: ['#030208', '#160a2a', '#3a1a5c'], sun: '#e0b8ff', sunPos: [0.62, 0.26], glowTop: true,
     hills: ['#26163f', '#180e2c', '#0d0718'], fog: '#4f2580',
     top: '#c49bff', topDark: '#7a48cc', rock: '#5a4288', rockDark: '#3e2c66',
-    ambient: 'mote', tint: '#c08bff',
+    ambient: 'mote', tint: '#c08bff', light: 'night',
     boss: { name: 'The Pale Shepherd', title: 'Herder of Lost Souls' },
   },
   {
@@ -66,7 +87,7 @@ const REALMS = [
     sky: ['#06141f', '#0f3a4a', '#2f7f88'], sun: '#c9fff7', sunPos: [0.7, 0.2],
     hills: ['#225f6a', '#16414c', '#0b2a32'], fog: '#6fd6cc',
     top: '#a8f5ec', topDark: '#52c2b6', rock: '#3c7885', rockDark: '#275866',
-    ambient: 'shard', tint: '#9ff0e8',
+    ambient: 'shard', tint: '#9ff0e8', light: 'night',
     boss: { name: 'The Gem Colossus', title: 'Heart of the Deeps' },
   },
   {

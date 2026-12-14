@@ -1519,6 +1519,9 @@ body.touch .sheet.loadout .lo-slots { grid-template-columns: repeat(3, 66px); ga
 .toggle .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: #c9c3dd; transition: transform 0.12s; }
 .toggle.on .sw { background: var(--hot); }
 .toggle.on .sw::after { transform: translateX(20px); background: #fff; }
+.gfx-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 2px 0; font-family: var(--display); font-weight: 800; font-size: 12px; letter-spacing: 0.08em; }
+.gfx-seg { flex: none; }
+.gfx-note { margin: -4px 0 0; }
 .keys { display: grid; grid-template-columns: max-content max-content; width: fit-content; max-width: 100%; margin-inline: auto; gap: 6px 12px; align-items: center; font-size: 14px; font-weight: 500; color: var(--muted); }
 .keys > span:nth-child(odd) { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
 .pause-stack { display: flex; flex-direction: column; gap: 9px; width: min(300px, 100%); margin: 0 auto; }
