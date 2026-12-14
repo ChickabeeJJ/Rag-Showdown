@@ -1295,6 +1295,7 @@ const UI = (() => {
     // the cheaper spell cost, ghosted on the gauge so you can read "can I afford it?"
     set('weave', h.weave > 0 ? 1 : 0, w => { $('weaveTag').classList.toggle('hidden', !w); $('console').classList.toggle('woven', !!w); $('spiritMeter').classList.toggle('woven', !!w); document.querySelector('.abilities').classList.toggle('woven', !!w); });
     set('frenzy', h.frenzy ? 1 : 0, f => $('spiritMeter').classList.toggle('frenzy', !!f));
+    set('silence', h.silence ? 1 : 0, v => document.body.classList.toggle('silenced', !!v));   // the Tollkeeper's ring seals spells and the Unleash
     for (const i of [1, 2]) {
       const m = h.moves[i]; if (!m) continue;
       const poor = m.cost > 0 && (h.energy || 0) < m.cost - 0.01;

@@ -257,8 +257,12 @@ const Sfx = (() => {
   function beat(accent) { if (!ensure()) return; tone(accent ? 120 : 95, 0.14, 'sine', accent ? 0.2 : 0.12, 0.45); noise(0.04, accent ? 0.05 : 0.03, 7000, 'highpass', 1); }
   // crisp UI / upgrade celebration chime
   function upgrade() { if (!ensure()) return; [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.24, 'triangle', 0.12, 1.01, i * 0.045)); noise(0.12, 0.08, 2800, 'bandpass', 2); }
+  // a deep temple bell (the Tollkeeper): a low hum with inharmonic partials and a long tail
+  function bell(big = 1) { if (!ensure()) return; for (const [f, a, d] of [[146.8, 0.2, 2.2], [296.6, 0.09, 1.6], [466.2, 0.07, 1.2], [587.3, 0.05, 0.9], [941.6, 0.035, 0.6]]) tone(f, d * big, 'sine', a * big, 0.995); noise(0.05, 0.08 * big, 1800, 'bandpass', 2); }
+  // iron links rattling out (the Chain Reaver)
+  function chain() { if (!ensure()) return; for (let i = 0; i < 4; i++) tone(1800 + i * 330, 0.05, 'square', 0.025, 0.9, i * 0.035); noise(0.18, 0.06, 4200, 'highpass', 1); }
   return {
-    beat, note, chord, upgrade, ensure, swing, cast, impact, dash, count, whoosh, splash, rumble, shield, heal, blink, charge, rift, thorns, freeze,
+    bell, chain, beat, note, chord, upgrade, ensure, swing, cast, impact, dash, count, whoosh, splash, rumble, shield, heal, blink, charge, rift, thorns, freeze,
     telegraph, portal, ringout, swap, thud, zap, boom, hurt, kill, jump, pickup, beam, thunder, click,
     win, lose, unlock, frenzy, denied, setRealm, setSfx, setMusic, setMusicPaused, setPlatformMute, setAdMuted, suspend,
     get platformMuted() { return platformMuted; },

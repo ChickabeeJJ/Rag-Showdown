@@ -190,7 +190,9 @@ const BOSS_ARENA = { name: 'Broken Altar', isl: [[560, 705, 440], [1040, 720, 44
    warden  Mirror Bulwark  its shield throws your shots back, and it bashes you toward the edge
    shaman  Soul Binder     soul-links two packmates (it takes half their pain) and raises the fallen
    mite    Rift Mite       rushes in and lights a fuse; hit it away and it blows up its own side
-   flyer   Skyfang         hovers out of reach and dives along a telegraphed line; knock it down */
+   flyer   Skyfang         hovers out of reach and dives along a telegraphed line; knock it down
+   reaver  Chain Reaver    hooks you along a locked line, reels you in and flings you at the drop; zips across gaps
+   toller  Tollkeeper      its bell's ring silences your spells if it catches you on the ground; strike the bell from behind */
 const ENEMY_TYPES = {
   // the Hollow Host. Every role has one rule that changes how you fight it (see FOE_RULES).
   grunt:   { hp: 0.9, dmg: 1, cd: 1, scale: 1, weight: 1, speed: 270, label: 'Husk' },
@@ -201,6 +203,8 @@ const ENEMY_TYPES = {
   shaman:  { hp: 0.95, dmg: 0.8, cd: 1.1, scale: 0.98, weight: 0.85, speed: 220, label: 'Soul Binder' },
   mite:    { hp: 0.34, dmg: 1, cd: 1, scale: 0.62, weight: 0.55, speed: 335, label: 'Rift Mite' },
   flyer:   { hp: 0.58, dmg: 1, cd: 1, scale: 0.86, weight: 0.7, speed: 295, label: 'Skyfang' },
+  reaver:  { hp: 1.0, dmg: 1.05, cd: 1, scale: 1.08, weight: 1.15, speed: 250, label: 'Chain Reaver' },
+  toller:  { hp: 1.35, dmg: 0.95, cd: 1.1, scale: 1.12, weight: 1.7, speed: 180, label: 'Tollkeeper' },
   boss:    { hp: 1, dmg: 1, cd: 1.25, scale: 1.75, weight: 3.2, speed: 200, label: 'Great Spirit' },
   rival:   { hp: 1, dmg: 1, cd: 1, scale: 1.05, weight: 1, speed: 380, label: 'Rival Tamer' },   // Arena opponent: built like a player
 };
@@ -214,11 +218,13 @@ const FOE_TIPS = {
   shaman: 'Soul-links its pack and takes their pain. Kill it first',
   mite: 'Lights its fuse up close. Hit it away and it blows up its friends',
   flyer: 'Dives from the sky. Sidestep the red line, then knock it down',
+  reaver: 'Its hook reels you in and flings you at the drop. Step off the red line, Ward it, or Step to slip free',
+  toller: 'Its bell silences your spells. Jump the ring, and strike the bell on its back',
 };
 // the one rule per role, as shown on the bestiary sheet
 const FOE_RULES = {
   grunt: 'Pack Frenzy', caster: 'Hex Sigils', brute: 'Stone Fists + Shockwave', stalker: 'Veil',
-  warden: 'Mirror Shield + Bash', shaman: 'Soul Link + Raise', mite: 'Fuse', flyer: 'Dive',
+  warden: 'Mirror Shield + Bash', shaman: 'Soul Link + Raise', mite: 'Fuse', flyer: 'Dive', reaver: 'Chain Hook', toller: 'Toll + Silence',
 };
 
 /* Stage goals. Every campaign stage has one; the stage card and the HUD show it. */
@@ -241,6 +247,7 @@ const CHAMPION_NAMES = {
   grunt: ['Gnashfang', 'the Hollow Captain'], brute: ['Gravehorn', 'the Unmoving'], caster: ['Hexwhisper', 'the Far Voice'],
   stalker: ['Nightfang', 'the Unseen'], warden: ['Ironveil', 'the Wall'], shaman: ['Old Smoke', 'the Mender'],
   mite: ['Tick', 'the Lit Fuse'], flyer: ['Galeclaw', 'the Stooping Wind'],
+  reaver: ['Gallowmaw', 'the Hanging Chain'], toller: ['Old Bronze', 'the Last Toll'],
 };
 
 /* stat curve shared by campaign and endless; d runs 0..1 (and past 1 in endless) */
@@ -268,6 +275,9 @@ function rollType(rng, r, s) {
   if (r >= 2 || (r >= 1 && s >= 2)) opts.push('warden');
   if (r >= 2) opts.push('caster', 'brute', 'shaman');
   if (r >= 4) opts.push('stalker', 'warden');
+  if (r >= 2 || (r >= 1 && s >= 3)) opts.push('reaver');
+  if (r >= 3) opts.push('toller', 'reaver');
+  if (r >= 5) opts.push('toller');
   return opts[Math.floor(rng() * opts.length)];
 }
 
@@ -293,12 +303,14 @@ function capElements(wave) {
 // Everywhere: one Shaman and one Bulwark per wave (two shield-wall foes behind one healer is a slog).
 const TOUGH_REALMS = { lightning: 1, void: 1 };
 function capRoles(wave, realm) {
-  let brutes = 0, casters = 0, shamans = 0, wardens = 0, flyers = 0, mites = 0;
+  let brutes = 0, casters = 0, shamans = 0, wardens = 0, flyers = 0, mites = 0, reavers = 0, tollers = 0;
   const tough = TOUGH_REALMS[realm.element];
   for (const spec of wave) {
     if (spec.type === 'shaman' && (++shamans > 1 || wave.length < 2)) spec.type = 'caster';
     if (spec.type === 'warden' && ++wardens > 1) spec.type = 'grunt';
     if (spec.type === 'flyer' && ++flyers > 2) spec.type = 'grunt';
+    if (spec.type === 'reaver' && ++reavers > 1) spec.type = 'grunt';
+    if (spec.type === 'toller' && ++tollers > 1) spec.type = 'grunt';
     if (spec.type === 'mite' && ++mites > 2) spec.type = 'grunt';
     if (spec.champion && spec.type === 'mite') spec.type = 'grunt';
     if (tough && spec.type === 'brute' && ++brutes > 1) spec.type = 'grunt';
@@ -370,7 +382,7 @@ function buildStage(r, s) {
   if (goal === 'hunt') {
     // a scouting pack, then the Champion: an Elite of a role the realm has unlocked, with an affix from realm 3 on
     const pack = Array.from({ length: Math.max(2, Math.min(3, total - 3)) }, foe);
-    const roles = ['brute', 'stalker', 'warden', 'caster', 'flyer', 'grunt'].filter(t => r >= 1 || t === 'brute' || t === 'grunt');
+    const roles = ['brute', 'stalker', 'warden', 'caster', 'flyer', 'reaver', 'toller', 'grunt'].filter(t => r >= 1 || t === 'brute' || t === 'grunt');
     const ct = roles[(r + s) % roles.length], [cn, ctl] = CHAMPION_NAMES[ct];
     const champ = Object.assign(foe(), { type: ct, element: realm.element, elite: true, champion: true, hpMul: ((ct === 'brute' ? 1.9 : 2.6) + Math.min(r, 6) * 0.12) * (ce ? ce.hp : 1),
       boss: { name: cn, title: ctl.toUpperCase() } });

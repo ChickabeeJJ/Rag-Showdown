@@ -2068,3 +2068,8 @@ body.touch .sheet.result { overflow: hidden; }
 body.touch .sheet.result > h2 { text-align: center; }
 body.touch .sheet.result .stat-tiles > .grade b { font-size: clamp(17px, 3.2vh, 22px); }
 body.touch .sheet.result .stat-tiles > .grade small { font-size: 10px; }
+
+/* silenced by a Tollkeeper's ring: spells and the Unleash are sealed for a moment */
+body.silenced .skill[data-i="1"], body.silenced .skill[data-i="2"], body.silenced #bondDial,
+body.silenced .orb-p1, body.silenced .orb-p2, body.silenced .orb-ult { filter: grayscale(1) brightness(0.55); }
+body.silenced .skill[data-i="1"] .sk-cost, body.silenced .skill[data-i="2"] .sk-cost { color: #ffd27a; }

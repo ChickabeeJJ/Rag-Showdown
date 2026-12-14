@@ -7,7 +7,7 @@
    A light platformer "root" (feet position) drives movement while active.
    ========================================================================= */
 
-const HOST_KINDS = new Set(['grunt', 'caster', 'brute', 'stalker', 'warden', 'shaman', 'mite', 'flyer']);
+const HOST_KINDS = new Set(['grunt', 'caster', 'brute', 'stalker', 'warden', 'shaman', 'mite', 'flyer', 'reaver', 'toller']);
 const P = { HEAD: 0, NECK: 1, PELVIS: 2, FELB: 3, FHAND: 4, BELB: 5, BHAND: 6, FKNEE: 7, FFOOT: 8, BKNEE: 9, BFOOT: 10 };
 // bones: [a, b, hurt radius]
 const SEGS = [
@@ -1771,6 +1771,64 @@ class Fighter {
       }
       // a ruff of fur over the shoulders, under the head
       for (let i = 0; i < 6; i++) tuft(n.x + back * 4 * s + (i - 2.5) * 7 * s, n.y - 10 * s, (22 - Math.abs(i - 2.5) * 3) * s, Math.PI / 2 + (i - 2.5) * 0.28, 8 * s, i % 2 ? fur : furD);
+    } else if (k === 'reaver') {
+      // Chain Reaver: a pointed hood peaks behind the cage helm, a coil of chain hangs on its back,
+      // and a long shroud in ragged strips streams from its shoulders
+      const cloth = grey ? '#6a6a72' : mixHex(this.shade, '#1c1826', 0.45), clothHi = grey ? '#8a8a92' : mixHex(cloth, '#5a4f66', 0.35);
+      const hd = pts[P.HEAD], sway = Math.sin(time * 3.4 + this.t) * 5 * s - this.root.vx * 0.025;
+      ctx.fillStyle = cloth;
+      ctx.beginPath(); ctx.moveTo(hd.x + f * 14 * s, hd.y + 4 * s); ctx.quadraticCurveTo(hd.x + f * 6 * s, hd.y - 30 * s, hd.x + back * 20 * s, hd.y - 36 * s + sway * 0.3);
+      ctx.quadraticCurveTo(hd.x + back * 18 * s, hd.y - 6 * s, hd.x + back * 14 * s, hd.y + 16 * s); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(n.x + f * 8 * s, n.y - 4 * s); ctx.lineTo(n.x + back * 12 * s, n.y - 6 * s);
+      const L = 84 * s;
+      for (let i = 0; i <= 7; i++) { const u = i / 7; ctx.lineTo(pv.x + back * (16 + u * 16) * s + sway * (0.4 + u) + (u - 0.5) * 30 * s, pv.y + L * 0.35 + (i % 2 ? -8 : 10) * s - Math.abs(u - 0.5) * 16 * s); }
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = clothHi; ctx.lineWidth = 1.6 * s;
+      for (const u of [0.3, 0.6]) { ctx.beginPath(); ctx.moveTo(lerp(n.x, pv.x, 0.2) + back * 10 * s, lerp(n.y, pv.y, 0.2)); ctx.lineTo(pv.x + back * (18 + u * 20) * s + sway * u, pv.y + L * 0.3); ctx.stroke(); }
+      // the coil of chain over the back shoulder
+      const cx = lerp(n.x, pv.x, 0.3) + back * 16 * s, cy = lerp(n.y, pv.y, 0.3);
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * TAU + time * 0.3, x = cx + Math.cos(a) * 15 * s, y = cy + Math.sin(a) * 19 * s;
+        ctx.strokeStyle = i % 2 ? (grey ? '#7a7a82' : '#3a3640') : (grey ? '#b0b0b8' : '#8d8a96'); ctx.lineWidth = 2.2 * s;
+        ctx.beginPath(); ctx.ellipse(x, y, 4 * s, (i % 2 ? 1.4 : 2.8) * s, a + Math.PI / 2, 0, TAU); ctx.stroke();
+      }
+    } else if (k === 'toller') {
+      // Tollkeeper: a bronze temple bell hangs from a wooden yoke across its shoulders, mouth down.
+      // It sways as it walks and swings hard when it tolls or is struck (bellSwing).
+      const hx = lerp(n.x, pv.x, 0.2) + back * 34 * s, hy = n.y - 10 * s;   // where the bell hangs from the yoke
+      const sw = Math.sin(time * 2 + this.t) * 0.05 + (this.bellSwing || 0) * Math.sin(time * 15) * 0.2 + this.root.vx * -0.0002;
+      // the yoke: a beam over the shoulders with a rope knot at its end
+      ctx.strokeStyle = grey ? '#7a7a82' : '#5e3f24'; ctx.lineWidth = 7 * s; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(n.x + f * 12 * s, n.y - 4 * s); ctx.lineTo(hx + back * 16 * s, hy - 6 * s); ctx.stroke();
+      ctx.strokeStyle = grey ? '#9a9aa2' : '#8a6238'; ctx.lineWidth = 2.5 * s; ctx.beginPath(); ctx.moveTo(n.x + f * 10 * s, n.y - 6.5 * s); ctx.lineTo(hx + back * 14 * s, hy - 8.5 * s); ctx.stroke();
+      ctx.save(); ctx.translate(hx, hy); ctx.rotate(sw);
+      const W0 = 15 * s, W1 = 30 * s, H = 64 * s, top = 8 * s;
+      ctx.strokeStyle = grey ? '#a0a0a8' : '#c9a66b'; ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(-5 * s, -4 * s); ctx.lineTo(0, top); ctx.lineTo(5 * s, -4 * s); ctx.stroke();   // rope
+      const bellPath = () => { ctx.beginPath(); ctx.moveTo(-W0, top + 8 * s); ctx.quadraticCurveTo(-W0, top, 0, top); ctx.quadraticCurveTo(W0, top, W0, top + 8 * s); ctx.quadraticCurveTo(W0 * 1.05, top + H * 0.7, W1, top + H); ctx.lineTo(-W1, top + H); ctx.quadraticCurveTo(-W0 * 1.05, top + H * 0.7, -W0, top + 8 * s); ctx.closePath(); };
+      const lit = -back;   // the side facing forward catches the light
+      const g = ctx.createLinearGradient(-W1 * lit, 0, W1 * lit, 0);
+      g.addColorStop(0, grey ? '#6a6a72' : '#5a3414'); g.addColorStop(0.55, grey ? '#9a9aa2' : '#b0712c'); g.addColorStop(1, grey ? '#c8c8d0' : '#e7b25c');
+      bellPath(); ctx.fillStyle = g; ctx.fill();
+      ctx.save(); bellPath(); ctx.clip();
+      ctx.fillStyle = grey ? 'rgba(220,220,230,0.4)' : 'rgba(255,226,160,0.55)';
+      for (const yy of [top + 14 * s, top + H * 0.66]) ctx.fillRect(-W1, yy, W1 * 2, 2.6 * s);   // raised bands
+      ctx.fillStyle = grey ? 'rgba(40,40,50,0.4)' : 'rgba(60,30,8,0.45)';
+      for (const yy of [top + 17 * s, top + H * 0.69]) ctx.fillRect(-W1, yy, W1 * 2, 1.6 * s);
+      ctx.fillStyle = grey ? '#b8b8c0' : '#d89a48';   // the studs of a temple bell, three rows
+      for (let r = 0; r < 3; r++) for (let c2 = -1; c2 <= 1; c2++) { ctx.beginPath(); ctx.arc(c2 * 7 * s + lit * 3 * s, top + (22 + r * 6) * s, 1.8 * s, 0, TAU); ctx.fill(); }
+      ctx.restore();
+      ctx.fillStyle = grey ? '#d0d0d8' : '#f0c070'; ctx.fillRect(-W1 - 1 * s, top + H - 4 * s, W1 * 2 + 2 * s, 4.5 * s);   // flared lip
+      ctx.fillStyle = grey ? '#4a4a52' : '#2a1a10'; ctx.beginPath(); ctx.ellipse(0, top + H + 1 * s, W1 * 0.8, 3 * s, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = grey ? '#6a6a72' : '#3a2616'; ctx.beginPath(); ctx.arc(Math.sin(time * 3) * 4 * s, top + H + 5 * s, 4 * s, 0, TAU); ctx.fill();   // clapper
+      // the rune: the toll's power glowing out of the bronze (brighter while it winds up)
+      const tolling = this.action && this.action.move.id === 'toll_bell' && !this.action.fired;
+      if (!grey && this.alive) {
+        ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, acc, 0, top + H * 0.47, (14 + (tolling ? 18 : 0)) * s, tolling ? 0.9 : 0.5); ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = mixHex(acc, '#ffffff', 0.45); ctx.lineWidth = 2 * s;
+        ctx.beginPath(); ctx.arc(0, top + H * 0.47, 6 * s, 0, TAU); ctx.moveTo(0, top + H * 0.47 - 9 * s); ctx.lineTo(0, top + H * 0.47 + 9 * s); ctx.stroke();
+      }
+      ctx.restore();
+      this.bellAt = { x: hx + Math.sin(sw) * -H * 0.5, y: hy + top + H * 0.5 };
     } else if (k === 'shaman') {
       // a hanging chain of soul-beads behind it
       ctx.fillStyle = grey ? '#c0c0c8' : mixHex(acc, '#ffffff', 0.3);
@@ -1921,6 +1979,75 @@ class Fighter {
         for (let i = 0; i < 3; i++) { const a = time * 2.2 + i * TAU / 3; Glow.draw(ctx, eye, hd.x + Math.cos(a) * hr * 1.8, hd.y - hr * 2.4 + Math.sin(a) * hr * 0.5, 9 * s, 0.75); }
         ctx.globalCompositeOperation = 'source-over';
       }
+    } else if (k === 'reaver') {
+      // Chain Reaver: an iron cage for a helm with a caged ember burning inside, a chain slung across
+      // the chest like a bandolier, and the crescent hook in its hand (gone while it is thrown)
+      const iron = grey ? '#8a8a92' : '#5b5662', ironHi = grey ? '#c0c0c8' : '#a8a2b2', ironD = grey ? '#5a5a62' : '#2e2a36';
+      const cw = hr * 1.15, ch = hr * 1.3, cx = hd.x + f * hr * 0.1, cy = hd.y - hr * 0.05;
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.roundRect(cx - cw, cy - ch, cw * 2, ch * 2.1, [cw, cw, hr * 0.3, hr * 0.3]); ctx.fill();
+      if (lit) {
+        const fl = Math.sin(time * 12 + this.t) * 0.15, wind = this.action && !this.action.fired ? 1 : 0;
+        ctx.globalCompositeOperation = 'lighter'; Glow.draw(ctx, eye, cx, cy + hr * 0.2, (16 + wind * 10) * s, 0.55 + wind * 0.3); ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = mixHex(eye, '#ffe9a8', 0.35);
+        ctx.beginPath(); ctx.moveTo(cx - hr * 0.32, cy + hr * 0.6); ctx.quadraticCurveTo(cx - hr * 0.4, cy - hr * 0.1, cx + hr * fl, cy - hr * (0.55 + fl)); ctx.quadraticCurveTo(cx + hr * 0.4, cy - hr * 0.1, cx + hr * 0.32, cy + hr * 0.6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fff6d0'; ctx.beginPath(); ctx.ellipse(cx, cy + hr * 0.3, hr * 0.12, hr * 0.22, 0, 0, TAU); ctx.fill();
+      }
+      ctx.strokeStyle = iron; ctx.lineWidth = 2.6 * s; ctx.lineCap = 'round';
+      for (let i = -2; i <= 2; i++) { const x = cx + i * cw * 0.45; const y0 = cy - ch * Math.sqrt(Math.max(0, 1 - (i * 0.45) ** 2)) * 0.95; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, cy + ch * 1.05); ctx.stroke(); }
+      ctx.lineWidth = 3.2 * s; ctx.beginPath(); ctx.roundRect(cx - cw, cy - ch, cw * 2, ch * 2.1, [cw, cw, hr * 0.3, hr * 0.3]); ctx.stroke();
+      ctx.strokeStyle = ironHi; ctx.lineWidth = 1.4 * s; ctx.beginPath(); ctx.arc(cx, cy - ch + cw, cw * 0.92, Math.PI * (f > 0 ? 1.55 : 1.05), Math.PI * (f > 0 ? 1.95 : 1.45)); ctx.stroke();
+      ctx.fillStyle = iron; ctx.fillRect(cx - cw, cy + hr * 0.15, cw * 2, 3 * s); ctx.fillRect(cx - cw, cy + ch * 0.95, cw * 2, 3.4 * s);
+      ctx.strokeStyle = iron; ctx.lineWidth = 2.6 * s; ctx.beginPath(); ctx.arc(cx, cy - ch - 4 * s, 4 * s, 0, TAU); ctx.stroke();   // hanging ring
+      // bandolier chain: front shoulder down to the back hip
+      const sh = pts[P.NECK], hip = pts[P.PELVIS];
+      const ax = sh.x + f * 9 * s, ay = sh.y + 4 * s, bx = hip.x - f * 11 * s, by = hip.y - 2 * s;
+      const nL = 9;
+      for (let i = 0; i <= nL; i++) {
+        const u = i / nL, x = lerp(ax, bx, u), y = lerp(ay, by, u) + Math.sin(u * Math.PI) * 5 * s;
+        ctx.strokeStyle = i % 2 ? ironD : ironHi; ctx.lineWidth = 2 * s;
+        ctx.beginPath(); ctx.ellipse(x, y, 3.8 * s, (i % 2 ? 1.3 : 2.6) * s, Math.atan2(by - ay, bx - ax), 0, TAU); ctx.stroke();
+      }
+      if (!this.hookOut) {
+        // the hook: a short iron haft and a broad bone-white crescent
+        const hand = pts[P.FHAND], el = pts[P.FELB], a = Math.atan2(hand.y - el.y, hand.x - el.x);
+        ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(a); ctx.scale(s, s * f);
+        ctx.strokeStyle = iron; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(14, 0); ctx.stroke();
+        ctx.strokeStyle = '#2a2530'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(22, -10, 14, Math.PI * 0.5, Math.PI * 1.9); ctx.stroke();
+        ctx.strokeStyle = grey ? '#d0d0d8' : '#e8e0d0'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(22, -10, 14, Math.PI * 0.55, Math.PI * 1.85); ctx.stroke();
+        ctx.fillStyle = grey ? '#d0d0d8' : '#e8e0d0'; ctx.beginPath(); ctx.moveTo(34, -15); ctx.lineTo(42, -22); ctx.lineTo(35, -7); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+    } else if (k === 'toller') {
+      // Tollkeeper: a broad woven straw hat, a veil of prayer strips hiding the face, and a striker
+      const sway = Math.sin(time * 2.6 + this.t) * 2 * s - this.root.vx * 0.01;
+      const by = hd.y - hr * 0.3, bw = hr * 2.5;
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.ellipse(hd.x, hd.y + hr * 0.2, hr * 1.0, hr * 1.05, 0, 0, TAU); ctx.fill();   // shadowed face
+      // the veil: paper strips hanging from the brim, each with a red ink mark
+      for (let i = 0; i < 7; i++) {
+        const u = i / 6, x = hd.x - bw * 0.62 + u * bw * 1.24, len = (hr * (1.5 + (i % 2) * 0.35)) * (1 - Math.abs(u - 0.5) * 0.5);
+        const sw = sway * (0.6 + (i % 3) * 0.3);
+        ctx.fillStyle = grey ? '#d0d0d8' : (i % 2 ? '#efe6d0' : '#e2d6b8');
+        ctx.beginPath(); ctx.moveTo(x - 3.2 * s, by); ctx.lineTo(x + 3.2 * s, by); ctx.lineTo(x + 3.2 * s + sw, by + len); ctx.lineTo(x - 3.2 * s + sw, by + len); ctx.closePath(); ctx.fill();
+        if (!grey) { ctx.fillStyle = '#c4243e'; ctx.fillRect(x - 1.2 * s + sw * 0.6, by + len * 0.45, 2.4 * s, 5 * s); }
+      }
+      // the hat: a wide shallow cone of woven straw
+      const ax = hd.x - f * hr * 0.1, ay = hd.y - hr * 1.75;
+      ctx.fillStyle = grey ? '#a8a8b0' : '#b99456';
+      ctx.beginPath(); ctx.ellipse(hd.x, by + 1.5 * s, bw, hr * 0.32, 0, 0, Math.PI); ctx.fill();   // underside of the brim
+      ctx.fillStyle = grey ? '#c8c8d0' : '#d9b878';
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(hd.x + bw, by); ctx.quadraticCurveTo(hd.x, by + hr * 0.3, hd.x - bw, by); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = grey ? '#909098' : '#9c7a42'; ctx.lineWidth = 1.2 * s;
+      for (let i = 1; i < 8; i++) { const u = i / 8; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(hd.x - bw + u * bw * 2, by + Math.sin(u * Math.PI) * hr * 0.15); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(lerp(ax, hd.x - bw, 0.55), lerp(ay, by, 0.55)); ctx.quadraticCurveTo(hd.x, by - hr * 0.1, lerp(ax, hd.x + bw, 0.55), lerp(ay, by, 0.55)); ctx.stroke();
+      ctx.fillStyle = grey ? '#e0e0e8' : '#f0d898'; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + f * bw * 0.45, by - hr * 0.2); ctx.lineTo(ax + f * bw * 0.2, by - hr * 0.1); ctx.closePath(); ctx.fill();   // sunlit facet
+      ctx.fillStyle = grey ? '#909098' : '#7a5a2e'; ctx.beginPath(); ctx.arc(ax, ay, 2.6 * s, 0, TAU); ctx.fill();
+      // the striker: a short wooden log bound with rope, gripped in the front hand
+      const hand = pts[P.FHAND], el = pts[P.FELB], a = Math.atan2(hand.y - el.y, hand.x - el.x);
+      ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(a);
+      ctx.fillStyle = grey ? '#8a8a92' : '#7a4f2c'; ctx.beginPath(); ctx.roundRect(-6 * s, -5 * s, 44 * s, 10 * s, 4 * s); ctx.fill();
+      ctx.fillStyle = grey ? '#a8a8b0' : '#9a6a3e'; ctx.fillRect(-4 * s, -5 * s, 40 * s, 3 * s);
+      ctx.fillStyle = grey ? '#c0c0c8' : '#d9c08a'; for (const x of [4, 9, 28]) ctx.fillRect(x * s, -5.5 * s, 2.4 * s, 11 * s);
+      ctx.restore();
     } else if (k === 'mite') {
       // Rift Mite: a spined shell with a cracked core that burns brighter as the fuse runs down
       const fuse = this.fuse > 0, pulse = fuse ? 0.5 + 0.5 * Math.sin(time * (34 - this.fuse * 18)) : 0.3;

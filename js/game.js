@@ -199,7 +199,7 @@ const Game = (() => {
   function clearField() {
     fx.clear();
     enemies = []; projectiles = []; zones = []; waves = []; strikes = []; spawns = []; pickups = [];
-    hexes = []; quakes = [];
+    hexes = []; quakes = []; chains = []; tolls = [];
     eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; glitchFx = 0;
     timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0; cineReset();
     Spells.clear(); tint = null; volatiles = []; flowReset();
@@ -368,6 +368,10 @@ const Game = (() => {
   const TITAN_SLAM = { id: 'titan_slam', name: 'Seismic Slam', slot: 'p1', kind: 'foe', foe: 'slam', pose: 'oxslam', cd: 5.5, windup: 0.9, active: 0.1, recover: 0.65, noSigil: true, roleOnly: true };
   const HEX_SIGIL = { id: 'hex_sigil', name: 'Hex Sigil', slot: 'main', kind: 'foe', foe: 'hex', pose: 'cast', type: 'ranged', cd: 3.0, windup: 0.45, active: 0.1, recover: 0.35, noSigil: true, roleOnly: true };
   const SHADE_LUNGE = { id: 'shade_lunge', name: 'Shade Lunge', slot: 'p1', kind: 'dash', pose: 'dash', icon: 'shadowstep', cd: 3.4, windup: 0.4, active: 0.2, recover: 0.42, speed: 1350, dmg: 11, knock: 560, lift: 0.4 };
+  // Chain Reaver: hurls a hooked chain along a line it locks on; a caught hero is reeled in and flung toward the nearer drop
+  const REAVER_HOOK = { id: 'reaver_hook', name: 'Chain Hook', slot: 'p1', kind: 'foe', foe: 'hook', pose: 'cast', cd: 4.4, windup: 0.42, active: 0.1, recover: 0.55, noSigil: true, roleOnly: true };
+  // Tollkeeper: strikes the bell on its back; the ring silences a hero on the ground and hastens the pack
+  const TOLL_BELL = { id: 'toll_bell', name: 'Toll', slot: 'p1', kind: 'foe', foe: 'toll', pose: 'oxslam', cd: 6.5, windup: 0.6, active: 0.1, recover: 0.6, noSigil: true, roleOnly: true };
   function enemyKit(el, type) {
     const E = ELEMENT_BY_ID[el];
     const ok = m => m && !m.noAI;
@@ -380,6 +384,8 @@ const Game = (() => {
     if (type === 'shaman') return { melee: null, ranged: E && E.moves[0].type === 'ranged' ? E.moves[0] : HOLLOW_BOLT, powers: [], ult: null };
     if (type === 'warden') return { melee: E && E.moves[0].type === 'melee' ? E.moves[0] : HOLLOW_CLAW, ranged: null, powers: [BULWARK_BASH], ult: null };
     if (type === 'brute') return { melee: E && E.moves[0].type === 'melee' ? E.moves[0] : HOLLOW_CLAW, ranged: null, powers: [TITAN_SLAM], ult: null };
+    if (type === 'reaver') return { melee: E && E.moves[0].type === 'melee' ? E.moves[0] : HOLLOW_CLAW, ranged: null, powers: [REAVER_HOOK], ult: null };
+    if (type === 'toller') return { melee: HOLLOW_CLAW, ranged: null, powers: [TOLL_BELL], ult: null };
     if (!E) return { melee: shooter ? null : HOLLOW_CLAW, ranged: type === 'grunt' || brawler ? null : HOLLOW_BOLT, powers: extra, ult: null };
     const [main, p1, p2, ult] = E.moves;
     const melee = type === 'shaman' ? null : main.type === 'melee' ? main : type === 'caster' ? null : HOLLOW_CLAW;
@@ -712,6 +718,7 @@ const Game = (() => {
     if (!f.root.grounded) f.airStep = true;
     const d = dir || f.facing || 1;
     f.facing = d;
+    if (f.hold && f.hold.chain) slipChain(f);   // a Spirit Step slips the Chain Reaver's hook
     f.dash = { t: STEP_T, vx: d * STEP_SPEED, vy: f.root.grounded ? 0 : -40 };
     f.stepIT = STEP_IFRAME * (f.isPlayer ? RM().parryWin : 1);
     f.stepPerfect = false;
@@ -807,7 +814,7 @@ const Game = (() => {
 
   /* --------------------------------------------------------- elite affixes */
   let volatiles = [];
-  let hexes = [], quakes = [];
+  let hexes = [], quakes = [], chains = [], tolls = [];
   function applyAffix(e, id) {
     const A = AFFIXES[id];
     if (!A) return;
@@ -944,6 +951,7 @@ const Game = (() => {
     if ((f.cds[mv.id] || 0) > 0) return false;
     if (f.brokenT > 0) return false;
     if (f.hold && !f.hold.free) return false;   // in an Unleash's grip
+    if (f.silenceT > 0 && mv.slot !== 'main') { if (isMe(f)) Sfx.denied(); return false; }   // the Tollkeeper's ring seals spells and the Unleash
     // fair pressure: a fresh foe gets a beat before it may attack, a foe that just whiffed is
     // open to punishment, and nothing shoots or casts until it has been on screen for a moment
     if (f.team === 'enemy' && f.ai && !f.ai.rival && f.kind !== 'boss') {
@@ -1965,6 +1973,11 @@ const Game = (() => {
       fx.arc(t.center().x, t.center().y, bc.x, bc.y, AURA[b.el] || '#d8c8ff', 0.18);
       if (numOn()) fx.text(bc.x + rand(-10, 10), bc.y - 60, Math.max(1, Math.round(share)), '#d8c8ff', 18);
       if (b.hp <= 0) kill(b, att, Math.sign(bc.x - (att ? att.root.x : bc.x)) * 300 || 300, -300, P.PELVIS);
+    }
+    if (t.kind === 'toller' && att && att !== t && dmg > 0 && t.brokenT <= 0 && Math.sign(att.root.x - t.root.x) === -t.facing) {
+      // the Tollkeeper's bell hangs on its back: hits from behind ring it, hurt more and crack its seal faster
+      dmg *= 1.4; o = Object.assign({}, o, { brk: (o.brk != null ? o.brk : o.slot === 'main' ? 0.85 : 1.35) * 1.8 });
+      if (!(t.bongCd > 0)) { t.bongCd = 0.22; t.bellSwing = 1; const b = t.bellAt || t.center(); fx.ring(b.x, b.y, '#ffd27a', 70, 0.3, 5); fx.burst(b.x, b.y, '#ffe9a8', 8, 240); Sfx.bell(0.45); }
     }
     if (enemyTarget && dmg > 0) hostHit(t, att, o);
     t.hp -= dmg;
@@ -4611,7 +4624,149 @@ const Game = (() => {
         }
       }
     }
-    updateHexes(dt); updateQuakes(dt);
+    for (const e of enemies) {
+      if (!e.ai) continue;
+      if (e.bongCd > 0) e.bongCd -= dt;
+      if (e.bellSwing > 0) e.bellSwing = Math.max(0, e.bellSwing - dt * 1.6);
+      if (e.hasteT > 0 && (e.hasteT -= dt) <= 0) { e.speed /= 1.25; e.ai.stats.cdMul /= 0.8; }
+      if (e.zip) zipTick(e, dt);
+      // the Reaver tracks the hero while it whirls the hook, then the line locks for the last third of the wind-up
+      const A = e.action;
+      if (e.kind === 'reaver' && A && !A.fired && A.move.id === 'reaver_hook' && player && A.t < A.move.windup * 0.66) {
+        const pc = player.chest(), h = e.hand(), lead = clamp((player.root.vx || 0) * 0.12, -90, 90);
+        e.aim = Math.atan2(pc.y - h.y, pc.x + lead - h.x); e.facing = Math.cos(e.aim) >= 0 ? 1 : -1;
+      }
+    }
+    if (player && player.silenceT > 0) player.silenceT = Math.max(0, player.silenceT - dt);
+    updateHexes(dt); updateQuakes(dt); updateChains(dt); updateTolls(dt);
+  }
+  /* -------------------------------- Chain Reaver: the hook, the reel and the fling */
+  function updateChains(dt) {
+    for (const C of chains) {
+      const f = C.owner;
+      C.t += dt;
+      if (C.state !== 'back' && (!f.alive || f.mode !== 'active' || f.brokenT > 0)) { C.state = 'back'; if (player && player.hold === C.H) player.hold = null; }
+      if (f.alive) { const h = f.hand(); C.x = h.x; C.y = h.y; }
+      if (C.state === 'out') {
+        const px = C.x + Math.cos(C.a) * C.len, py = C.y + Math.sin(C.a) * C.len;
+        C.len = Math.min(C.max, C.len + C.speed * dt);
+        const tx = C.x + Math.cos(C.a) * C.len, ty = C.y + Math.sin(C.a) * C.len;
+        if (player && player.alive && !player.gone && player.invuln <= 0 && !player.hold && !player.dash) {
+          const hit = player.hitCapsule(px, py, tx, ty, 18);
+          if (hit) { catchHero(C, hit); continue; }
+        }
+        if (islands.some(i => tx > i.left && tx < i.right && ty > i.top + 6 && i.solidAt(tx, ty))) { C.state = 'back'; fx.chunks(tx, ty, '#8d8a96', 4, 200, 5); Sfx.thud(); }
+        else if (C.len >= C.max) C.state = 'back';
+      } else if (C.state === 'reel') {
+        const H = player && player.hold;
+        if (!H || H !== C.H) C.state = 'back';
+        else {
+          const ec = f.center();
+          H.x = ec.x + f.facing * 46 * f.s; H.y = ec.y - 14 * f.s;
+          const pc = player.center();
+          C.len = dist(C.x, C.y, pc.x, pc.y); C.a = Math.atan2(pc.y - C.y, pc.x - C.x);
+          if (Math.random() < dt * 30) fx.add({ x: pc.x + rand(-10, 10), y: pc.y + rand(-10, 10), vx: rand(-80, 80), vy: rand(-80, 20), color: '#c9c2b4', size: rand(2, 3), life: 0.25 });
+        }
+      } else {
+        C.len -= 2600 * dt;
+        if (C.len <= 0) { C.dead = true; if (f) f.hookOut = false; }
+      }
+    }
+    chains = chains.filter(c => !c.dead);
+  }
+  function catchHero(C, hit) {
+    const f = C.owner, k = clamp(f.ai.d || 0, 0, 1), dirX = Math.cos(C.a) >= 0 ? 1 : -1;
+    fx.burst(hit.px, hit.py, '#e8e0d0', 10, 300, { kind: 'shard' }); Sfx.thud(); Sfx.chain();
+    if (player.ward) {
+      // a Ward turns the hook aside (a Perfect Ward also staggers the Reaver and cracks its seal)
+      applyHit(f, player, { mv: null, el: 'none', dmg: 4, knock: 120, lift: 0, dirX, dirY: 0, idx: hit.idx, px: hit.px, py: hit.py });
+      C.state = 'back';
+      return;
+    }
+    applyHit(f, player, { mv: null, el: 'none', dmg: 3 + 3 * k, knock: 40, lift: 0, dirX, dirY: 0, idx: hit.idx, px: hit.px, py: hit.py });
+    if (!player.alive || player.gone) { C.state = 'back'; return; }
+    C.state = 'reel';
+    const ec = f.center();
+    C.H = player.hold = { owner: f, chain: C, t: lerp(0.62, 0.5, k), x: ec.x + f.facing * 46 * f.s, y: ec.y - 14 * f.s, k: 8, end: hero => reaverFling(f, hero) };
+    hitstop = Math.max(hitstop, 0.05); shake = Math.max(shake, 5);
+    if (isMe(player)) hooks.onHooked && hooks.onHooked();
+  }
+  // reeled all the way in: the Reaver heaves the hero over toward the nearer drop
+  function reaverFling(f, hero) {
+    if (!f.alive || f.mode !== 'active' || f.brokenT > 0) return;
+    const isl = f.root.plat || nearestIsland(f.root.x), k = clamp(f.ai.d || 0, 0, 1);
+    const dir = (f.root.x - isl.left) < (isl.right - f.root.x) ? -1 : 1;
+    f.facing = dir;
+    const c = hero.center();
+    hazardHit(f, hero, 7 + 4 * k, lerp(780, 980, k), 0.85, dir, c.x, c.y, f.el);
+    fx.ring(c.x, c.y, '#e8e0d0', 90, 0.3, 6); fx.burst(c.x, c.y, '#c9c2b4', 14, 380); shake = Math.max(shake, 9); Sfx.boom(0.8); Sfx.whoosh();
+  }
+  // a Spirit Step tears free of the hook mid-reel
+  function slipChain(f) {
+    const H = f.hold, C = H.chain;
+    f.hold = null; if (C) C.state = 'back';
+    const c = f.center(); fx.burst(c.x, c.y, '#e8e0d0', 12, 320, { kind: 'shard' }); fx.text(c.x, c.y - 90, 'SLIPPED', '#e8e0d0', 18, { dur: 0.6 }); Sfx.chain();
+  }
+  // the Reaver crosses a gap by hooking the far island's lip and hauling itself over
+  function startZip(e, isl, ax, ay) {
+    e.zip = { isl, ax, ay, t: 0, phase: 'throw', len: 0 };
+    e.ai.zipCd = rand(3.2, 4.4); e.facing = ax >= e.root.x ? 1 : -1; e.hookOut = true; Sfx.chain();
+  }
+  function zipTick(e, dt) {
+    const Z = e.zip, r = e.root;
+    if (!e.alive || e.mode !== 'active' || !islands.includes(Z.isl) || e.brokenT > 0) { e.zip = null; e.hookOut = false; return; }
+    Z.t += dt;
+    const h = e.hand(), full = dist(h.x, h.y, Z.ax, Z.ay);
+    if (Z.phase === 'throw') {
+      Z.len += 2300 * dt;
+      if (Z.len >= full) { Z.phase = 'pull'; Sfx.thud(); fx.chunks(Z.ax, Z.ay, '#8d8a96', 5, 200, 5); r.grounded = false; r.plat = null; r.ghostTo = Z.isl; }
+      return;
+    }
+    Z.len = full;
+    const dx = Z.ax - r.x, dy = (Z.ay - 40) - r.y, d = Math.hypot(dx, dy) || 1;
+    r.vx = dx / d * 1150; r.vy = dy / d * 1150; r.grounded = false; e.knockT = Math.max(e.knockT, 0.05);
+    if (Math.random() < dt * 30) fx.add({ x: r.x + rand(-8, 8), y: r.y - 50 * e.s, vx: -r.vx * 0.1, vy: -r.vy * 0.1, color: '#8d8a96', size: rand(2, 3), life: 0.3 });
+    if (d < 56 || Z.t > 1.6) { r.vy = -420; r.vx = Math.sign(dx) * 180; e.zip = null; e.hookOut = false; }
+  }
+  /* --------------------------------- Tollkeeper: the ring, silence and the pack's haste */
+  function updateTolls(dt) {
+    for (const T of tolls) {
+      T.t += dt;
+      T.r += T.speed * dt * (1 - 0.45 * T.r / T.max);
+      if (T.r >= T.max) { T.dead = true; continue; }
+      if (!T.hit && player && player.alive && !player.gone) {
+        const pc = player.center(), d = dist(pc.x, pc.y, T.x, T.y);
+        if (Math.abs(d - T.r) < 36) {
+          // the front reaches the hero: airborne or mid-Step, it passes under or through
+          if (player.root.grounded && player.invuln <= 0 && !player.dash) { T.hit = true; silenceHero(T); }
+        } else if (d < T.r - 36) T.hit = true;
+      }
+      for (const o of enemies) {
+        if (o === T.owner || !o.alive || !o.ai || o.decor || T.hasted.has(o) || o.kind === 'boss' || (o.ai && o.ai.rival)) continue;
+        const c = o.center();
+        if (dist(c.x, c.y, T.x, T.y) < T.r) { T.hasted.add(o); tollHaste(o); }
+      }
+    }
+    tolls = tolls.filter(t => !t.dead);
+  }
+  function silenceHero(T) {
+    const k = clamp(T.owner.ai ? T.owner.ai.d : 0.5, 0, 1), c = player.center();
+    if (player.ward) {
+      // a Ward holds the sound off (a perfect one for free, a held one for a little energy)
+      const perfect = player.ward.t <= PERFECT_WINDOW * RM().parryWin || player.ward.parried;
+      if (!perfect) player.energy = Math.max(0, player.energy - 8);
+      fx.ring(c.x, c.y, perfect ? '#fff3c4' : '#cfe8ff', 80, 0.25, 6); Sfx.shield();
+      return;
+    }
+    player.silenceT = lerp(1.8, 2.6, k);
+    hazardHit(T.owner, player, 2 + 2 * k, 140, 0.1, Math.sign(player.root.x - T.x) || 1, c.x, c.y, 'none');
+    fx.text(c.x, c.y - 120, 'SILENCED', '#ffd27a', 22, { dur: 1 }); fx.ring(c.x, c.y, '#ffd27a', 70, 0.3, 5); Sfx.denied();
+    if (isMe(player)) hooks.onSilenced && hooks.onSilenced();
+  }
+  function tollHaste(o) {
+    if (!(o.hasteT > 0)) { o.speed *= 1.25; o.ai.stats.cdMul *= 0.8; }
+    o.hasteT = 3.5;
+    const h = o.head(); fx.ring(h.x, h.y, '#ffd27a', 40, 0.25, 4);
   }
   // fired moves for the role kits
   function foeFire(f, mv, act) {
@@ -4620,6 +4775,15 @@ const Game = (() => {
       if (!at || !at.isl) return;
       hexes.push({ isl: at.isl, ox: at.x - at.isl.x, t: 0, arm: lerp(1.25, 0.95, Math.min(f.ai.d, 1.2)), r: 74, owner: f, el: f.el, col: AURA[f.el] || '#c8a8ff', done: 0 });
       Sfx.cast(f.el);
+    } else if (mv.foe === 'hook') {
+      const h = f.hand();
+      chains.push({ owner: f, x: h.x, y: h.y, a: f.aim, len: 0, max: lerp(640, 820, Math.min(f.ai.d, 1)), speed: 1700, state: 'out', t: 0 });
+      f.hookOut = true; Sfx.chain(); Sfx.whoosh();
+    } else if (mv.foe === 'toll') {
+      const b = f.bellAt || f.center(), k = Math.min(f.ai.d, 1);
+      tolls.push({ owner: f, x: b.x, y: b.y, r: 24, max: lerp(380, 460, k), speed: 760, hit: false, hasted: new Set(), t: 0 });
+      f.bellSwing = 1.4; shake = Math.max(shake, 7); hitstop = Math.max(hitstop, 0.04); Sfx.bell(1); Sfx.boom(0.5);
+      fx.burst(b.x, b.y, '#ffe9a8', 14, 360);
     } else if (mv.foe === 'slam') {
       const isl = f.root.plat;
       shake = Math.max(shake, 12); Sfx.boom(1.3);
@@ -4656,7 +4820,91 @@ const Game = (() => {
     }
     quakes = quakes.filter(q => !q.dead && q.age < 3);
   }
+  // an iron chain, link by link, from (x0,y0) to (x1,y1)
+  function drawChainLinks(c, x0, y0, x1, y1) {
+    const L = Math.hypot(x1 - x0, y1 - y0); if (L < 2) return;
+    const a = Math.atan2(y1 - y0, x1 - x0), n = Math.floor(L / 9);
+    c.save(); c.lineWidth = 2.6;
+    for (let i = 0; i <= n; i++) {
+      const u = i / Math.max(1, n), x = lerp(x0, x1, u), y = lerp(y0, y1, u);
+      c.strokeStyle = i % 2 ? '#3a3640' : '#8d8a96';
+      c.beginPath(); c.ellipse(x, y, 6, i % 2 ? 1.6 : 3.4, a, 0, TAU); c.stroke();
+    }
+    c.restore();
+  }
+  // the Reaver's crescent hook, pointing along a
+  function drawHookHead(c, x, y, a, sc) {
+    c.save(); c.translate(x, y); c.rotate(a); c.scale(sc || 1, sc || 1);
+    c.fillStyle = '#3a3640'; c.fillRect(-10, -3, 14, 6);                               // the eye of the hook
+    c.lineCap = 'round';
+    c.strokeStyle = '#2a2530'; c.lineWidth = 9; c.beginPath(); c.arc(10, -10, 18, Math.PI * 0.55, Math.PI * 1.95); c.stroke();
+    c.strokeStyle = '#e8e0d0'; c.lineWidth = 6; c.beginPath(); c.arc(10, -10, 18, Math.PI * 0.6, Math.PI * 1.9); c.stroke();
+    c.strokeStyle = '#a89e8a'; c.lineWidth = 2; c.beginPath(); c.arc(10, -10, 15, Math.PI * 0.7, Math.PI * 1.6); c.stroke();
+    c.fillStyle = '#e8e0d0'; c.beginPath(); c.moveTo(26, -16); c.lineTo(36, -24); c.lineTo(28, -8); c.closePath(); c.fill();   // barb
+    c.restore();
+  }
+  function drawRoleKit(c) {
+    for (const C of chains) {
+      const tx = C.x + Math.cos(C.a) * C.len, ty = C.y + Math.sin(C.a) * C.len;
+      drawChainLinks(c, C.x, C.y, tx, ty);
+      drawHookHead(c, tx, ty, C.a, 1);
+    }
+    for (const e of enemies) {
+      if (e.zip && e.alive) {
+        const Z = e.zip, h = e.hand(), full = dist(h.x, h.y, Z.ax, Z.ay), u = Z.phase === 'throw' ? Math.min(1, Z.len / full) : 1;
+        const tx = lerp(h.x, Z.ax, u), ty = lerp(h.y, Z.ay, u);
+        drawChainLinks(c, h.x, h.y, tx, ty); drawHookHead(c, tx, ty, Math.atan2(Z.ay - h.y, Z.ax - h.x), 0.9);
+      }
+      if (e.hasteT > 0 && e.alive) {
+        // hastened by the toll: a gold sound-arc pulses over its head
+        const hd = e.head(), p = (time * 2) % 1;
+        c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = rgba('#ffd27a', 0.7 * (1 - p)); c.lineWidth = 3;
+        c.beginPath(); c.arc(hd.x, hd.y - 30 * e.s, 10 + p * 18, Math.PI * 1.15, Math.PI * 1.85); c.stroke(); c.restore();
+      }
+      const A = e.action;
+      if (!A || A.fired || !e.alive) continue;
+      if (A.move.id === 'reaver_hook') {
+        // the tell: the hook whirls overhead, and a chain-dashed line tracks the hero, then locks red
+        const k = Math.min(1, A.t / A.move.windup), locked = A.t >= A.move.windup * 0.66, h = e.hand(), hd = e.head();
+        const L = lerp(640, 820, Math.min(e.ai.d, 1));
+        c.save(); c.strokeStyle = rgba(locked ? '#ff4d5e' : '#e8e0d0', 0.25 + k * 0.6); c.lineWidth = locked ? 3 + k * 5 : 2.5; c.setLineDash([12, 9]); c.lineDashOffset = -time * 90;
+        c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(h.x + Math.cos(e.aim) * L, h.y + Math.sin(e.aim) * L); c.stroke(); c.restore();
+        const sa = time * 16, sx = hd.x + Math.cos(sa) * 34 * e.s, sy = hd.y - 34 * e.s + Math.sin(sa) * 12 * e.s;
+        drawChainLinks(c, h.x, h.y, sx, sy); drawHookHead(c, sx, sy, sa + Math.PI / 2, 0.8);
+      } else if (A.move.id === 'toll_bell') {
+        // the tell: the bell's rune swells, and the ring's reach shows on the ground as a gold band
+        const k = Math.min(1, A.t / A.move.windup), b = e.bellAt || e.center(), R = lerp(380, 460, Math.min(e.ai.d, 1));
+        c.save(); c.globalCompositeOperation = 'lighter';
+        Glow.draw(c, '#ffd27a', b.x, b.y, 30 + k * 40, 0.3 + k * 0.5);
+        c.strokeStyle = rgba('#ffd27a', 0.12 + k * 0.4); c.lineWidth = 3; c.setLineDash([10, 10]); c.lineDashOffset = time * 40;
+        c.beginPath(); c.arc(b.x, b.y, R, 0, TAU); c.stroke();
+        c.restore();
+      }
+    }
+    for (const T of tolls) {
+      // the toll: a hard gold ring of sound with two fading echoes behind it
+      const fade = 1 - T.r / T.max;
+      c.save(); c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 3; i++) {
+        const r = T.r - i * 26; if (r <= 0) continue;
+        c.strokeStyle = rgba(i ? '#ffb347' : '#ffe9a8', (0.9 - i * 0.3) * fade); c.lineWidth = i ? 3 : 7;
+        c.beginPath(); c.arc(T.x, T.y, r, 0, TAU); c.stroke();
+      }
+      c.restore();
+    }
+    // silenced: a small bell with a seal ring over the hero's head
+    if (player && player.silenceT > 0 && player.alive) {
+      const hd = player.head(), y = hd.y - 58, a = Math.min(1, player.silenceT * 3);
+      c.save(); c.globalAlpha = a;
+      c.strokeStyle = '#ffd27a'; c.lineWidth = 3; c.beginPath(); c.arc(hd.x, y, 16, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, player.silenceT / 2.6)); c.stroke();
+      c.fillStyle = '#c98a3a'; c.beginPath(); c.moveTo(hd.x - 8, y + 6); c.quadraticCurveTo(hd.x - 8, y - 9, hd.x, y - 9); c.quadraticCurveTo(hd.x + 8, y - 9, hd.x + 8, y + 6); c.closePath(); c.fill();
+      c.fillStyle = '#ffe9a8'; c.fillRect(hd.x - 9, y + 5, 18, 2.5); c.beginPath(); c.arc(hd.x, y + 9, 2.4, 0, TAU); c.fill();
+      c.strokeStyle = '#ff4d5e'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(hd.x - 12, y + 10); c.lineTo(hd.x + 12, y - 10); c.stroke();
+      c.restore();
+    }
+  }
   function drawHexesQuakes(c) {
+    drawRoleKit(c);
     for (const h of hexes) {
       const x = h.isl.x + h.ox, y = h.isl.top, k = Math.min(1, h.t / h.arm);
       c.save(); c.translate(x, y - 3);
@@ -4733,6 +4981,59 @@ const Game = (() => {
     if ((e.cds[TITAN_SLAM.id] || 0) <= 0 && me.grounded && pr.grounded && me.plat === pr.plat && Math.abs(pr.x - me.x) < 620 && Math.abs(pr.x - me.x) > 70) {
       e.facing = pr.x >= me.x ? 1 : -1;
       return tryMove(e, TITAN_SLAM, pr.x, pr.y);
+    }
+    return false;
+  }
+  // Chain Reaver: hooks from mid range, zips across gaps on its chain, and backs off to hook range when crowded
+  function reaverAI(e, dt) {
+    const ai = e.ai, me = e.root, pr = player.root;
+    ai.zipCd = Math.max(0, (ai.zipCd || 0) - dt);
+    if (e.zip) { e.input.x = 0; return true; }
+    if (e.hookOut || player.hold) { e.input.x = 0; return !!player.hold; }
+    const pc = player.chest(), ec = e.chest(), k = clamp(ai.d, 0, 1);
+    const dd = dist(pc.x, pc.y, ec.x, ec.y), dx = pr.x - me.x, adx = Math.abs(dx), dy = pc.y - ec.y;
+    const ready = (e.cds[REAVER_HOOK.id] || 0) <= 0;
+    if (ready && me.grounded && dd > 170 && dd < lerp(600, 760, k) && dy > -280) {
+      e.facing = dx >= 0 ? 1 : -1;
+      if (tryMove(e, REAVER_HOOK, pc.x, pc.y)) return true;
+    }
+    const myIsl = me.grounded ? me.plat : null;
+    const goal = (pr.grounded && pr.plat) || platformBelow(pr.x, pr.y - 5, 900);
+    if (myIsl && goal && goal !== myIsl && ai.zipCd <= 0) {
+      const ax = clamp(me.x, goal.left + 40, goal.right - 40), ay = goal.top;
+      const d2 = dist(me.x, me.y, ax, ay);
+      if (d2 > 170 && d2 < 760) { startZip(e, goal, ax, ay); return true; }
+    }
+    // crowded with the hook nearly ready: step back out to hook range (up close it claws like anyone)
+    if (me.grounded && myIsl && myIsl === goal && adx < 230 && (e.cds[REAVER_HOOK.id] || 0) < 0.8) {
+      let dir = -Math.sign(dx) || 1;
+      if (!groundAt(me.x + dir * 60, me.y, 12)) return false;
+      e.input.x = dir; e.facing = Math.sign(dx) || 1;
+      return true;
+    }
+    return false;
+  }
+  // Tollkeeper: turns slowly (its bell, on its back, is its weak point), keeps a middle distance and tolls
+  function tollerAI(e, dt) {
+    const ai = e.ai, me = e.root, pr = player.root;
+    const want = Math.sign(pr.x - me.x) || 1, k = clamp(ai.d, 0, 1.2);
+    if (ai.wf == null) ai.wf = want;
+    if (want !== ai.wf) { ai.turnT = (ai.turnT || 0) + dt; if (ai.turnT > lerp(1.0, 0.55, Math.min(k, 1))) { ai.wf = want; ai.turnT = 0; } }
+    else ai.turnT = 0;
+    e.facing = ai.wf;
+    const pc = player.chest(), ec = e.chest(), dd = dist(pc.x, pc.y, ec.x, ec.y), adx = Math.abs(pr.x - me.x);
+    if ((e.cds[TOLL_BELL.id] || 0) <= 0 && me.grounded && dd < lerp(330, 420, Math.min(k, 1)) && pr.grounded && Math.abs(pr.y - me.y) < 200 && !tolls.some(t => t.owner === e)) {
+      if (tryMove(e, TOLL_BELL, pc.x, pc.y)) { e.facing = ai.wf; return true; }
+    }
+    const mv = ai.kit.melee;
+    if (mv && (e.cds[mv.id] || 0) <= 0 && want === ai.wf && dd < (mv.reach + 34) * e.s && Math.abs(pr.y - me.y) < 110) {
+      if (tryMove(e, mv, pc.x, pc.y)) { e.facing = ai.wf; return true; }
+    }
+    if (me.grounded && pr.grounded && me.plat === pr.plat) {
+      let dir = adx > 300 ? want : adx < 150 ? -want : 0;
+      if (dir && !groundAt(me.x + dir * 60, me.y, 12)) dir = 0;
+      e.input.x = dir * 0.7;
+      return true;
     }
     return false;
   }
@@ -4918,6 +5219,8 @@ const Game = (() => {
     if (e.kind === 'shaman' && shamanAI(e, dt)) return;
     if (e.kind === 'caster' && hexerAI(e, dt)) return;
     if (e.kind === 'brute' && titanAI(e, dt)) return;
+    if (e.kind === 'reaver' && reaverAI(e, dt)) return;
+    if (e.kind === 'toller' && tollerAI(e, dt)) return;
     if (e.kind === 'boss' && ai.phases >= 2 && bossRift(e, dt)) return;
     const engaged = state === 'play' && meleeTactics(e, dt);
     ai.thinkT -= dt;
@@ -5935,7 +6238,7 @@ const Game = (() => {
     // in-flight effects can't be rebuilt from a snapshot: both sides drop them the same way
     projectiles = []; zones = []; waves = []; strikes = []; eruptions = []; walls = []; mines = []; resonances = []; dragons = [];
     lavas = []; coils = []; links = []; pianos = []; blasts = []; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; enemyVines = [];
-    hexes = []; quakes = []; volatiles = [];
+    hexes = []; quakes = []; chains = []; tolls = []; volatiles = [];
     Spells.clear(); tint = null; rhythmFreeze = false;
   }
 
@@ -7841,7 +8144,7 @@ const Game = (() => {
       swap: player.swapT / SWAP_CD,
       moves: kit.map(mv => ({ mv, left: player.cds[mv.id] || 0, full: mv.cd * (mv.slot !== 'main' && mv.slot !== 'ult' ? pStats.cdMul : 1),
         cost: mv.slot === 'ult' ? 0 : (mv.cost || 0) * Math.min(player.weaveT > 0 ? 0.6 : 1, player.spiritFrenzyT > 0 ? 0.7 : 1) * RM().costMul })),
-      energy: player.energy || 0, energyMax: ENERGY_MAX, bond: player.bond || 0, bondMax: BOND_MAX, weave: player.weaveT > 0, frenzy: player.spiritFrenzyT > 0,
+      energy: player.energy || 0, energyMax: ENERGY_MAX, silence: player.silenceT > 0, bond: player.bond || 0, bondMax: BOND_MAX, weave: player.weaveT > 0, frenzy: player.spiritFrenzyT > 0,
       ward: player.ward ? (player.ward.t <= PERFECT_WINDOW * RM().parryWin ? 2 : 1) : player.wardLock > 0 ? -1 : 0,
       steps: player.steps || 0, stepMax: stepMax(player), stepCharge: player.steps < stepMax(player) ? 1 - player.stepCd / (STEP_RECHARGE * RM().stepCd) : 1, counter: player.counterT > 0,
       flow: { rank: flowRank(), frac: flow.pts > 0 ? (flow.pts % 100) / 100 : 0, pts: flow.pts, idle: flow.idle },
