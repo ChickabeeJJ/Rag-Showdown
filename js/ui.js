@@ -638,6 +638,7 @@ const UI = (() => {
     ];
     return `<div class="hub-grid records-tab">
       <div class="card panel rec-hero">
+        ${accountRow()}
         <div class="rec-hero-ol"><canvas id="recCanvas"></canvas><div class="pf-lo">${Save.loadout().map(id => hex(id)).join('')}</div></div>
         <div class="rec-rift">
           <small>THE RIFT</small><b>${ic('rift')}FLOOR ${fmt(R.best)}</b><span>${fmt(R.runs)} RUN${R.runs === 1 ? '' : 'S'}</span>
@@ -654,6 +655,7 @@ const UI = (() => {
 
   function bindHub(body) {
     const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => { b.onclick = () => fn(b); });
+    on('#recAcct', () => accountTap());
     on('#recRift', () => { Sfx.click(); openRift(); });
     const cv = body.querySelector('#recCanvas');
     if (cv) Cosmetics.liveMannequin(cv, () => ({ colour: Cosmetics.colour().id, hat: Cosmetics.hat(), accent: (ELEMENT_BY_ID[Save.loadout()[0]] || NEUTRAL).color, el: Save.loadout()[0] }));
@@ -1782,6 +1784,20 @@ const UI = (() => {
     if (txt) $('netWaitText').textContent = txt;
   }
 
+  // the CrazyGames account: a row at the top of Records (every device), and the home header chip (desktop only)
+  function accountRow() {
+    if (!Platform.accountsAvailable) return '';
+    const u = Platform.user;
+    if (u && u.username) return `<div class="rec-acct">${u.profilePictureUrl ? `<img src="${esc(u.profilePictureUrl)}" alt="">` : ic('user')}<div><small>SIGNED IN</small><b>${esc(u.username.toUpperCase())}</b></div></div>`;
+    return `<div class="rec-acct">${ic('user')}<div><small>CRAZYGAMES ACCOUNT</small><b>NOT SIGNED IN</b></div><button class="btn small primary" id="recAcct"><b>SIGN IN</b></button></div>`;
+  }
+  async function accountTap() {
+    Sfx.ensure(); Sfx.click();
+    if (Platform.user) { toast(`SIGNED IN AS ${Platform.user.username.toUpperCase()}`); return; }
+    await Platform.login();
+    refreshUserChip();
+    if (current === 'hub') renderHub();
+  }
   function refreshUserChip() {
     const chip = $('userChip');
     if (!chip) return;
@@ -1833,13 +1849,8 @@ const UI = (() => {
       if (turnOn) { Sfx.ensure(); Sfx.click(); }
     };
     const uc = $('userChip');
-    if (uc) uc.onclick = async () => {
-      Sfx.ensure(); Sfx.click();
-      if (Platform.user) { toast(`SIGNED IN AS ${Platform.user.username.toUpperCase()}`); return; }
-      await Platform.login();
-      refreshUserChip();
-    };
-    Platform.onAuth(() => { Save.load(); refreshHome(); refreshUserChip(); });
+    if (uc) uc.onclick = accountTap;
+    Platform.onAuth(() => { Save.load(); refreshHome(); refreshUserChip(); if (current === 'hub') renderHub(); });
     Platform.onSettings(() => { refreshMuteBtn(); });
     Platform.onJoinRoom(code => {
       if (!code) return;

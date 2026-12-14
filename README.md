@@ -247,7 +247,7 @@ The Shop's Spirits tab and the loadout picker share one browser built for a long
 
 ## Records
 
-Your best Rift floor, Rift runs and favourite relics, and lifetime stats. Open it from **Records** on the home screen's menu rail.
+Your best Rift floor, Rift runs and favourite relics, and lifetime stats. Open it from **Records** on the home screen's menu rail. On CrazyGames, the top of Records shows your account (avatar and username, or a **Sign in** button) on every device. The home header's account chip shows on desktop only; phones and tablets (touch or coarse pointer) hide it to keep the header row clear.
 
 ## Look and feel
 
