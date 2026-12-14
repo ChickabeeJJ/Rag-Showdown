@@ -6264,6 +6264,7 @@ const Game = (() => {
     const A = art.anim;
     if (A) { Pixelscape.animate(A, performance.now() / 1000); c.drawImage(A.cv, bx + A.ox * 2, by + A.oy * 2, A.cv.width * 2, A.cv.height * 2); }
     // the painted sun's spot on screen (world -> backdrop pixel -> buffer), for god rays and flare
+    if (PixelPipe.setBgOffset) PixelPipe.setBgOffset(bx, by);
     if (PixelPipe.setSun) PixelPipe.setSun((bx + 2 * (W * realm.sunPos[0] - box.x0) / pxw) / PixelPipe.w, (by + 2 * (H * realm.sunPos[1] - box.y0) / pxw) / PixelPipe.h);
     return true;
   }

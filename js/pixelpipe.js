@@ -194,7 +194,9 @@ void main() {
       }
       // underwater caustics: drifting light ripples, strongest high up and on lit surfaces
       if (hi && uWorld.x > 0.0) {
-        vec2 cp = px * 0.045;
+        // pinned to the backdrop (uWorld.yz = its offset in buffer pixels), so the ripples pan with
+        // the camera's parallax like the rest of the scenery instead of sliding over it
+        vec2 cp = vec2(px.x - uWorld.y, uRes.y - px.y - uWorld.z) * 0.045;
         float c1 = sin(cp.x + uTime * 0.9 + sin(cp.y * 1.3 + uTime * 0.6) * 1.4);
         float c2 = sin(cp.y * 1.2 - uTime * 0.7 + sin(cp.x * 0.9 - uTime * 0.5) * 1.6);
         float ca = pow(max(0.0, 1.0 - abs(c1 + c2) * 0.7), 6.0);
@@ -470,6 +472,8 @@ void main() {
     // emissive spill, and the fog colour
     // graphics quality 0 (low), 1 (medium), 2 (high)
     set quality(v) { quality = v; }, get quality() { return quality; },
+    // where the backdrop is drawn this frame (buffer pixels), so backdrop-locked effects follow it
+    setBgOffset(x, y) { look.world[1] = x; look.world[2] = y; },
     setEnv(e) {
       if (!e) return;
       const hx = h => { const n = parseInt(h.slice(1, 7), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
@@ -478,7 +482,7 @@ void main() {
         grade: [e.exp ?? 1, e.con ?? 0.36, e.sat ?? 1.1, e.vig ?? 0.72],
         shadow: e.shadow || [-0.022, 0.004, 0.045], hi: e.hi || [0, 0, 0],
         bloomEnv: [e.bloom ?? 0.35, e.thr ?? 0.75], fx: [e.fx ?? 0.75, e.fxBloom ?? 0.6],
-        world: [e.caustics || 0, 0, 0, 0],
+        world: [e.caustics || 0, look.world ? look.world[1] : 0, look.world ? look.world[2] : 0, 0],
       };
       env = [e.rays ?? 1, e.fog ?? 0.2, e.warm ?? 1, e.spill ?? 1];
       if (e.fogCol) { const n = parseInt(e.fogCol.slice(1, 7), 16); fog = [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }

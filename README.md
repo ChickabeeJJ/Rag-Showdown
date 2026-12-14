@@ -269,7 +269,7 @@ Your best Rift floor, Rift runs and favourite relics, and lifetime stats. Open i
 - **Biome lighting** (`LIGHTING` and `lightingOf()` in `js/realms.js`): one hand-tuned look per realm, not one shader with tints. Each sets the world's ambient light colour, exposure, S-curve contrast, saturation, vignette, shadow and highlight tints, god rays, fog density and colour, sun warmth, spell spill, environmental bloom gain and threshold, and the combat-effect gain.
   - **Lantern Grove:** a green-and-gold sunset with cool shadows, never a yellow wash.
   - **Pyre Steppes:** burgundy shadows, the lava doing the lighting.
-  - **Sunken Shrine:** blue attenuation and drifting caustic ripples rather than a blue overlay.
+  - **Sunken Shrine:** blue attenuation and drifting caustic ripples rather than a blue overlay. The ripples are pinned to the backdrop, so they pan with the camera's parallax like the rest of the scenery.
   - **Howling Tundra:** cool light, lavender-blue shadows, snow held below pure white.
   - **Thunder Roost:** a dark purple night, readable, with warm lights.
   - **Blight Fen:** lush, with the greens held back.
