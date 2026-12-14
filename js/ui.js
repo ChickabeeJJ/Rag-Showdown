@@ -1353,7 +1353,7 @@ const UI = (() => {
         $('chipSub').textContent = G.kind === 'beacons'
           ? `LIGHT BEACONS · ${G.lit || 0}/${G.need || 4}`
           : G.kind === 'shrine'
-          ? (G.contested ? 'SHRINE CONTESTED' : G.inside ? `PURIFYING ${pct}%` : `STAND IN THE SHRINE · ${pct}%`)
+          ? (G.contested ? `FOE IN SHRINE · SLOWED ${pct}%` : G.inside ? `PURIFYING ${pct}%` : `STAND IN THE SHRINE · ${pct}%`)
           : `HOLD OUT · ${Math.floor(pct / 60)}:${String(pct % 60).padStart(2, '0')}`;
       });
     } else if (Game.mode === 'stage') {

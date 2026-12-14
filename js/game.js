@@ -3730,13 +3730,15 @@ const Game = (() => {
       }
       return;
     }
-    // shrine: fill while the hero stands in the circle, stall while a foe stands in it too
+    // shrine: fill while the hero stands in the circle, slowed while a foe stands in it too
     const sx = G.isl.x + G.ox, sy = G.isl.top;
     const inCircle = f => Math.abs(f.root.x - sx) < G.r && f.root.y > sy - 160 && f.root.y < sy + 20;
     G.inside = player && player.alive && inCircle(player);
     G.contested = G.inside && aliveEnemies().some(inCircle);
-    if (G.inside && !G.contested) G.k = Math.min(1, G.k + dt / D.need);
-    else if (!G.inside) G.k = Math.max(0, G.k - dt / (D.need * 6));   // a slow drain while it's left alone
+    // purifying takes 40% less time than the stage lists, and a foe in the circle only slows it by 70%
+    const need = D.need * 0.6;
+    if (G.inside) G.k = Math.min(1, G.k + dt / need * (G.contested ? 0.3 : 1));
+    else G.k = Math.max(0, G.k - dt / (need * 6));   // a slow drain while it's left alone
     if (G.k >= 1) goalWon('Shrine purified');
   }
   function goalWon(text) {
@@ -3859,19 +3861,15 @@ const Game = (() => {
     }
     c.restore();
   }
-  // Scorch: real flames lick off a burning body (head, chest, a hand), growing with the burn left
+  // Scorch: a small, faint flame flickers on a burning body and shrinks as the burn runs out
   function drawBurning(c) {
     if (typeof Spells === 'undefined' || !Spells.fire) return;
     const list = player ? enemies.concat([player]) : enemies;
     for (const f of list) {
       if (!f.alive || f.decor || f.veil || !(f.status.burn > 0)) continue;
       if (f._fireSeed == null) f._fireSeed = (drawBurning.n = (drawBurning.n || 0) + 1) * 2.3;
-      const k = Math.min(1, f.status.burn / 1.5) * (f.s || 1), sd = f._fireSeed;
-      const pts = [[P.NECK, 1], [P.PELVIS, 0.8], [P.FHAND, 0.55]];
-      for (let i = 0; i < pts.length; i++) {
-        const q = f.pts[pts[i][0]], m = pts[i][1] * k;
-        Spells.fire(c, q.x, q.y + 6, { h: 38 * m + 8, w: 16 * m + 5, n: 3, t: time, seed: sd + i * 3, licks: 1, a: 0.85, glow: i === 0 });
-      }
+      const k = Math.min(1, f.status.burn / 2) * (f.s || 1), q = f.pts[P.PELVIS], n = f.pts[P.NECK];
+      Spells.fire(c, (q.x + n.x) / 2, (q.y + n.y) / 2 + 4, { h: 16 * k + 6, w: 8 * k + 3, n: 2, t: time, seed: f._fireSeed, licks: 0, a: 0.45, glow: false });
     }
   }
   function drawRoleTells(c) {
@@ -6078,9 +6076,9 @@ const Game = (() => {
       updateAction(f, tdt(f));
       if (f.status.burn > 0 && f.alive && !f.decor) {
         f.hp -= f.status.burnDps * dt * (f.isPlayer ? pStats.armor : 1);
-        if (Math.random() < dt * 40) {   // translucent square embers drifting up off the body
+        if (Math.random() < dt * 12) {   // a few translucent embers drifting up off the body
           const q = f.pts[pick([P.HEAD, P.NECK, P.PELVIS, P.FELB, P.BELB, P.FKNEE, P.BKNEE, P.FHAND, P.BHAND])];
-          fx.add({ kind: 'cinder', x: q.x + rand(-7, 7), y: q.y + rand(-7, 5), vx: rand(-25, 25), vy: -rand(70, 150), color: pick(['#ff5a1f', '#ff7a2a', '#ff9a3c', '#ffc05a']), size: rand(4, 8), life: rand(0.4, 0.75), drag: 1.4, rot: rand(0, 1.6), vr: rand(-3, 3), add: false });
+          fx.add({ kind: 'cinder', x: q.x + rand(-7, 7), y: q.y + rand(-7, 5), vx: rand(-25, 25), vy: -rand(70, 150), color: pick(['#ff5a1f', '#ff7a2a', '#ff9a3c', '#ffc05a']), size: rand(3, 5), life: rand(0.3, 0.55), drag: 1.4, rot: rand(0, 1.6), vr: rand(-3, 3), add: false });
         }
         if (f.hp <= 0) kill(f, null, 0, -200, P.PELVIS);
       }

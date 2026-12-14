@@ -188,7 +188,7 @@ const FOE_RULES = {
 const GOALS = {
   purge:   { name: 'Purge', desc: 'Defeat every wave of Hollows.', icon: 'swords' },
   beacons: { name: 'Ignite the Beacons', desc: 'Leap across the floating islands to light Spirit Beacons. Each lit beacon unleashes a Sanctum Pulse that blasts and breaks nearby Hollows.', icon: 'sun' },
-  shrine:  { name: 'Hold the Shrine', desc: 'Stand in the shrine circle to purify it. Foes keep coming, and the shrine stops filling while one stands inside it.', icon: 'halo' },
+  shrine:  { name: 'Hold the Shrine', desc: 'Stand in the shrine circle to purify it. Foes keep coming, and a foe standing inside it slows the purifying down.', icon: 'halo' },
   survive: { name: 'Onslaught', desc: 'Hold out until the timer runs down. The rift keeps pouring out foes.', icon: 'clock' },
   hunt:    { name: 'Hunt', desc: 'Track down the Champion. Its pack scatters when it falls.', icon: 'target' },
   boss:    { name: 'Great Spirit', desc: 'Defeat the realm\'s Great Spirit. It changes as it weakens.', icon: 'crown' },
