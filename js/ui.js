@@ -1148,11 +1148,12 @@ const UI = (() => {
   const MOUSE = '<svg class="mouse" viewBox="0 0 26 36"><rect x="2" y="2" width="22" height="32" rx="11" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 2.6V15H2.6v-2A10.4 10.4 0 0 1 13 2.6z" fill="var(--acc)"/><path d="M13 3v12M2.5 15h21" stroke="currentColor" stroke-width="2"/></svg>';
   const GOAL = '<svg class="goal" viewBox="0 0 80 44"><g fill="#8fd46b"><rect x="2" y="22" width="9" height="9"/><rect x="12" y="22" width="9" height="9"/><rect x="22" y="22" width="9" height="9"/><rect x="32" y="22" width="9" height="9"/></g><g fill="#6b5848"><rect x="12" y="32" width="9" height="9"/><rect x="22" y="32" width="9" height="9"/></g><g stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"><circle cx="14" cy="5" r="3.2" fill="#fff"/><path d="M14 8v7M14 15l-3 6M14 15l3 6M14 11l6-2"/></g><g stroke="#ff5a6a" stroke-width="3" stroke-linecap="round" fill="none"><circle cx="58" cy="14" r="3.2" fill="#ff5a6a"/><path d="M56 17l-4 6M52 23l-5 3M52 23l1 6M55 19l5-4"/></g><path d="M66 20q10 6 8 20" stroke="#fff" stroke-width="2.4" fill="none" stroke-dasharray="3 3"/><path d="M69 37l5 5 4-6" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>';
   const JOY = '<svg class="joyv" viewBox="0 0 64 44"><circle cx="32" cy="22" r="19" fill="rgba(255,255,255,.08)" stroke="currentColor" stroke-width="2.4"/><circle class="k" cx="32" cy="22" r="9" fill="var(--acc)"/><path d="M8 22H2m4-4-4 4 4 4M56 22h6m-4-4 4 4-4 4" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  // four quick steps; Step, Ward and Unleash are taught later by one-time tips in the first fights
+  // five quick steps; Step and Ward are taught later by one-time tips in the first fights
   const TUT = [
     { label: 'MOVE & JUMP', key: () => cap(key('KeyA')) + cap(key('KeyD')) + cap('SPACE'), touchKey: () => JOY, focus: '.joy, .orb-jump', done: t => t.moved > 0.25 && t.jumped >= 1 },
     { label: 'HIT THE DUMMY', key: () => MOUSE, focus: '.orb-main', icon: 'palm', count: t => `${Math.min(2, t.hits)}/2`, done: t => t.hits >= 2 },
     { label: 'CAST A SPELL', key: () => cap(KEYS[1]) + cap(KEYS[2]), focus: '.orb-p1, .orb-p2', icon: 'burst', done: t => t.powers >= 1 },
+    { label: 'UNLEASH YOUR SPIRIT', key: () => cap(KEYS[3]), focus: '.orb-ult', icon: 'star', prep: () => { const p = Game.dev.player(); if (p) p.bond = p.bondMax || 100; }, done: t => (t.unleashes || 0) >= 1 },
     { label: 'KNOCK THE DUMMY OFF', key: () => GOAL, touchKey: () => GOAL, prep: () => { const p = Game.dev.player(); if (p) p.bond = p.bondMax || 100; }, done: t => (t.ringouts || 0) >= 1 },
   ];
 
@@ -1181,6 +1182,7 @@ const UI = (() => {
     $('tutDots').querySelectorAll('i').forEach((d, i) => { d.className = i < tutIdx ? 'on' : i === tutIdx ? 'cur' : ''; });
     document.querySelectorAll('.tut-focus').forEach(el => el.classList.remove('tut-focus'));
     if (touch && step.focus) document.querySelectorAll(step.focus).forEach(el => el.classList.add('tut-focus'));
+    document.body.classList.toggle('tut-on', touch && !!step.focus);   // dims the other buttons so the one to press stands out
   }
   function tutTick() {
     const run = Game.run;
@@ -1196,6 +1198,7 @@ const UI = (() => {
       $('tutDots').querySelectorAll('i').forEach((d, i) => { if (i < tutIdx) d.className = 'on'; });
       if (tutIdx >= TUT.length) {
         document.querySelectorAll('.tut-focus').forEach(el => el.classList.remove('tut-focus'));
+        document.body.classList.remove('tut-on');
         $('tut').classList.add('done');
         $('tutVis').innerHTML = `<span class="tut-btn go">${Icons.svg('check')}</span>`;
         $('tutText').textContent = 'READY! FIRST BATTLE';
@@ -1210,6 +1213,7 @@ const UI = (() => {
     if (lastStart && lastStart.mode !== 'tutorial') return;
     $('tut').classList.add('hidden');
     document.querySelectorAll('.tut-focus').forEach(el => el.classList.remove('tut-focus'));
+    document.body.classList.remove('tut-on');
     Save.data.tutorialDone = true; Save.data.seenHelp = true; Save.save();
     Game.quit();
     const [r, s] = Save.nextStage();

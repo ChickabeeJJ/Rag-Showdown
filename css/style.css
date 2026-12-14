@@ -1422,8 +1422,13 @@ body.rhythm canvas#stage { cursor: default; }
 .tut-skip { position: absolute; top: 8px; right: 12px; display: flex; align-items: center; gap: 2px; padding: 4px 7px 4px 10px; background: rgba(255, 255, 255, 0.12); font-family: var(--display); font-weight: 800; font-size: 11px; letter-spacing: 0.08em; color: #e2eff5; pointer-events: auto; transform: skewX(var(--sk)); }
 .tut-skip:hover { color: #fff; background: rgba(255, 255, 255, 0.2); }
 .tut-skip .ic { width: 14px; height: 14px; }
-.tut-focus.orb { animation: tutPulse 1.1s ease-in-out infinite; }
-.tut-focus.joy .joy-base { opacity: 1 !important; border-color: var(--hot); animation: tutPulse 1.1s ease-in-out infinite; }
+/* touch tutorial: the button to press is big, ringed, pulsing and pointed at; the rest step back */
+body.tut-on .orb:not(.tut-focus) { opacity: 0.3; filter: grayscale(0.7); }
+.tut-focus.orb { z-index: 3; opacity: 1 !important; filter: none !important; transform: scale(1.18) !important; outline: 3px solid var(--hot); outline-offset: 3px; animation: tutPulse 1.1s ease-in-out infinite !important; }
+.tut-focus.orb::after { content: 'TAP'; position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); padding: 4px 9px 4px 10px; background: var(--hot); color: #fff; font-family: var(--display); font-weight: 800; font-size: 13px; letter-spacing: 0.12em; white-space: nowrap; border-radius: 4px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45); pointer-events: none; animation: tutPoint 0.9s ease-in-out infinite; }
+.tut-focus.orb::before { content: ''; position: absolute; left: 50%; bottom: calc(100% + 2px); margin-left: -7px; border: 7px solid transparent; border-top-color: var(--hot); border-bottom: 0; pointer-events: none; animation: tutPoint 0.9s ease-in-out infinite; }
+.tut-focus.joy .joy-base { opacity: 1 !important; border: 3px solid var(--hot); box-shadow: 0 0 22px 4px rgba(255, 107, 61, 0.55); animation: tutPulse 1.1s ease-in-out infinite; }
+@keyframes tutPoint { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
 @keyframes tutPulse { 0% { box-shadow: 0 0 0 0 rgba(255, 107, 61, 0.75); } 70% { box-shadow: 0 0 0 18px rgba(255, 107, 61, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 107, 61, 0); } }
 
 /* ================================================================ MODAL */
