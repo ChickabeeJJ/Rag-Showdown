@@ -1962,7 +1962,8 @@ const UI = (() => {
     if (inv && !Platform.isOfflineMode) {
       setTimeout(() => openOnline(inv), 250);
     } else if (Platform.isInstantMultiplayer && !Platform.isOfflineMode) {
-      setTimeout(() => netSearch('quick'), 250);
+      // the party leader lands straight in a private room: the invite button and link bring the friend in
+      setTimeout(() => netSearch('room'), 250);
     } else if (!Save.data.tutorialDone) {
       startTutorial();
     }

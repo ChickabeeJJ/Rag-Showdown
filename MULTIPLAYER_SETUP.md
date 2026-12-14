@@ -221,8 +221,11 @@ Pick one fix:
 4. **Upload**: drag `ragdoll-spirits.zip` into the upload box. Wait for the green check.
 5. **Orientation**: Both / Landscape + Portrait (the game supports both; phones play in portrait).
 6. **Mobile support**: **Yes** (touch controls are built in).
-7. **Multiplayer**: tick **Multiplayer**, then tick **Invite button / Invite links** and, if offered,
-   **Instant multiplayer**. The game already answers all of these through `js/platform.js`.
+7. **Multiplayer**: tick **The game is an online multiplayer game**. Set **"Online with Friends" Lobby
+   Size** to Min **2**, Max **2** (it's a 1v1). Tick **The game supports private lobbies** and **Joining through
+   instant multiplayer launches the game in a private lobby**: an Instant Multiplayer launch opens a private
+   room at once and shows the CrazyGames invite button, and the friend's invite link joins that room. The game
+   answers all of this through `js/platform.js` and `js/ui.js`.
 8. **Ads**: choose **No ads** / leave ad features off. The game contains no ad calls.
 9. **Media** (cover images and trailers, from the repo's `crazygames/` folder):
    | Slot on the portal | File |

@@ -195,6 +195,7 @@ A live duel between two players on two screens. Open **ONLINE 1V1** on the home 
 - Pick one of your owned spirits. There is no custom nickname: you play as your CrazyGames username when signed in there, otherwise as a fixed `Guest` number (for example Guest4821), made once and kept.
 - **Quick Match** pairs you with anyone else searching.
 - **Create Room** gives a 5-letter code and an invite link (`?room=CODE`) for a friend. The link opens the lobby and joins straight away.
+- **CrazyGames Instant Multiplayer**: a party leader who launches the game this way lands straight in a private room (Create Room) with the CrazyGames invite button showing; the friend's invite link joins it. An invite link always wins over this, and both skip the first-run tutorial.
 
 **Servers (`js/netconfig.js`, `server/`)**: see **[MULTIPLAYER_SETUP.md](MULTIPLAYER_SETUP.md)** for the click-by-click setup.
 - `js/netconfig.js` is the only file to edit. `peerServer` points at your own PeerJS signalling server (`null` = the free public PeerJS cloud). `turnFetchUrl` (a Metered-style credentials URL, fetched with a 3 s timeout and cached 10 minutes) or `turn` (fixed entries) add a TURN relay for players behind strict NATs. Google and Cloudflare STUN are always on.
