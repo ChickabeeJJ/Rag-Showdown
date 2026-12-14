@@ -2086,7 +2086,7 @@ body.silenced .skill[data-i="1"] .sk-cost, body.silenced .skill[data-i="2"] .sk-
 .echo-chip small { font-family: var(--display); font-weight: 700; font-size: 9px; letter-spacing: 0.12em; color: var(--muted); }
 .echo-chip kbd { font-size: 11px; padding: 4px 6px; }
 .echo-chip.pop { animation: echoPop 0.5s ease; }
-@keyframes echoPop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes echoPop { 0% { transform: scale(0.7); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
 .orb-echo { display: none; }
 body.touch .orb-echo { display: grid; right: calc(var(--om) + var(--og) * 3 + var(--ob) * 1.86); bottom: calc(var(--ob) + var(--og)); width: calc(var(--ob) * 0.86); height: calc(var(--ob) * 0.86); animation: orbFlash 1.2s ease infinite; }
 body.touch .orb-echo .orb-icon { display: grid; place-items: center; width: 70%; height: 70%; border-radius: 50%; color: #120f1c; background: radial-gradient(circle at 40% 35%, #fff, var(--c) 60%, color-mix(in srgb, var(--c) 50%, #120f1c)); box-shadow: 0 0 16px var(--c); }
