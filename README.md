@@ -34,6 +34,17 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
 - **Hit feel**: hit-stop scales with the hit (light about 3 frames, heavy about 6, finishers longer), and the victim shudders during the freeze. Directional pixel sparks and a 4-point impact star mark each hit, with a dust burst on landings and spike bounces.
 - **Foe tactics** (`meleeTactics` in `js/game.js`): a melee foe holding an attack token plays footsies instead of walking in. It hovers just outside its reach, weaving in and out. It commits on an opening: you whiff, your Ward shatters, you're Broken, you turn your back, you land from a jump, you walk into its reach, or its patience runs out. It never swings into a Ward you're holding; it waits it out. It closes the gap with a short lunge aimed where you're going, and sharper foes step back out of reach after swinging. Foes pick the side that puts you between them and the drop, two attackers split to pincer you, and a foe with the void at its back vaults over you instead of backing off the edge. They read jumps: they wait under your landing, and meet a low hop with a jumping swing. Foes knocked off the islands now use both jumps early to get back. Foes guard a little more often. Getting up next to you, a sharp foe rolls clear instead of standing into your next string. All of it scales with difficulty, so the first realm stays readable. Measured with a headless bot against fixed packs, foes land 2-3× more hits than before (a Veil Shade went from none to about 1.5 per fight).
 - **Hollow Burst**: a foe caught in a long string (9 hits early on, down to 5 at high difficulty) flares, with dark-red motes rushing into its body for a third of a second, then bursts. The burst shoves you back (a small hit you can Ward), and the foe shrugs off knockback for 0.9 s and gets straight up. It recharges in 5.5-9 s and never fires from a Broken foe, a boss or a Rift Mite, so mix spells and Steps into long strings, and watch for the flare.
+- **Soul Echo** (`G`, or the glowing echo orb on touch): finishing a **Broken** foe purifies it, and its soul stays with you as a wisp circling your head. Press `G` to use that foe's signature move once, against its own pack. A newer purify replaces the echo, a silenced hero can't use it, and it fades at the end of the stage. Each role leaves its own echo:
+  - Husk: **Husk Pounce**, a no-hit lunge at the nearest foe.
+  - Lantern Hexer: **Hex Sigils**, three sigils under the nearest foes that erupt after half a second.
+  - Grave Ox: **Seismic Slam**, two shockwaves rolling both ways along your island.
+  - Shade Stalker: **Shade Lunge**, a faster lunge, then you vanish for 1.6 s and your next hit is a Counter.
+  - Bulwark: **Bulwark**, a shield worth 35% of your health plus a shoving bash.
+  - Shaman: **Spirit Mend**, heals 28% and clears burns, poison and chills.
+  - Rift Mite: **Rift Fuse**, a blast around you that only hurts foes.
+  - Skyfang: **Sky Stoop**, a dive straight at the nearest foe, at any angle.
+  - Chain Reaver: **Chain Yank**, a spectral chain that drags the nearest foe in and stuns it.
+  - Tollkeeper: **Toll Ring**, a bell ring that stuns every foe around you.
 - **Fixed:** a fighter knocked hard into an island's corner could end up wedged just under the lip and never stand up again. It now climbs out onto the top after a moment.
 - **Fair pressure**: a fresh foe gets a beat before it may attack, and nothing shoots or casts until it has been on screen for half a second. Every foe attack has a wind-up of at least 0.35 s with a pixel **!** over its head (amber, then red and shaking just before it lands). A foe whose swing whiffs is left open, dimmed for half a second, and takes 25% more damage while open.
 - **Spirit Energy** (0-100): every basic hit builds energy (about 6 per hit), and it also trickles back on its own (2.4/s). Each spell shows its cost; the skill bar dims spells you can't afford yet.
@@ -348,6 +359,7 @@ The Terms of Use and Privacy Policy open from **Settings** and from the small li
 | `R` / middle click (or `I`) | Unleash (when Bond is full) |
 | `Shift` (or `O`) | Spirit Step (dash) in the direction you're holding |
 | Hold `F` / right click (or `U`) | Ward |
+| `G` | Soul Echo (one use of a purified foe's move, when you hold one) |
 | `1` `2` `3`, `Tab`, wheel | Swap spirit |
 | `P` (or `Esc`) | Pause |
 

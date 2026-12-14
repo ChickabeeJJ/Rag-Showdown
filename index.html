@@ -8,7 +8,7 @@
   <title>Ragdoll Spirits</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23071119'/%3E%3Cpath d='M7 24c0-9 4.5-16 12-17l2-4 1.3 4.2C25.5 8 28 10.2 29 13.2l-5 1.5c.5 1.6.2 3.3-.8 4.5L18.8 18c-1.9 1.9-2.8 4.4-2.5 7.5z' fill='%232ef2b8'/%3E%3C/svg%3E">
   <link rel="preload" href="assets/fonts/oxanium.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=434">
+  <link rel="stylesheet" href="css/style.css?v=435">
   <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
 <body>
@@ -56,6 +56,7 @@
         <div class="skill" data-i="1"><span class="sk-icon"></span><span class="sk-text"><b class="sk-name"></b><em class="sk-cost"></em></span><kbd class="sk-key">Q</kbd><span class="sk-cd"></span></div>
         <div class="skill" data-i="2"><span class="sk-icon"></span><span class="sk-text"><b class="sk-name"></b><em class="sk-cost"></em></span><kbd class="sk-key">E</kbd><span class="sk-cd"></span></div>
         <div class="ward-chip" id="wardChip"><span class="ic" data-icon="ward"></span><span class="wc-text"><b>WARD</b><small>HOLD</small></span><kbd>F</kbd></div>
+        <div class="echo-chip hidden" id="echoChip" title="Soul Echo: one use of the purified foe's move"><span class="ic"></span><span class="wc-text"><b class="ec-name">ECHO</b><small>SOUL ECHO</small></span><kbd>G</kbd></div>
         <div class="step-chip" id="stepChip"><span class="ic" data-icon="dash"></span><span class="wc-text"><b>STEP</b><span class="pips" id="stepPips"></span></span><kbd>SHIFT</kbd></div>
       </div>
     </div>
@@ -68,6 +69,7 @@
       <button class="orb orb-ult" data-act="ult"><span class="ring"></span><span class="orb-icon"></span><span class="cd-num"></span></button>
       <button class="orb orb-ward" data-act="ward"><span class="ring"></span><span class="orb-icon"><span class="ic" data-icon="ward"></span></span></button>
       <button class="orb orb-step" data-act="step"><span class="ring"></span><span class="orb-icon"><span class="ic" data-icon="dash"></span></span><span class="pips" id="stepPipsTouch"></span></button>
+      <button class="orb orb-echo hidden" data-act="echo" aria-label="Soul Echo"><span class="ring"></span><span class="orb-icon"></span></button>
       <button class="orb orb-jump" data-act="jump"><span class="orb-icon"><span class="ic" data-icon="up"></span></span></button>
     </div>
     <div class="joy" id="joy"><div class="joy-base"></div><div class="joy-knob" id="joyKnob"></div></div>
@@ -188,38 +190,38 @@
     <button class="btn primary" id="btnRotateOk"><b>PLAY IN PORTRAIT</b></button>
   </div></div>
 
-  <script src="js/util.js?v=434"></script>
-  <script src="js/platform.js?v=434"></script>
-  <script src="js/audio.js?v=434"></script>
-  <script src="js/elements.js?v=434"></script>
-  <script src="js/spells.js?v=434"></script>
-  <script src="js/kits_a.js?v=434"></script>
-  <script src="js/kits_b.js?v=434"></script>
-  <script src="js/kits_c.js?v=434"></script>
-  <script src="js/kits_d.js?v=434"></script>
-  <script src="js/kits_e.js?v=434"></script>
-  <script src="js/ults.js?v=434"></script>
-  <script src="js/kits_link.js?v=434"></script>
-  <script src="js/realms.js?v=434"></script>
-  <script src="js/rift.js?v=434"></script>
-  <script src="js/legal.js?v=434"></script>
-  <script src="js/progress.js?v=434"></script>
-  <script src="js/looks.js?v=434"></script>
-  <script src="js/cosmetics.js?v=434"></script>
-  <script src="js/meta.js?v=434"></script>
-  <script src="js/ragdoll.js?v=434"></script>
-  <script src="js/pixelscape.js?v=434"></script>
-  <script src="js/pixelpipe.js?v=434"></script>
-  <script src="js/world.js?v=434"></script>
-  <script src="js/fx.js?v=434"></script>
-  <script src="js/vendor/peerjs.min.js?v=434"></script>
-  <script src="js/netconfig.js?v=434"></script>
-  <script src="js/net.js?v=434"></script>
-  <script src="js/game.js?v=434"></script>
-  <script src="js/icons.js?v=434"></script>
-  <script src="js/rhythm.js?v=434"></script>
-  <script src="js/titlefx.js?v=434"></script>
-  <script src="js/ui.js?v=434"></script>
-  <script src="js/main.js?v=434"></script>
+  <script src="js/util.js?v=435"></script>
+  <script src="js/platform.js?v=435"></script>
+  <script src="js/audio.js?v=435"></script>
+  <script src="js/elements.js?v=435"></script>
+  <script src="js/spells.js?v=435"></script>
+  <script src="js/kits_a.js?v=435"></script>
+  <script src="js/kits_b.js?v=435"></script>
+  <script src="js/kits_c.js?v=435"></script>
+  <script src="js/kits_d.js?v=435"></script>
+  <script src="js/kits_e.js?v=435"></script>
+  <script src="js/ults.js?v=435"></script>
+  <script src="js/kits_link.js?v=435"></script>
+  <script src="js/realms.js?v=435"></script>
+  <script src="js/rift.js?v=435"></script>
+  <script src="js/legal.js?v=435"></script>
+  <script src="js/progress.js?v=435"></script>
+  <script src="js/looks.js?v=435"></script>
+  <script src="js/cosmetics.js?v=435"></script>
+  <script src="js/meta.js?v=435"></script>
+  <script src="js/ragdoll.js?v=435"></script>
+  <script src="js/pixelscape.js?v=435"></script>
+  <script src="js/pixelpipe.js?v=435"></script>
+  <script src="js/world.js?v=435"></script>
+  <script src="js/fx.js?v=435"></script>
+  <script src="js/vendor/peerjs.min.js?v=435"></script>
+  <script src="js/netconfig.js?v=435"></script>
+  <script src="js/net.js?v=435"></script>
+  <script src="js/game.js?v=435"></script>
+  <script src="js/icons.js?v=435"></script>
+  <script src="js/rhythm.js?v=435"></script>
+  <script src="js/titlefx.js?v=435"></script>
+  <script src="js/ui.js?v=435"></script>
+  <script src="js/main.js?v=435"></script>
 </body>
 </html>
