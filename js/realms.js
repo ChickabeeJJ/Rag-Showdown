@@ -356,7 +356,7 @@ function buildStage(r, s) {
     const pool = Array.from({ length: 12 }, foe);
     capRoles(pool, realm);
     const cap = Math.min(4, 2 + Math.floor((r + s / 4) / 3)) + (ce ? Math.min(0, ce.foes) : 0);
-    if (goal === 'shrine') return Object.assign(base, { waves: [], pool, cap, need: 15 + Math.min(r, 8), bonus: { kind: 'time', par: Math.round(42 + Math.min(r, 8) * 2.6) } });
+    if (goal === 'shrine') return Object.assign(base, { waves: [], pool, cap, need: 15 + Math.min(r, 8), bonus: { kind: 'time', par: Math.round(45 + Math.min(r, 8) * 3) } });
     if (goal === 'beacons') {
       const need = 4 + Math.min(3, Math.floor(r / 3));
       return Object.assign(base, { waves: [], pool, cap, need, bonus: { kind: 'time', par: Math.round(34 + need * 7) } });

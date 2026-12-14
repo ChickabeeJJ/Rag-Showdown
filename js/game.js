@@ -3736,8 +3736,8 @@ const Game = (() => {
     const inCircle = f => Math.abs(f.root.x - sx) < G.r && f.root.y > sy - 160 && f.root.y < sy + 20;
     G.inside = player && player.alive && inCircle(player);
     G.contested = G.inside && aliveEnemies().some(inCircle);
-    // purifying takes 40% less time than the stage lists, and a foe in the circle only slows it by 70%
-    const need = D.need * 0.6;
+    // purifying takes 25% less time than the stage lists (about 14-21 s in the circle), and a foe in the circle only slows it by 70%
+    const need = D.need * 0.75;
     if (G.inside) G.k = Math.min(1, G.k + dt / need * (G.contested ? 0.3 : 1));
     else G.k = Math.max(0, G.k - dt / (need * 6));   // a slow drain while it's left alone
     if (G.k >= 1) goalWon('Shrine purified');
