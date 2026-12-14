@@ -87,7 +87,7 @@ class Island {
   // its own top lip (grass, snow, sand, ash, crystal, marble …) and its own hanging
   // growth (roots, icicles, crystals, drips, kelp). The sprite is rebuilt only when the
   // zoom settles at a new density; brief zoom punches just scale the existing one.
-  draw(ctx, realm) {
+  draw(ctx, realm, time) {
     const T = ctx.getTransform();
     const k = Math.hypot(T.a, T.b) || 1;
     const ap = Math.max(1, 1 / k), now = performance.now();
@@ -101,6 +101,17 @@ class Island {
     const sm = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = Math.abs(a * k - Math.round(a * k)) > 0.03;   // whole-number scales stay crisp
     ctx.drawImage(this.sprite, x, y, this.sprite.width * a, this.sprite.height * a);
+    if (this.grass) {
+      // grass sways in slow gusts that roll across the arena (MEDIUM and HIGH); LOW stays upright
+      const F = this.grass, bw = F[1].width, bh = F[1].height, t = time || now / 1000;
+      if (!Island.wind) ctx.drawImage(F[1], x, y, bw * a, bh * a);
+      else for (let cx = 0; cx < bw; cx += 10) {
+        const wx = this.x - this.w / 2 + cx * a;
+        const w = Math.sin(t * 1.6 - wx * 0.008) + 0.45 * Math.sin(t * 2.7 - wx * 0.021 + 1.3);
+        const f = w > 0.55 ? 2 : w < -0.9 ? 0 : 1, cw = Math.min(10, bw - cx);
+        ctx.drawImage(F[f], cx, 0, cw, bh, x + cx * a, y, cw * a, bh * a);
+      }
+    }
     ctx.imageSmoothingEnabled = sm;
   }
 
@@ -108,7 +119,7 @@ class Island {
     const { t, rows } = this.cells;
     const st = Island.style(realm);
     const tp = t / ap;                                  // tile size in art pixels
-    const pl = 6, pr = 6, pt = 5, pb = Math.ceil(tp * 0.65) + 6;
+    const pl = 6, pr = 6, pt = 8, pb = Math.ceil(tp * 0.9) + 10;
     const iw = Math.ceil(this.w / ap), ih = Math.ceil(rows.length * t / ap);
     const W = iw + pl + pr, H = ih + pt + pb;
     const cv = this.sprite || document.createElement('canvas');
@@ -176,7 +187,10 @@ class Island {
         const depth = Y - pt;                                   // art pixels below the island's top
         const sideK = (px + 0.5 - half) / half * sunR;          // +1 on the sun's side
         let L;
-        if (mortar || chip) L = 0.4 + (h1(i, 9) - 0.5) * 0.05;
+        const crackC = !mortar && h1(bi, 15) < M.cracks;
+        const crack = crackC && Math.abs(bx - (cy - 1) * (h1(bi, 16) < 0.5 ? 1 : -1) * 0.8 - (2 + h1(bi, 17) * (blockW - 5))) < 0.6;
+        if (mortar || chip) L = M.mortarL + (h1(i, 9) - 0.5) * 0.05;
+        else if (crack) L = M.mortarL + 0.04;
         else {
           L = 0.76 + (h1(bi, 5) - 0.5) * 0.17;
           if (cy === 1) L += 0.15; else if (cy === courseH - 1) L -= 0.11;
@@ -199,16 +213,24 @@ class Island {
         const wk = Math.max(0, Math.min(1, (L - 0.72) * 2.6)), ck = Math.max(0, Math.min(1, (0.7 - L) * 2));
         cr *= 1 + wk * 0.09; cb *= 1 - wk * 0.1;
         cr *= 1 - ck * 0.1; cg *= 1 - ck * 0.03; cb *= 1 + ck * 0.1;
+        // bounce from below (lava, water, crystal light) grows toward the underside
+        if (M.under) { const k = M.under[3] * Math.min(1, (py + 4) / ih) ** 1.5; cr *= 1 + (M.under[0] - 1) * k; cg *= 1 + (M.under[1] - 1) * k; cb *= 1 + (M.under[2] - 1) * k; }
+        // wet or icy stone: a sharp specular glint on the lit top bevel
+        if (M.wet && cy === 1 && !mortar && h1(i, 18) < M.wet) { cr = cr * 1.3 + 0.1; cg = cg * 1.3 + 0.12; cb = cb * 1.3 + 0.14; }
+        // frost: pale crystals settle on the faces, thickest near the top
+        if (M.frost && !mortar && h1(i, 19) < M.frost * (0.4 + Math.exp(-depth / 10))) { cr = cr * 0.4 + 0.58; cg = cg * 0.4 + 0.62; cb = cb * 0.4 + 0.7; }
         // green bounce from the grass just above
         if (M.bounce) { const k = 0.32 * Math.exp(-Math.max(0, depth - cap) / 5); cr *= 1 - k * 0.12; cg *= 1 + k * 0.1; cb *= 1 - k * 0.14; }
         // moss: in the seams, near the top, a little more on the shaded side
         if (M.moss) {
-          const m = n2(px / 7, py / 5, 13) * 0.75 + (mortar ? 0.2 : 0) + 0.4 * Math.exp(-depth / 7) + (sideK < 0 ? 0.07 : 0) - (r > 1 ? 0.12 : 0);
+          const m = M.mossAmt + n2(px / 7, py / 5, 13) * 0.75 + (mortar ? 0.2 : 0) + 0.4 * Math.exp(-depth / 7) + (sideK < 0 ? 0.07 : 0) - (r > 1 ? 0.12 : 0);
           if (m > 0.78 || (mortar && m > 0.64)) {
             const mo = h1(i, 14) < 0.22 && !mortar ? M.moss[1] : M.moss[0], k = 0.65 + 0.45 * Math.min(1.2, L / 0.76);
             cr = mo[0] * k; cg = mo[1] * k; cb = mo[2] * k;
           }
         }
+        // glowing seams (magma, void light, crystal veins) in a few mortar lines
+        if (M.seam && (mortar || crack) && n2(px / 9, py / 6, 20) > 1 - M.seam[3]) { const f = 0.75 + h1(i, 21) * 0.35; cr = M.seam[0] * f; cg = M.seam[1] * f; cb = M.seam[2] * f; }
         out(X, Y, cr, cg, cb);
       }
     }
@@ -255,6 +277,8 @@ class Island {
         if (k === 0) c = C.hi;
         else if (k >= d - 1) c = C.lipDark;
         else c = C.lip;
+        // snow keeps texture: soft blue hollows, a few sparkles, never one flat white
+        if (st.lip === 'snow') { const nz = vn(px / 3 + k * 1.7, 27); if (k > 0 && k < d - 1) c = nz > 0.66 ? C.hi : nz < 0.3 ? C.lip2 : C.lip; if (k === 0 && h1(i, 28) < 0.12) c = C.lip; }
         if (st.lip === 'ash' && k > 0 && k < d - 1 && h1(i, 21) < 0.05) c = C.glow;
         if (st.lip === 'marble' && k === d - 2) c = C.trim;
         buf[i] = c;
@@ -266,6 +290,8 @@ class Island {
 
     // --- growth on top: tufts, snow mounds, crystals, coral
     const put = (X, Y, c) => { if (X >= 0 && X < W && Y >= 0 && Y < H && !solid[Y * W + X]) { buf[Y * W + X] = c; solid[Y * W + X] = 2; } };
+    // grass blades are not baked: they go into a separate band so they can sway in the wind
+    const blades = [];
     for (let X = 0; X < W; X++) {
       if (colTop[X] !== pt) continue;
       const r = h1(X, 31);
@@ -274,9 +300,10 @@ class Island {
         const Gs = M.grass, cl = vn((X - pl) / 5, 33), sideK = (X - pl + 0.5 - half) / half * sunR;
         if (r < 0.3 + cl * 0.5) {
           const hgt = 1 + Math.floor(h1(X, 32) * (1.5 + cl * 4));
-          for (let k = 1; k <= hgt; k++) put(X, pt - k, pack(k === hgt ? (sideK > -0.3 ? Gs[3] : Gs[2]) : k > hgt * 0.5 ? Gs[2] : Gs[1]));
+          const cols = []; for (let k = 1; k <= hgt; k++) cols.push(pack(k === hgt ? (sideK > -0.3 ? Gs[3] : Gs[2]) : k > hgt * 0.5 ? Gs[2] : Gs[1]));
+          blades.push({ X, cols });
         }
-        if (r > 0.972) { const fl = M.flowers[Math.floor(h1(X, 34) * M.flowers.length)]; put(X, pt - 1, pack(Gs[1])); put(X, pt - 2, pack(Gs[1])); put(X, pt - 3, pack(fl)); }
+        if (r > 0.972) { const fl = M.flowers[Math.floor(h1(X, 34) * M.flowers.length)]; blades.push({ X, cols: [pack(Gs[1]), pack(Gs[1]), pack(fl)] }); }
       } else if (st.top === 'grass') {
         if (r < 0.42) { const hgt = 1 + Math.floor(h1(X, 32) * 3); for (let k = 1; k <= hgt; k++) put(X, pt - k, k === hgt ? C.hi : C.lip); }
         if (r > 0.965) { put(X, pt - 1, C.lip); put(X, pt - 2, C.flower); }
@@ -315,17 +342,32 @@ class Island {
       else if (hasLeft || hasAbove) buf[i] = rimShade;
     }
     g.putImageData(img, 0, 0);
-    // bake soft floating sanctuary under-glow behind the island sprite (zero per-frame gradient cost)
+    // the island's soft shadow and faint realm light on the air beneath it, fitted inside the sprite
+    // (the old glow ran past the canvas and was cut off in a hard line)
     g.save();
     g.globalCompositeOperation = 'destination-over';
-    const gx = pl + iw * 0.5, gy = pt + ih * 0.78, grR = Math.max(iw * 0.52, ih * 0.72);
-    const gr = g.createRadialGradient(gx, gy, grR * 0.14, gx, gy, grR);
-    gr.addColorStop(0, rgba(realm.tint || realm.top, 0.24));
-    gr.addColorStop(0.58, rgba(realm.tint || realm.top, 0.09));
+    const gx = pl + iw * 0.5, gy = pt + ih * 0.55, rx = iw * 0.5, ry = Math.max(4, Math.min(ih * 0.9, H - gy - 1));
+    g.translate(gx, gy); g.scale(1, ry / rx);
+    const gr = g.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+    gr.addColorStop(0, rgba(realm.tint || realm.top, 0.12));
+    gr.addColorStop(0.6, rgba(realm.tint || realm.top, 0.05));
     gr.addColorStop(1, rgba(realm.tint || realm.top, 0));
-    g.fillStyle = gr;
-    g.fillRect(0, 0, W, H);
+    g.fillStyle = gr; g.fillRect(-rx, -rx, rx * 2, rx * 2);
     g.restore();
+    // wind frames: three copies of the blade band with the tips leaning left, upright and right
+    this.grass = null;
+    if (blades.length) {
+      const frames = [-1, 0, 1].map(lean => {
+        const c = document.createElement('canvas'); c.width = W; c.height = pt;
+        const bg = c.getContext('2d'), im = bg.createImageData(W, pt), bb = new Uint32Array(im.data.buffer);
+        for (const bl of blades) bl.cols.forEach((col, k) => {
+          const Y = pt - 1 - k, X = bl.X + (k >= 2 || (k >= 1 && bl.cols.length <= 2) ? lean : 0);
+          if (Y >= 0 && X >= 0 && X < W) bb[Y * W + X] = col;
+        });
+        bg.putImageData(im, 0, 0); return c;
+      });
+      this.grass = frames;
+    }
     this.sprite = cv; this.spriteRealm = realm.id; this.spriteAp = ap;
     this.spriteGeo = { pl, pt };
   }
@@ -336,21 +378,25 @@ class Island {
     if (cache[realm.id]) return cache[realm.id];
     const rgb = h => hexToRgb(h);
     const mix = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f));
-    const rockRaw = rgb(realm.rock), darkRaw = rgb(realm.rockDark), top = rgb(realm.top), topD = rgb(realm.topDark);
+    const rockRaw = rgb(realm.rock), darkRaw = rgb(realm.rockDark);
+    // lip colours lose a quarter of their chroma outside the green realms, so tops read as a
+    // material (moss, frost, ash, crystal) instead of a neon strip
+    const calm = c => { const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, f = realm.id === 'verdant' || realm.id === 'mire' ? 0 : 0.25; return c.map(v => Math.round(v + (l - v) * f)); };
+    const top = calm(rgb(realm.top)), topD = calm(rgb(realm.topDark));
     const tint = rgb(realm.tint || realm.top), white = [255, 255, 255];
     const S = {
       verdant: { lip: 'grass', top: 'grass', hang: 'root', flower: [255, 214, 120],
         stone: [92, 100, 96], grass: [[34, 66, 34], [60, 112, 44], [104, 160, 58], [206, 228, 112]],
         moss: [[46, 84, 40], [82, 124, 52]], flowers: [[255, 242, 200], [255, 212, 110], [242, 162, 192]], hangC: [86, 158, 124], hangHi: [158, 236, 190], drip: true, rim: [94, 198, 174] },
-      ember:   { lip: 'ash', top: 'ember', hang: 'drip', glow: [255, 148, 62], hangC: [255, 112, 48], hangHi: [255, 214, 126], rim: [238, 132, 74] },
-      reef:    { lip: 'grass', top: 'coral', hang: 'kelp', flower: [255, 136, 162], hangC: [56, 176, 148], hangHi: [132, 238, 206], drip: true, rim: [78, 212, 224] },
-      frost:   { lip: 'snow', top: 'snow', hang: 'icicle', hangC: [158, 212, 248], hangHi: [238, 250, 255], drip: true, lump: 5, rim: [142, 204, 248] },
-      storm:   { lip: 'grass', top: 'grass', hang: 'root', flower: [216, 234, 255], hangC: [108, 102, 196], hangHi: [172, 164, 248], rim: [152, 142, 242] },
-      mire:    { lip: 'grass', top: 'grass', hang: 'drip', flower: [226, 134, 255], hangC: [134, 192, 68], hangHi: [204, 246, 126], drip: true, rim: [134, 202, 86] },
-      void:    { lip: 'grass', top: 'shard', hang: 'tendril', glow: [218, 172, 255], hangC: [144, 96, 224], hangHi: [230, 196, 255], rim: [182, 126, 248] },
-      caverns: { lip: 'grass', top: 'shard', hang: 'crystal', glow: [176, 255, 244], hangC: [94, 216, 206], hangHi: [218, 255, 252], rim: [96, 232, 220] },
-      dunes:   { lip: 'sand', top: 'dune', hang: 'trickle', hangC: [228, 190, 132], hangHi: [248, 222, 166], lump: 14, rim: [228, 164, 94] },
-      citadel: { lip: 'marble', top: 'none', hang: 'none', trim: [246, 206, 102], hangC: [246, 206, 102], hangHi: [255, 236, 174], rim: [194, 176, 244] },
+      ember:   { stone: [74, 60, 58], cracks: 0.3, seam: [255, 122, 40, 0.1], under: [1.3, 0.92, 0.78, 0.4], lip: 'ash', top: 'ember', hang: 'drip', glow: [255, 148, 62], hangC: [255, 112, 48], hangHi: [255, 214, 126], rim: [238, 132, 74] },
+      reef:    { stone: [86, 108, 116], wet: 0.28, moss: [[38, 94, 86], [70, 138, 118]], under: [0.86, 1.05, 1.16, 0.3], lip: 'grass', top: 'coral', hang: 'kelp', flower: [255, 136, 162], hangC: [56, 176, 148], hangHi: [132, 238, 206], drip: true, rim: [78, 212, 224] },
+      frost:   { stone: [118, 130, 152], frost: 0.14, wet: 0.12, under: [0.95, 1.0, 1.1, 0.2], lip: 'snow', top: 'snow', hang: 'icicle', hangC: [158, 212, 248], hangHi: [238, 250, 255], drip: true, lump: 5, rim: [142, 204, 248] },
+      storm:   { stone: [86, 84, 106], cracks: 0.12, wet: 0.06, under: [1.0, 0.9, 1.16, 0.3], lip: 'grass', top: 'grass', hang: 'root', flower: [216, 234, 255], hangC: [108, 102, 196], hangHi: [172, 164, 248], rim: [152, 142, 242] },
+      mire:    { stone: [78, 90, 72], mossAmt: 0.12, under: [0.95, 1.08, 0.9, 0.25], lip: 'grass', top: 'grass', hang: 'drip', flower: [226, 134, 255], hangC: [134, 192, 68], hangHi: [204, 246, 126], drip: true, rim: [134, 202, 86] },
+      void:    { stone: [60, 54, 84], cracks: 0.22, seam: [196, 140, 255, 0.07], under: [1.04, 0.9, 1.2, 0.35], lip: 'grass', top: 'shard', hang: 'tendril', glow: [218, 172, 255], hangC: [144, 96, 224], hangHi: [230, 196, 255], rim: [182, 126, 248] },
+      caverns: { stone: [62, 80, 90], wet: 0.24, seam: [120, 255, 236, 0.05], under: [0.86, 1.12, 1.14, 0.4], lip: 'grass', top: 'shard', hang: 'crystal', glow: [176, 255, 244], hangC: [94, 216, 206], hangHi: [218, 255, 252], rim: [96, 232, 220] },
+      dunes:   { stone: [196, 166, 124], mortarL: 0.58, cracks: 0.16, lip: 'sand', top: 'dune', hang: 'trickle', hangC: [228, 190, 132], hangHi: [248, 222, 166], lump: 14, rim: [228, 164, 94] },
+      citadel: { stone: [186, 180, 200], mortarL: 0.62, cracks: 0.04, lip: 'marble', top: 'none', hang: 'none', trim: [246, 206, 102], hangC: [246, 206, 102], hangHi: [255, 236, 174], rim: [194, 176, 244] },
     }[realm.id] || { lip: 'grass', top: 'grass', hang: 'root', hangC: darkRaw, hangHi: rockRaw, rim: mix(rockRaw, tint, 0.5) };
     // lift rock tones with the realm's spirit rim so islands read richly colored and never muddy or black
     const rock = mix(rockRaw, S.rim, 0.24);
@@ -364,9 +410,12 @@ class Island {
     const grassLip = S.lip === 'grass' && (S.top === 'grass' || S.top === 'coral');
     const m = {
       stone: stoneRgb.map(v => v / 255 / 0.76),
-      grass: S.grass || (grassLip ? [mix(topD, [0, 0, 0], 0.4), topD, top, mix(top, white, 0.35)] : null),
+      grass: S.grass || (grassLip ? [mix(topD, [0, 0, 0], 0.4), topD, top, mix(top, white, 0.2)] : null),
       moss: grassLip ? (S.moss || [mix(topD, darkRaw, 0.35), mix(topD, top, 0.3)]).map(c => c.map(v => v / 255)) : null,
       bounce: grassLip, flowers: S.flowers || [S.flower || white],
+      mossAmt: S.mossAmt || 0, mortarL: S.mortarL || 0.4, cracks: S.cracks || 0.06,
+      wet: S.wet || 0, frost: S.frost || 0,
+      under: S.under || null, seam: S.seam ? [...S.seam.slice(0, 3).map(v => v / 255), S.seam[3]] : null,
     };
     const st = {
       m,
@@ -377,7 +426,7 @@ class Island {
       hangLen: S.hang === 'trickle' ? 8 : 12,
       rock: [lit, mix(rock, lit, 0.45), rock, mix(rock, dark, 0.45), dark, deepChroma],
       c: {
-        hi: S.lip === 'snow' ? white : mix(top, white, 0.38), lip: top, lip2: mix(top, topD, 0.45), lipDark: topD,
+        hi: S.lip === 'snow' ? [240, 246, 255] : mix(top, white, 0.26), lip: top, lip2: mix(top, topD, 0.45), lipDark: topD,
         flower: S.flower || white, glow: S.glow || mix(top, white, 0.5), trim: S.trim || topD,
         hang: S.hangC, hangHi: S.hangHi,
         rune: mix(tint, white, 0.2), runeHi: mix(tint, white, 0.65),

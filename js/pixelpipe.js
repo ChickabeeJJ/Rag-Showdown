@@ -37,10 +37,11 @@ const PixelPipe = (() => {
 
   let P = 2, bw = 0, bh = 0;
   let scene, sctx, act, actx, glow, gctx, split;
-  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, uCine = null, uTime = null, uDim = null, uBloom = null, uImpact = null, uSun = null, uEnv = null, uFog = null, uPlate = null, plate = false, ok = false;
+  let gl = null, glc = null, prog = null, tex = [], uRes = null, uOutline = null, uLight = null, uRim = null, uCine = null, uTime = null, uDim = null, uBloom = null, uImpact = null, uSun = null, uEnv = null, uFog = null, U = {}, uPlate = null, plate = false, ok = false;
   let sun = [0.75, 0.75], impact = 0;
   let light = [0.45, 0.89], rim = [1, 0.85, 0.65];
-  let env = [1, 0.2, 1, 1], fog = [0.7, 0.75, 0.8];
+  let env = [1, 0.2, 1, 1], fog = [0.7, 0.75, 0.8], quality = 2;
+  let look = { amb: [1, 1, 1], grade: [1, 0.36, 1.1, 0.72], shadow: [-0.022, 0.004, 0.045], hi: [0, 0, 0], bloomEnv: [0.35, 0.75], fx: [0.75, 0.6], world: [0, 0, 0, 0] };
   let outline = true, cine = true, bloom = true, dpr = 1, mounted = false, texW = 0, texH = 0;
   const DIM = 0.92;                       // the backdrop always sits a touch darker than the fight
 
@@ -116,6 +117,14 @@ uniform vec2 uSun;
 // w local light spill from emissive effects onto the world
 uniform vec4 uEnv;
 uniform vec3 uFog;
+// quality (0 low, 1 medium, 2 high) and the per-biome look: ambient light colour on the world,
+// grade (exposure, S-curve, saturation, vignette), split-tone tints, environmental bloom
+// (gain, threshold), combat-effect gain and bloom (kept apart from the world's), world extras
+uniform float uQ;
+uniform vec3 uAmb, uShadowTint, uHiTint;
+uniform vec4 uGrade;
+uniform vec2 uBloomEnv, uFx;
+uniform vec4 uWorld;
 float bayer(vec2 p) {
   vec2 q = mod(floor(p), 4.0);
   float x = q.x, y = q.y;
@@ -155,68 +164,91 @@ void main() {
   vec2 uv = px / uRes;
   vec2 t = 1.0 / uRes;
   float th = bayer(px);
-  bool cine = uCine > 0.5, hi = cine && uBloom > 0.5;
+  // quality: LOW keeps the biome light and grade; MEDIUM adds occlusion, fog, bloom and short
+  // god rays; HIGH adds the wide bloom, full god rays, bounce, lens effects and caustics
+  bool cine = uCine > 0.5, mid = cine && uQ > 0.5, hi = cine && uQ > 1.5;
   float aspect = uRes.x / uRes.y;
-  // ---------------------------------------------------------------- backdrop
+  // ================================================================ ENVIRONMENT
   vec3 col;
   if (cine) {
-    // lens: the backdrop's colour channels part slightly toward the frame edges, and kick
-    // outward on heavy impacts
-    vec2 off = (uv - 0.5) * (0.0009 * dot(uv - 0.5, uv - 0.5) * 4.0 + uImpact * 0.012);
+    vec2 off = hi ? (uv - 0.5) * (0.0009 * dot(uv - 0.5, uv - 0.5) * 4.0 + uImpact * 0.012) : vec2(0.0);
     col = vec3(S(uv + off).r, S(uv).g, S(uv - off).b) * uDim;
-    // atmosphere: a realm-tinted mist rising out of the abyss at the bottom of the frame
-    float mist = smoothstep(0.34, 0.0, uv.y);
-    if (uPlate < 0.5) col = mix(col, uFog * 0.5 + vec3(0.03, 0.04, 0.07), mist * uEnv.y);
+    // the biome's ambient light colour falls on the whole world (not on fighters or effects)
+    col *= uAmb;
+    if (uPlate < 0.5) {
+      // environmental bloom: only the world's own bright light (sun, lanterns, lava, crystals) blooms,
+      // and it doubles as a bounce light that warms or tints the surfaces around it
+      if (mid) {
+        float r1 = 4.0, r2 = 10.0;
+        vec3 e = vec3(0.0);
+        e += max(S(uv + t * vec2(r1, 0.0)) - uBloomEnv.y, 0.0) + max(S(uv - t * vec2(r1, 0.0)) - uBloomEnv.y, 0.0);
+        e += max(S(uv + t * vec2(0.0, r1)) - uBloomEnv.y, 0.0) + max(S(uv - t * vec2(0.0, r1)) - uBloomEnv.y, 0.0);
+        if (hi) {
+          e += max(S(uv + t * vec2(r2, r2 * 0.7)) - uBloomEnv.y, 0.0) + max(S(uv + t * vec2(-r2, r2 * 0.7)) - uBloomEnv.y, 0.0);
+          e += max(S(uv + t * vec2(r2, -r2 * 0.7)) - uBloomEnv.y, 0.0) + max(S(uv + t * vec2(-r2, -r2 * 0.7)) - uBloomEnv.y, 0.0);
+          e *= 0.75;
+        }
+        // only light well above the threshold blooms, gently: it should read as light, not haze
+        e *= uBloomEnv.x * 0.28 / (1.0 - uBloomEnv.y);
+        col += e * (0.5 + col * 0.6);
+      }
+      // underwater caustics: drifting light ripples, strongest high up and on lit surfaces
+      if (hi && uWorld.x > 0.0) {
+        vec2 cp = px * 0.045;
+        float c1 = sin(cp.x + uTime * 0.9 + sin(cp.y * 1.3 + uTime * 0.6) * 1.4);
+        float c2 = sin(cp.y * 1.2 - uTime * 0.7 + sin(cp.x * 0.9 - uTime * 0.5) * 1.6);
+        float ca = pow(max(0.0, 1.0 - abs(c1 + c2) * 0.7), 6.0);
+        col += vec3(0.55, 0.95, 1.0) * ca * uWorld.x * smoothstep(0.2, 1.0, uv.y) * (0.25 + luma(col));
+      }
+      // atmosphere: the biome's haze rising out of the abyss
+      float mist = smoothstep(0.34, 0.0, uv.y);
+      if (mid) col = mix(col, uFog * 0.55 + vec3(0.02, 0.03, 0.05), mist * uEnv.y);
+    }
   } else col = S(uv) * uDim;
   vec4 a = A(px);
   bool so = solid(a, px);
-  // ------------------------------------------------------- light gathered once
+  // ================================================================ COMBAT LIGHT
+  // the glow layer holds only gameplay effects (everything drawn additively); it is compressed per
+  // channel so overlapping flashes keep their hue instead of stacking into flat white
   vec3 g = G(uv), b1 = vec3(0.0), b2 = vec3(0.0), b3 = vec3(0.0);
-  if (cine) {
+  g = g / (1.0 + g * 0.6) * 1.25;
+  if (mid) {
     b1 = G(uv + t * vec2(3.0, 0.0)) + G(uv + t * vec2(-3.0, 0.0)) + G(uv + t * vec2(0.0, 3.0)) + G(uv + t * vec2(0.0, -3.0));
     b2 = G(uv + t * vec2(6.0, 5.0)) + G(uv + t * vec2(-6.0, 5.0)) + G(uv + t * vec2(6.0, -5.0)) + G(uv + t * vec2(-6.0, -5.0));
   }
   if (hi) b3 = G(uv + t * vec2(13.0, 0.0)) + G(uv + t * vec2(-13.0, 0.0)) + G(uv + t * vec2(0.0, 12.0)) + G(uv + t * vec2(0.0, -12.0));
-  if (cine && a.a < 0.01) {
-    // depth: a soft occlusion halo hugs every actor and a short drop shadow falls away from the
-    // sun, so fighters and foes sit in front of the backdrop instead of on it
+  if (mid && a.a < 0.01) {
+    // grounding: a soft occlusion halo hugs every actor and a short shadow falls away from the sun
     float occ = A(px + vec2(3.0, 0.0)).a + A(px + vec2(-3.0, 0.0)).a + A(px + vec2(0.0, 3.0)).a + A(px + vec2(0.0, -3.0)).a
               + A(px + vec2(2.0, 2.0)).a + A(px + vec2(-2.0, 2.0)).a + A(px + vec2(2.0, -2.0)).a + A(px + vec2(-2.0, -2.0)).a;
     float sh = max(A(px + uLight * 3.0).a, A(px + uLight * 5.0).a * 0.6);
     col *= 1.0 - min(0.32, occ * 0.03 + sh * 0.18);
   }
-  // emissive light: spells, orbs and lanterns light the stone, grass and sky around them (multiplied
-  // by the surface's own colour, so it reads as light falling on it rather than a glow on top)
-  if (hi && !so) col += (b2 * 0.2 + b3 * 0.22) * (col * 1.3 + 0.02) * uEnv.w;
-  // ------------------------------------------------------------------ actors
+  // spells light the world a little (kept small: effects must not brighten the scene)
+  if (hi && !so) col += (b2 * 0.08 + b3 * 0.08) * (col * 1.2 + 0.01) * uEnv.w;
+  // ================================================================ CHARACTERS
   if (so) {
     col = a.rgb / max(a.a, 0.001);
     if (cine) {
-      // key light: pixels whose sun side opens onto empty space catch a warm rim, pixels whose
-      // far side does fall off into a cool shade, so every body reads as a lit, rounded form
       float r1 = 1.0 - min(1.0, A(px + uLight).a * 1.6);
       float r2 = 1.0 - min(1.0, A(px + uLight * 2.0).a * 1.6);
       float rimK = clamp(r1 * 0.75 + r2 * 0.35, 0.0, 1.0);
       float far = 1.0 - min(1.0, A(px - uLight * 2.0).a * 1.6);
       float lum = luma(col);
       col = mix(col, col * vec3(0.7, 0.76, 0.96), far * 0.4);
-      // the rim is a thin warm edge, not a wash: it fades on already-bright pixels so FX and pale bodies never blow out
       col += uRim * rimK * (0.09 + 0.14 * (1.0 - lum)) * (1.0 - 0.6 * smoothstep(0.55, 0.9, lum));
-      // spell light: fire, lightning and glows nearby actually light the bodies around them,
-      // tinting the skin they fall on (multiplied by its colour, so it reads as light, not haze)
-      vec3 near = b2 * 0.16 + b3 * 0.16;
+      // characters take a share of the biome's ambient light, never all of it: their own colours stay
+      col *= mix(vec3(1.0), uAmb, 0.4);
+      vec3 near = b2 * 0.1 + b3 * 0.1;
       col += near * (col * 1.1 + 0.02);
-      // bounce: the environment's own colour, picked up from just below and above the pixel,
-      // settles every body into the realm's palette
       if (hi) {
         vec3 env = S(uv + t * vec2(0.0, -16.0)) * 0.55 + S(uv + t * vec2(0.0, 18.0)) * 0.45;
-        // pale bodies keep their own white: the bounce fades out as a pixel gets brighter and greyer
         float pale = smoothstep(0.55, 0.9, luma(col)) * (1.0 - smoothstep(0.04, 0.2, max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))));
         col = mix(col, col * (0.6 + env * 0.85), 0.16 * (1.0 - pale * 0.8));
       }
     }
   } else {
-    if (a.a > 0.01) col = col * (1.0 - a.a) + a.rgb;   // premultiplied "over"
+    if (a.a > 0.01) col = col * (1.0 - a.a) + a.rgb;
   }
   if (!so && uOutline > 0.5) {
     vec4 best = vec4(0.0); vec2 bo = vec2(0.0); float bw = 0.0, cnt = 0.0; vec3 sum = vec3(0.0);
@@ -229,12 +261,9 @@ void main() {
     probe(px, vec2( 1.0, -1.0), 0.85, best, bo, bw, cnt, sum);
     probe(px, vec2(-1.0, -1.0), 0.85, best, bo, bw, cnt, sum);
     if (cnt >= 5.0) {
-      // a pinhole inside a body (a fade's dither, a thin joint): fill it, never outline it
       col = sum / cnt;
     } else if (cnt > 0.0) {
       vec3 c = best.rgb;
-      // soft, nearly invisible non-black sel-out: tinted with the sprite's own pigment
-      // and blended gently into the backdrop so characters and move assets read cleanly without dark outlines
       vec3 softShade = mix(c * vec3(0.76, 0.80, 0.88), uRim, 0.22);
       vec3 softLit   = mix(c * 0.94, uRim, 0.48);
       float lit = dot(normalize(-bo), uLight);
@@ -243,78 +272,68 @@ void main() {
       col = mix(col, edge, mix(0.32, 0.46, k));
     }
   }
-  // ------------------------------------------------------------------- light
   if (!cine) {
-    // the flat look: light quantised into steps and dithered between them
-    gl_FragColor = vec4(clamp(col + floor(g * 5.0 + th) / 5.0, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(clamp(col + floor(G(uv) * 5.0 + th) / 5.0, 0.0, 1.0), 1.0);
     return;
   }
-  col += g * 0.85;
-  // bloom: light spills past its edges in three widening rings
-  col += b1 * 0.06 + b2 * 0.045 + b3 * 0.03;
+  // effects: their own gain and a small bloom of their own (never the environment's)
+  col += g * uFx.x;
+  col += (b1 * 0.03 + b2 * 0.02 + b3 * 0.012) * uFx.y;
   if (hi) {
-    // anamorphic streaks: bright light smears into a thin, cool horizontal flare
     vec3 st = G(uv + t * vec2(9.0, 0.0)) + G(uv + t * vec2(-9.0, 0.0));
     vec3 st2 = G(uv + t * vec2(20.0, 0.0)) + G(uv + t * vec2(-20.0, 0.0));
-    vec3 st3 = G(uv + t * vec2(36.0, 0.0)) + G(uv + t * vec2(-36.0, 0.0));
-    vec3 streak = st * 0.035 + st2 * 0.022 + st3 * 0.012;
-    col += streak * vec3(0.7, 0.86, 1.25);
-    // god rays: march from the pixel toward the sun, gathering the bright sky it passes; islands,
-    // trees and fighters in the way block it, so their silhouettes cut shafts through the light
-    vec2 ds = (uv - uSun) * vec2(aspect, 1.0);
-    float dist = length(ds);
+    col += (st * 0.014 + st2 * 0.008) * vec3(0.7, 0.86, 1.25) * uFx.y;
+  }
+  // ================================================================ SUNLIGHT
+  vec2 ds = (uv - uSun) * vec2(aspect, 1.0);
+  float dist = length(ds);
+  if (mid && uPlate < 0.5) {
     float fall = 1.0 - smoothstep(0.05, 1.2, dist);
-    if (fall > 0.01 && uPlate < 0.5) {   // pixels too far from the sun to catch any shaft skip the march
+    if (fall > 0.01) {
       vec2 dir = (uv - uSun) * (0.55 / 8.0);
       vec2 q = uv - dir * th;
       float ray = 0.0, decay = 1.0;
       for (int i = 0; i < 8; i++) {
+        if (!hi && i >= 4) break;
         q -= dir;
         float br = max(0.0, luma(S(q)) - 0.6) * 2.5;
         br *= 1.0 - texture2D(uAct, q).a;
         ray += br * decay;
         decay *= 0.86;
       }
+      if (!hi) ray *= 1.4;
       col += uRim * ray * 0.07 * fall * uEnv.x;
     }
-    // lens flare: when the sun itself is in frame and nothing stands in front of it, a soft
-    // halo blooms round it and three ghosts line up through the centre of the frame
-    if (uPlate < 0.5 && uSun.x > -0.1 && uSun.x < 1.1 && uSun.y > -0.1 && uSun.y < 1.1) {
-      float vis = smoothstep(0.58, 0.9, luma(S(uSun))) * (1.0 - texture2D(uAct, uSun).a);
-      if (vis > 0.0) {
-        col += uRim * vis * 0.16 * exp(-dist * 7.0);
-        vec2 axis = vec2(0.5) - uSun;
-        vec2 g1 = (uv - (uSun + axis * 0.7)) * vec2(aspect, 1.0);
-        vec2 g2 = (uv - (uSun + axis * 1.35)) * vec2(aspect, 1.0);
-        vec2 g3 = (uv - (uSun + axis * 1.75)) * vec2(aspect, 1.0);
-        col += vis * 0.045 * smoothstep(0.045, 0.02, length(g1)) * uRim;
-        col += vis * 0.04 * smoothstep(0.08, 0.06, length(g2)) * smoothstep(0.03, 0.07, length(g2)) * vec3(0.55, 0.85, 1.0);
-        col += vis * 0.05 * smoothstep(0.025, 0.008, length(g3)) * vec3(0.9, 0.6, 1.0);
-      }
+  }
+  if (hi && uPlate < 0.5 && uSun.x > -0.1 && uSun.x < 1.1 && uSun.y > -0.1 && uSun.y < 1.1) {
+    float vis = smoothstep(0.58, 0.9, luma(S(uSun))) * (1.0 - texture2D(uAct, uSun).a);
+    if (vis > 0.0) {
+      col += uRim * vis * 0.14 * exp(-dist * 7.0);
+      vec2 axis = vec2(0.5) - uSun;
+      vec2 g1 = (uv - (uSun + axis * 0.7)) * vec2(aspect, 1.0);
+      vec2 g2 = (uv - (uSun + axis * 1.35)) * vec2(aspect, 1.0);
+      vec2 g3 = (uv - (uSun + axis * 1.75)) * vec2(aspect, 1.0);
+      col += vis * 0.04 * smoothstep(0.045, 0.02, length(g1)) * uRim;
+      col += vis * 0.035 * smoothstep(0.08, 0.06, length(g2)) * smoothstep(0.03, 0.07, length(g2)) * vec3(0.55, 0.85, 1.0);
+      col += vis * 0.045 * smoothstep(0.025, 0.008, length(g3)) * vec3(0.9, 0.6, 1.0);
     }
   }
-  // ------------------------------------------------------------------- grade
-  // exposure into a filmic shoulder: stacked light rolls off to white instead of clipping
+  // ================================================================ GRADE (per biome)
+  col *= uGrade.x;
   col = shoulder(col) / 0.97;
   float l = luma(col);
-  // a touch more colour, held back in the deepest shadows so they stay rich instead of muddy
-  col = mix(vec3(l), col, 1.1 + 0.1 * smoothstep(0.12, 0.55, l) * (1.0 - smoothstep(0.75, 0.95, l)));
-  // split tone: shadows lean cool and violet, highlights take the realm's sun colour
+  col = mix(vec3(l), col, uGrade.z + 0.1 * smoothstep(0.12, 0.55, l) * (1.0 - smoothstep(0.75, 0.95, l)));
   float shd = (1.0 - l) * (1.0 - l);
-  col += vec3(-0.022, 0.004, 0.045) * shd + (uRim - vec3(0.8)) * 0.06 * uEnv.z * l * l;
-  // a soft toe lifts pure black a hair (film never quite reaches it), then a filmic S-curve
+  col += uShadowTint * shd + (uHiTint + (uRim - vec3(0.8)) * 0.06 * uEnv.z) * l * l;
   col = clamp(col, 0.0, 1.0);
   col = col * 0.98 + 0.006;
-  col = mix(col, col * col * (3.0 - 2.0 * col), 0.36);
-  // impact punch: a beat of extra contrast on heavy hits
+  col = mix(col, col * col * (3.0 - 2.0 * col), uGrade.y);
   col = mix(col, clamp((col - 0.5) * 1.18 + 0.5, 0.0, 1.0), uImpact * 0.6);
-  // vignette, tinted toward the cool shadow colour rather than plain black
   vec2 vq = (uv - 0.5) * vec2(1.0, 0.85);
   float v = smoothstep(0.1, 0.46, dot(vq, vq));
-  if (uPlate < 0.5) col *= mix(vec3(1.0), vec3(0.62, 0.6, 0.72), v * 0.72);
-  // film grain, refreshed at 24 frames a second and strongest in the midtones
+  if (uPlate < 0.5) col *= mix(vec3(1.0), vec3(0.62, 0.6, 0.72), v * uGrade.w);
   float n = fract(sin(dot(mod(px, 128.0) + floor(uTime * 24.0) * 17.0, vec2(12.9898, 78.233))) * 43758.5453);
-  if (uPlate < 0.5) col += (n - 0.5) * (0.012 + 0.018 * (1.0 - abs(l - 0.5) * 2.0));
+  if (mid && uPlate < 0.5) col += (n - 0.5) * (0.012 + 0.018 * (1.0 - abs(l - 0.5) * 2.0));
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
   function initGL() {
@@ -349,6 +368,7 @@ void main() {
       uDim = gl.getUniformLocation(prog, 'uDim'); uBloom = gl.getUniformLocation(prog, 'uBloom'); uPlate = gl.getUniformLocation(prog, 'uPlate');
       uImpact = gl.getUniformLocation(prog, 'uImpact'); uSun = gl.getUniformLocation(prog, 'uSun');
       uEnv = gl.getUniformLocation(prog, 'uEnv'); uFog = gl.getUniformLocation(prog, 'uFog');
+      for (const n of ['uQ', 'uAmb', 'uShadowTint', 'uHiTint', 'uGrade', 'uBloomEnv', 'uFx', 'uWorld']) U[n] = gl.getUniformLocation(prog, n);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       ok = true;
@@ -402,6 +422,8 @@ void main() {
       gl.uniform1f(uTime, (performance.now() / 1000) % 1000);
       gl.uniform1f(uImpact, impact); gl.uniform2f(uSun, sun[0], sun[1]);
       gl.uniform4f(uEnv, env[0], env[1], env[2], env[3]); gl.uniform3f(uFog, fog[0], fog[1], fog[2]);
+      gl.uniform1f(U.uQ, quality); gl.uniform3fv(U.uAmb, look.amb); gl.uniform3fv(U.uShadowTint, look.shadow); gl.uniform3fv(U.uHiTint, look.hi);
+      gl.uniform4fv(U.uGrade, look.grade); gl.uniform2fv(U.uBloomEnv, look.bloomEnv); gl.uniform2fv(U.uFx, look.fx); gl.uniform4fv(U.uWorld, look.world);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (mounted) { showGL(true); dst.clearRect(0, 0, dst.canvas.width, dst.canvas.height); }
       else dst.drawImage(glc, 0, 0, bw * P, bh * P);
@@ -446,8 +468,18 @@ void main() {
     // side of every outline picks it up
     // the realm's lighting environment (see LIGHTING in realms.js): god rays, fog, grade warmth,
     // emissive spill, and the fog colour
+    // graphics quality 0 (low), 1 (medium), 2 (high)
+    set quality(v) { quality = v; }, get quality() { return quality; },
     setEnv(e) {
       if (!e) return;
+      const hx = h => { const n = parseInt(h.slice(1, 7), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+      look = {
+        amb: e.amb ? hx(e.amb) : [1, 1, 1],
+        grade: [e.exp ?? 1, e.con ?? 0.36, e.sat ?? 1.1, e.vig ?? 0.72],
+        shadow: e.shadow || [-0.022, 0.004, 0.045], hi: e.hi || [0, 0, 0],
+        bloomEnv: [e.bloom ?? 0.35, e.thr ?? 0.75], fx: [e.fx ?? 0.75, e.fxBloom ?? 0.6],
+        world: [e.caustics || 0, 0, 0, 0],
+      };
       env = [e.rays ?? 1, e.fog ?? 0.2, e.warm ?? 1, e.spill ?? 1];
       if (e.fogCol) { const n = parseInt(e.fogCol.slice(1, 7), 16); fog = [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
     },

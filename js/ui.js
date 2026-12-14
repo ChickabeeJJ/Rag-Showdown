@@ -865,6 +865,11 @@ const UI = (() => {
   }
   const modalOpen = () => !$('modal').classList.contains('hidden');
 
+  const GFX_NOTE = {
+    low: 'Biome lighting and grade, lighter weather. Best for older phones.',
+    medium: 'Adds soft shadows, fog, short god rays and world bloom.',
+    high: 'Adds full god rays, wide bloom, bounce light, swaying grass and caustics.',
+  };
   function openSettings(fromPause) {
     const st = Save.data.settings;
     const rows = [['sfx', 'SOUND'], ['music', 'MUSIC'], ['shake', 'SCREEN SHAKE'], ['numbers', 'DAMAGE NUMBERS']];
@@ -873,7 +878,7 @@ const UI = (() => {
       <h2>SETTINGS</h2>
       <div class="toggles">${rows.map(([k, label]) => `<button class="toggle${st[k] ? ' on' : ''}" data-k="${k}">${label}<span class="sw"></span></button>`).join('')}</div>
       <div class="gfx-row"><span>GRAPHICS</span><nav class="seg gfx-seg">${GFX.map(([k, l]) => `<button data-gfx="${k}" class="${st.gfx === k ? 'active' : ''}">${l}</button>`).join('')}</nav></div>
-      <p class="fine center gfx-note">${{ low: 'Flat lighting, lighter weather. Best for older phones.', medium: 'Cinematic light, shadows, fog and grade.', high: 'Adds bloom, god rays, light spill and lens effects.' }[st.gfx]}</p>
+      <p class="fine center gfx-note">${GFX_NOTE[st.gfx]}</p>
       ${document.body.classList.contains('touch') ? '' : `<div class="keys">
         <span><kbd>${key('KeyA')}</kbd><kbd>${key('KeyD')}</kbd></span><span>Move, <kbd>${key('KeyS')}</kbd> to drop through</span>
         <span><kbd>${key('KeyW')}</kbd><kbd>SPACE</kbd></span><span>Jump, again in the air</span>
@@ -896,7 +901,10 @@ const UI = (() => {
       });
       s.querySelectorAll('[data-gfx]').forEach(b => b.onclick = () => {
         if (st.gfx === b.dataset.gfx) return;
-        st.gfx = b.dataset.gfx; applySettings(); Save.save(); Sfx.click(); openSettings(fromPause);
+        // update the switch in place: re-opening the sheet would replay its entrance animation
+        st.gfx = b.dataset.gfx; applySettings(); Save.save(); Sfx.click();
+        s.querySelectorAll('[data-gfx]').forEach(x => x.classList.toggle('active', x === b));
+        s.querySelector('.gfx-note').textContent = GFX_NOTE[st.gfx];
       });
       s.querySelector('#setBack').onclick = () => { Sfx.click(); fromPause ? openPause() : closeModal(); };
       s.querySelector('#setReset').onclick = () => confirmReset(fromPause);
@@ -933,8 +941,9 @@ const UI = (() => {
     // Graphics quality: LOW = flat light, lighter weather and a 1x overlay; MEDIUM = the cinematic
     // pass (light, shadow, fog, grade); HIGH adds bloom, god rays, light spill and lens effects
     const q = st.gfx || 'medium';
-    st.shaders = q !== 'low'; st.perf = q === 'low';
-    if (typeof PixelPipe !== 'undefined') { PixelPipe.cinematic = st.shaders; PixelPipe.bloom = q === 'high'; }
+    st.shaders = true; st.perf = q === 'low';
+    if (typeof PixelPipe !== 'undefined') { PixelPipe.cinematic = true; PixelPipe.bloom = q === 'high'; PixelPipe.quality = { low: 0, medium: 1, high: 2 }[q] ?? 1; }
+    if (typeof Island !== 'undefined') Island.wind = q !== 'low';
     if (typeof FX !== 'undefined') FX.lite = !!st.perf;
     document.body.classList.toggle('lite', !!st.perf);
     if (applySettings.perf !== !!st.perf) { const first = applySettings.perf === undefined; applySettings.perf = !!st.perf; if (!first) Game.resize(); }
