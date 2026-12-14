@@ -313,86 +313,115 @@ const Cosmetics = (() => {
     ctx.save(); ctx.translate(cx, cy); ctx.scale(r / 50, r / 50); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     const lg = (y0, y1, a, b) => { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
     const shine = (x, y, w, h, rot = -0.5) => { ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(x, y, w, h, rot, 0, TAU); ctx.fill(); };
+    const poly = pts => { ctx.beginPath(); pts.forEach(q => ctx.lineTo(q[0], q[1])); ctx.closePath(); };
+    const tassel = (x, y, c, sw) => {   // a knotted cord tassel, swaying a little when animated
+      const k = Math.sin(time * 2.4) * (sw || 0);
+      ctx.strokeStyle = c; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + k, y + 8); ctx.stroke();
+      ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(x + k, y + 9, 2.6, 0, TAU); ctx.fill();
+      ctx.fillStyle = c; poly([[x + k - 4, y + 11], [x + k + 4, y + 11], [x + k * 1.6 + 5, y + 26], [x + k * 1.6 - 5, y + 26]]); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x + k, y + 13); ctx.lineTo(x + k * 1.6, y + 25); ctx.stroke();
+    };
     switch (id) {
-      case 'tonic': {   // a round flask of red tonic with a cork
-        ctx.fillStyle = 'rgba(220,235,255,0.25)'; ctx.beginPath(); ctx.arc(0, 12, 28, 0, TAU); ctx.fill();
-        ctx.fillRect(-9, -26, 18, 12);
-        ctx.save(); ctx.beginPath(); ctx.arc(0, 12, 25, 0, TAU); ctx.clip();
-        ctx.fillStyle = lg(0, 38, '#ff6b81', '#c42747'); ctx.fillRect(-30, 2 + Math.sin(time * 3) * 1.5, 60, 40);
-        ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(-30, 2 + Math.sin(time * 3) * 1.5, 60, 3);
+      case 'tonic': {   // a lacquered spirit gourd, gold rope at the waist, a talisman tag and a tassel
+        ctx.fillStyle = lg(-40, -30, '#e0b071', '#8f5e2e'); ctx.beginPath(); ctx.roundRect(-5, -44, 10, 12, 3); ctx.fill();   // stopper
+        const gourd = () => { ctx.beginPath(); ctx.ellipse(0, -18, 13, 14, 0, 0, TAU); ctx.moveTo(26, 18); ctx.ellipse(0, 18, 26, 25, 0, 0, TAU); };
+        gourd(); ctx.fillStyle = lg(-32, 44, '#ff7b6b', '#9e1630'); ctx.fill();
+        ctx.save(); gourd(); ctx.clip();
+        ctx.fillStyle = 'rgba(60,0,20,0.28)'; ctx.beginPath(); ctx.ellipse(12, 22, 20, 26, 0, 0, TAU); ctx.ellipse(7, -16, 9, 14, 0, 0, TAU); ctx.fill();   // core shadow
         ctx.restore();
-        ctx.strokeStyle = 'rgba(235,245,255,0.85)'; ctx.lineWidth = 3.5;
-        ctx.beginPath(); ctx.moveTo(-9, -14.5); ctx.lineTo(-9, -24); ctx.moveTo(9, -24); ctx.lineTo(9, -14.5); ctx.stroke();
-        ctx.beginPath(); ctx.arc(0, 12, 28, -Math.PI / 2 + 0.33, -Math.PI / 2 - 0.33 + TAU); ctx.stroke();
-        ctx.fillStyle = lg(-38, -22, '#d9a067', '#9c6a3c'); ctx.beginPath(); ctx.roundRect(-11, -38, 22, 14, 4); ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(-3.5, 11, 7, 19, 2); ctx.roundRect(-9.5, 17, 19, 7, 2); ctx.fill();
+        shine(-13, 8, 5, 10, 0.3); shine(-5, -24, 2.5, 5, 0.3);
+        ctx.fillStyle = lg(-8, -2, '#ffe9a0', '#c08a22'); ctx.beginPath(); ctx.roundRect(-12, -6, 24, 6, 3); ctx.fill();   // gold rope
+        ctx.strokeStyle = 'rgba(120,70,10,0.6)'; ctx.lineWidth = 1.2; for (let x = -9; x < 11; x += 4) { ctx.beginPath(); ctx.moveTo(x, -6); ctx.lineTo(x + 3, 0); ctx.stroke(); }
+        tassel(11, -3, '#ffcf5a', 1.5);
+        ctx.save(); ctx.translate(-2, 22); ctx.rotate(-0.12);                                  // paper talisman
+        ctx.fillStyle = '#fbf1d6'; ctx.fillRect(-7, -13, 14, 26);
+        ctx.strokeStyle = '#c4243e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-3, -8); ctx.lineTo(3, -8); ctx.moveTo(0, -10); ctx.lineTo(0, 8); ctx.moveTo(-4, 1); ctx.lineTo(4, -2); ctx.moveTo(-4, 6); ctx.lineTo(4, 6); ctx.stroke();
+        ctx.restore();
         break;
       }
-      case 'charm': {   // a gold amulet holding a fiery gem, on a cord
-        ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 3.5;
-        ctx.beginPath(); ctx.moveTo(-24, -40); ctx.quadraticCurveTo(-20, -16, -6, -14); ctx.moveTo(24, -40); ctx.quadraticCurveTo(20, -16, 6, -14); ctx.stroke();
-        ctx.fillStyle = lg(-20, 40, '#ffe08a', '#c98a1c');
-        ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? 26 : 32; ctx.lineTo(Math.cos(a) * rr, 10 + Math.sin(a) * rr); } ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#a56d12'; ctx.beginPath(); ctx.arc(0, 10, 21, 0, TAU); ctx.fill();
-        ctx.fillStyle = lg(-6, 28, '#ffcf6a', '#ff6a2b');
-        ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(15, 4); ctx.lineTo(10, 24); ctx.lineTo(-10, 24); ctx.lineTo(-15, 4); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(15, 4); ctx.lineTo(0, 8); ctx.lineTo(-15, 4); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#c98a1c'; ctx.beginPath(); ctx.arc(0, -16, 5, 0, TAU); ctx.fill();
+      case 'charm': {   // a great beast fang, gold-capped, hung on a cord, a red rune burning in it
+        ctx.strokeStyle = '#5a3a22'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-26, -44); ctx.quadraticCurveTo(-18, -26, -4, -28); ctx.moveTo(26, -44); ctx.quadraticCurveTo(18, -26, 4, -28); ctx.stroke();
+        const fang = () => { ctx.beginPath(); ctx.moveTo(-15, -16); ctx.bezierCurveTo(-16, 10, -6, 34, 10, 44); ctx.bezierCurveTo(4, 24, 8, 2, 15, -16); ctx.closePath(); };
+        fang(); ctx.strokeStyle = 'rgba(255,140,60,0.55)'; ctx.lineWidth = 5; ctx.stroke();   // ember rim
+        fang(); ctx.fillStyle = lg(-16, 44, '#fffaf0', '#d9c49a'); ctx.fill();
+        ctx.save(); fang(); ctx.clip(); ctx.fillStyle = 'rgba(130,100,60,0.3)'; ctx.beginPath(); ctx.ellipse(14, 10, 7, 40, -0.2, 0, TAU); ctx.fill(); ctx.restore();
+        shine(-8, -2, 2.5, 11, 0.15);
+        ctx.strokeStyle = '#e23b2e'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-3, 2); ctx.lineTo(3, 10); ctx.lineTo(-2, 16); ctx.lineTo(4, 22); ctx.stroke();   // rune
+        ctx.fillStyle = lg(-30, -12, '#ffe58e', '#b77a16'); ctx.beginPath(); ctx.roundRect(-18, -24, 36, 11, 3); ctx.fill();   // cap
+        ctx.fillStyle = '#8a5a12'; for (const x of [-10, 0, 10]) { ctx.beginPath(); ctx.arc(x, -18.5, 2, 0, TAU); ctx.fill(); }
+        ctx.strokeStyle = '#c98a1c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, -29, 4, 0, TAU); ctx.stroke();
+        tassel(-16, -16, '#d8322e', 1.5);
         break;
       }
-      case 'clover': {   // a four-leaf clover with a curling stem
-        ctx.strokeStyle = '#3c9a52'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(2, 4); ctx.bezierCurveTo(6, 22, 18, 30, 14, 42); ctx.stroke();
-        for (let k = 0; k < 4; k++) {
+      case 'clover': {   // a jade luck coin: square hole, four carved leaves, a red cord knot
+        ctx.strokeStyle = '#c4243e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(-6, -46); ctx.moveTo(0, -34); ctx.lineTo(6, -46); ctx.stroke();
+        ctx.fillStyle = '#c4243e'; ctx.beginPath(); ctx.arc(0, -35, 4, 0, TAU); ctx.fill();
+        ctx.fillStyle = lg(-34, 34, '#c4f5d2', '#5cb880'); ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(10,60,30,0.45)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, 28, 0, TAU); ctx.stroke();
+        for (let k = 0; k < 4; k++) {   // carved heart leaves round the hole
           ctx.save(); ctx.rotate(k * Math.PI / 2 + Math.PI / 4);
-          ctx.fillStyle = lg(-36, 0, '#9cf0a6', '#3fb35a');
-          ctx.beginPath(); ctx.moveTo(0, 0); ctx.bezierCurveTo(-24, -10, -20, -38, -4, -32); ctx.quadraticCurveTo(0, -30, 0, -26); ctx.quadraticCurveTo(0, -30, 4, -32); ctx.bezierCurveTo(20, -38, 24, -10, 0, 0); ctx.fill();
-          ctx.strokeStyle = 'rgba(30,100,50,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(0, -24); ctx.stroke();
+          ctx.fillStyle = lg(-27, -10, '#4fd17c', '#1d8a4a');
+          ctx.beginPath(); ctx.moveTo(0, -11); ctx.bezierCurveTo(-13, -15, -12, -28, -3, -26); ctx.quadraticCurveTo(0, -25, 0, -22); ctx.quadraticCurveTo(0, -25, 3, -26); ctx.bezierCurveTo(12, -28, 13, -15, 0, -11); ctx.fill();
           ctx.restore();
         }
-        ctx.fillStyle = '#2f8a48'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, TAU); ctx.fill();
-        shine(-16, -16, 5, 3);
+        ctx.fillStyle = '#0f3a25'; ctx.fillRect(-7, -7, 14, 14);                                 // square hole
+        ctx.strokeStyle = 'rgba(200,255,220,0.5)'; ctx.lineWidth = 1.5; ctx.strokeRect(-7, -7, 14, 14);
+        shine(-17, -18, 6, 3);
+        tassel(0, 32, '#d8322e', 2);
         break;
       }
-      case 'boots': {   // a sleek boot with a swept wing at the ankle
-        // wing first, so its root tucks behind the boot
-        for (const [rot, len, w, c0, c1] of [[0.95, 46, 9, '#ffffff', '#d6f1ff'], [0.6, 42, 8.5, '#f4fbff', '#bfe8ff'], [0.28, 34, 8, '#e8f7ff', '#a6ddff']]) {
-          ctx.save(); ctx.translate(-15, -12); ctx.rotate(Math.PI + rot);
-          ctx.fillStyle = lg(-w, w, c0, c1);
-          ctx.beginPath(); ctx.moveTo(0, -w * 0.4); ctx.quadraticCurveTo(len * 0.5, w * 1.4, len, w * 0.3); ctx.quadraticCurveTo(len * 0.55, -w * 0.9, 0, -w * 0.4); ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = 'rgba(80,140,200,0.35)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(2, 0); ctx.quadraticCurveTo(len * 0.5, w * 0.35, len * 0.88, w * 0.25); ctx.stroke();
-          ctx.restore();
-        }
-        const boot = () => { ctx.beginPath(); ctx.moveTo(-17, -30); ctx.lineTo(9, -30); ctx.lineTo(11, -1); ctx.bezierCurveTo(24, 1, 38, 8, 39, 21); ctx.lineTo(39, 27); ctx.quadraticCurveTo(39, 32, 34, 32); ctx.lineTo(-16, 32); ctx.quadraticCurveTo(-21, 32, -21, 27); ctx.lineTo(-21, -4); ctx.quadraticCurveTo(-21, -20, -17, -30); ctx.closePath(); };
-        boot(); ctx.fillStyle = lg(-30, 32, '#6fd6ff', '#2a86d1'); ctx.fill();
+      case 'boots': {   // a wrapped, split-toe runner's boot with a gust ribbon trailing behind
+        ctx.strokeStyle = 'rgba(160,225,255,0.75)'; ctx.lineWidth = 3;                         // gust swirl
+        const g = Math.sin(time * 3) * 2;
+        ctx.beginPath(); ctx.moveTo(-14, -20); ctx.bezierCurveTo(-34, -24 + g, -46, -8, -36, 0); ctx.bezierCurveTo(-28, 6, -24, -6, -32, -6); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-22, 8); ctx.quadraticCurveTo(-36, 10 + g, -46, 6); ctx.moveTo(-22, 18); ctx.quadraticCurveTo(-32, 22 - g, -42, 20); ctx.stroke();
+        const boot = () => { ctx.beginPath(); ctx.moveTo(-16, -32); ctx.lineTo(8, -32); ctx.lineTo(10, -2); ctx.bezierCurveTo(22, 0, 34, 6, 36, 16); ctx.lineTo(36, 26); ctx.quadraticCurveTo(36, 30, 32, 30); ctx.lineTo(-16, 30); ctx.quadraticCurveTo(-20, 30, -20, 26); ctx.lineTo(-20, -6); ctx.closePath(); };
+        boot(); ctx.fillStyle = lg(-32, 30, '#4d6bd6', '#24316e'); ctx.fill();
         ctx.save(); boot(); ctx.clip();
-        ctx.fillStyle = 'rgba(0,30,80,0.18)'; ctx.fillRect(-22, -32, 9, 60);                  // shaded heel side
-        ctx.fillStyle = '#f2f8ff'; ctx.fillRect(-22, 24, 64, 9);                               // sole
-        ctx.fillStyle = '#c9dcef'; ctx.fillRect(-22, 30, 64, 3);
+        ctx.fillStyle = 'rgba(0,0,30,0.25)'; ctx.fillRect(-21, -34, 8, 66);
+        ctx.strokeStyle = '#eef4ff'; ctx.lineWidth = 4;                                         // cross wraps
+        for (let y = -26; y < 6; y += 9) { ctx.beginPath(); ctx.moveTo(-22, y + 6); ctx.lineTo(12, y); ctx.stroke(); }
+        ctx.fillStyle = '#1a2250'; ctx.fillRect(-22, 23, 62, 8);                                // sole
         ctx.restore();
-        ctx.fillStyle = lg(-38, -28, '#ffffff', '#d6ecff'); ctx.beginPath(); ctx.roundRect(-20, -38, 32, 10, 4); ctx.fill();   // cuff
-        ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;                        // speed stripe
-        ctx.beginPath(); ctx.moveTo(-14, 16); ctx.quadraticCurveTo(6, 10, 22, 18); ctx.stroke();
+        ctx.strokeStyle = '#1a2250'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(26, 12); ctx.lineTo(24, 26); ctx.stroke();   // split toe
+        ctx.fillStyle = lg(-40, -30, '#ffffff', '#cfe0ff'); ctx.beginPath(); ctx.roundRect(-19, -40, 30, 9, 3); ctx.fill();
+        tassel(10, -36, '#59d0ff', 2);
         break;
       }
-      case 'feather': {   // a long pale feather with a gold quill
-        ctx.rotate(0.5);
-        ctx.fillStyle = lg(-44, 30, '#ffffff', '#c9b6ff');
-        ctx.beginPath(); ctx.moveTo(0, 34); ctx.bezierCurveTo(-22, 14, -22, -26, 0, -44); ctx.bezierCurveTo(20, -26, 22, 14, 0, 34); ctx.fill();
-        ctx.strokeStyle = 'rgba(120,100,190,0.35)'; ctx.lineWidth = 1.6;
-        for (let y = -30; y < 24; y += 7) { ctx.beginPath(); ctx.moveTo(0, y + 4); ctx.lineTo(-14 + Math.abs(y) * 0.15, y - 4); ctx.moveTo(0, y + 4); ctx.lineTo(14 - Math.abs(y) * 0.15, y - 4); ctx.stroke(); }
-        ctx.strokeStyle = '#e0b84a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 44); ctx.lineTo(0, -38); ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(-24, -24, 2.5, 0, TAU); ctx.arc(22, -6, 2, 0, TAU); ctx.fill();
+      case 'feather': {   // a long guardian plume with a gold eye-spot and a bead at the quill
+        ctx.rotate(0.45);
+        const vane = () => { ctx.beginPath(); ctx.moveTo(0, 30); ctx.bezierCurveTo(-20, 10, -24, -28, 2, -46); ctx.bezierCurveTo(22, -26, 20, 12, 0, 30); };
+        vane(); ctx.fillStyle = lg(-46, 30, '#fff7ff', '#a98bff'); ctx.fill();
+        ctx.save(); vane(); ctx.clip();
+        ctx.strokeStyle = 'rgba(90,60,170,0.35)'; ctx.lineWidth = 1.4;
+        for (let y = -36; y < 26; y += 5) { ctx.beginPath(); ctx.moveTo(1, y + 6); ctx.lineTo(-24, y - 6); ctx.moveTo(1, y + 6); ctx.lineTo(24, y - 6); ctx.stroke(); }
+        ctx.fillStyle = 'rgba(255,255,255,0.0)';
+        ctx.restore();
+        ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.ellipse(1, -24, 9, 11, 0, 0, TAU); ctx.fill();   // eye-spot
+        ctx.fillStyle = '#5b3ec8'; ctx.beginPath(); ctx.ellipse(1, -23, 5.5, 7, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#f2ecff'; ctx.beginPath(); ctx.arc(-1, -26, 1.8, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.moveTo(14, 4); ctx.lineTo(24, -2); ctx.lineTo(18, 10); ctx.closePath(); ctx.fill();   // split barb
+        ctx.strokeStyle = '#e0b84a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 46); ctx.lineTo(1, -12); ctx.stroke();
+        ctx.fillStyle = '#d8322e'; ctx.beginPath(); ctx.arc(0, 36, 4, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.arc(-1.2, 34.8, 1.3, 0, TAU); ctx.fill();
         break;
       }
-      case 'crystal': {   // a faceted focus crystal floating over a ring
-        const f = Math.sin(time * 2) * 2;
-        ctx.strokeStyle = 'rgba(200,180,255,0.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(0, 30, 24, 6, 0, 0, TAU); ctx.stroke();
-        ctx.translate(0, f);
-        const P = [[0, -42], [18, -14], [12, 22], [0, 30], [-12, 22], [-18, -14]];
-        ctx.fillStyle = lg(-42, 30, '#e6dcff', '#6a4fd8'); ctx.beginPath(); P.forEach(q => ctx.lineTo(...q)); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.moveTo(0, -42); ctx.lineTo(-18, -14); ctx.lineTo(-4, -8); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(60,30,150,0.3)'; ctx.beginPath(); ctx.moveTo(0, -42); ctx.lineTo(18, -14); ctx.lineTo(12, 22); ctx.lineTo(4, -6); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-4, -8); ctx.lineTo(0, 30); ctx.moveTo(-4, -8); ctx.lineTo(4, -6); ctx.stroke();
+      case 'crystal': {   // a cluster of three focus shards on a rock, with a turning orbit ring
+        const ring = (front) => { ctx.strokeStyle = front ? 'rgba(220,205,255,0.9)' : 'rgba(170,150,240,0.45)'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.ellipse(0, -4, 36, 10, -0.2, front ? 0 : Math.PI, front ? Math.PI : TAU); ctx.stroke(); };
+        ring(false);
+        ctx.fillStyle = lg(16, 40, '#6b5a7e', '#2c2238'); poly([[-30, 40], [-24, 22], [-8, 16], [12, 18], [28, 24], [32, 40]]); ctx.fill();   // rock
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; poly([[-24, 22], [-8, 16], [-4, 22], [-20, 28]]); ctx.fill();
+        const shard = (pts, a, b) => { ctx.fillStyle = lg(pts[0][1], pts[2][1], a, b); poly(pts); ctx.fill(); };
+        shard([[-20, -6], [-11, 6], [-14, 24], [-26, 22], [-28, 8]], '#d6c8ff', '#5b3ec8');
+        shard([[22, -2], [28, 12], [24, 24], [12, 22], [14, 8]], '#d6c8ff', '#5b3ec8');
+        shard([[0, -44], [14, -16], [10, 22], [-10, 22], [-14, -16]], '#f1ebff', '#6a4fd8');
+        ctx.fillStyle = 'rgba(255,255,255,0.45)'; poly([[0, -44], [-14, -16], [-3, -12]]); ctx.fill();
+        ctx.fillStyle = 'rgba(50,20,140,0.3)'; poly([[0, -44], [14, -16], [10, 22], [3, -10]]); ctx.fill();
+        ring(true);
+        const tw = 0.5 + 0.5 * Math.sin(time * 4);
+        ctx.fillStyle = `rgba(255,255,255,${0.6 + 0.4 * tw})`;
+        for (const [x, y, r] of [[-30, -26, 3], [26, -30, 2.4], [20, -12, 1.6]]) { poly([[x, y - r * 2], [x + r * 0.6, y], [x, y + r * 2], [x - r * 0.6, y]]); ctx.fill(); poly([[x - r * 2, y], [x, y + r * 0.6], [x + r * 2, y], [x, y - r * 0.6]]); ctx.fill(); }
         break;
       }
     }
