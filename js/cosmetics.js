@@ -54,12 +54,12 @@ const RETIRED_COSMETICS = {
 // one-run boosts: arm up to two, they are used up when the next stage, Endless run or
 // Rift run starts
 const ITEMS = [
-  { id: 'tonic', name: 'Health Tonic', desc: '+30% max health for one run', price: 60, icon: 'heart', color: '#ff6b81' },
-  { id: 'charm', name: 'Power Charm', desc: '+20% damage for one run', price: 80, icon: 'burst', color: '#ffb347' },
-  { id: 'clover', name: 'Lucky Clover', desc: '+50% gems from one run', price: 70, icon: 'gem', color: '#7ee081' },
-  { id: 'boots', name: 'Swift Boots', desc: '+15% speed and jump for one run', price: 60, icon: 'wing', color: '#59d0ff' },
-  { id: 'feather', name: 'Guardian Feather', desc: 'Once, when you would be knocked out or fall, you come back at half health', price: 120, icon: 'heal', color: '#e8dcff' },
-  { id: 'crystal', name: 'Focus Crystal', desc: 'Abilities recharge 20% faster for one run', price: 90, icon: 'prism', color: '#a98bff' },
+  { id: 'tonic', name: 'Health Tonic', desc: '+30% max health for one run', price: 60, icon: 'it_flask', color: '#ff6b81' },
+  { id: 'charm', name: 'Power Charm', desc: '+20% damage for one run', price: 80, icon: 'it_fang', color: '#ffb347' },
+  { id: 'clover', name: 'Lucky Clover', desc: '+50% gems from one run', price: 70, icon: 'it_clover', color: '#7ee081' },
+  { id: 'boots', name: 'Swift Boots', desc: '+15% speed and jump for one run', price: 60, icon: 'it_boot', color: '#59d0ff' },
+  { id: 'feather', name: 'Guardian Feather', desc: 'Once, when you would be knocked out or fall, you come back at half health', price: 120, icon: 'it_quill', color: '#e8dcff' },
+  { id: 'crystal', name: 'Focus Crystal', desc: 'Abilities recharge 20% faster for one run', price: 90, icon: 'it_focus', color: '#a98bff' },
 ];
 const ITEM_ARM_MAX = 2;
 

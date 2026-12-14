@@ -11,6 +11,13 @@ const Icons = (() => {
     // ui
     // a paw print: the spirits you bond with
     paw: `<ellipse cx="12" cy="16" rx="5" ry="4.2" ${F}/><ellipse cx="5.2" cy="10.5" rx="2" ry="2.6" ${F}/><ellipse cx="9.2" cy="6.2" rx="2" ry="2.7" ${F}/><ellipse cx="14.8" cy="6.2" rx="2" ry="2.7" ${F}/><ellipse cx="18.8" cy="10.5" rx="2" ry="2.6" ${F}/>`,
+    // shop items: each one-run item has its own drawing
+    it_flask: `<rect x="9.6" y="1.8" width="4.8" height="3" rx="1" ${F}/><path d="M10.4 4.8h3.2v3.6a7 7 0 1 1-3.2 0z" ${F}/><path d="M6.8 15.2c1.8-1.3 3.4 1.2 5.2 0s3.4 1.3 5.2 0" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6" stroke-linecap="round"/><circle cx="9.6" cy="12.4" r="1.1" fill="rgba(255,255,255,.55)"/>`,
+    it_fang: `<path d="M5 2.5q7 6.5 14 0" ${S} stroke-width="1.8"/><circle cx="12" cy="7.6" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.6 10.2h8.8l-1.4 3.4-3 8.4-3-8.4z" ${F}/><path d="M9.6 12.6l2.4 5.6 2.4-5.6" fill="none" stroke="rgba(0,0,0,.32)" stroke-width="1.4" stroke-linejoin="round"/>`,
+    it_clover: `<path d="M12 11.2C9.4 4.6 4 6.8 6.2 10.2 2.6 9.8 2.2 15 8.2 13.6M12 11.2c2.6-6.6 8-4.4 5.8-1 3.6-.4 4 4.8-2 3.4M12 11.2C5.6 14 8 19.2 11 17.2M12 11.2c6.4 2.8 4 8-1 6" ${F}/><path d="M12 12.2q.6 5.4 4.6 9.3" ${S} stroke-width="2"/>`,
+    it_boot: `<path d="M8.6 3h5.6v8.4l4.6 3c1.3.9 2 2 2 3.4V20H8.6z" ${F}/><path d="M8.6 17.2h12.2" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/><path d="M2.4 6.6l4.4 1.2M2 10.4l4.8.6M2.6 14.2l4.2-.2" ${S} stroke-width="1.9"/>`,
+    it_quill: `<path d="M20.5 2.5C11.6 3.6 6.4 9.4 5.2 18.4l2-.9c2.8-1.8 7.4-5 10-9.4-1.6.4-3 .3-4.2-.1 3.4-1.1 5.8-2.8 7.5-5.5z" ${F}/><path d="M19.4 3.6 3.2 21.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M17 6.4 9.6 14.2" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1.2" stroke-linecap="round"/>`,
+    it_focus: `<path d="M12 1.8l3.6 5.6L12 20.6 8.4 7.4z" ${F}/><path d="M5.4 9.6 7.8 12l-.8 5.6-2.8-3.6zM18.6 9.6 16.2 12l.8 5.6 2.8-3.6z" ${F}/><path d="M8.4 7.4h7.2M12 1.8v18.8" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="1.2"/><ellipse cx="12" cy="20.4" rx="7.6" ry="1.8" fill="none" stroke="currentColor" stroke-width="1.5"/>`,
     heart: `<path d="M12 20.5S3.5 15 3.5 9A4.5 4.5 0 0 1 12 6.6 4.5 4.5 0 0 1 20.5 9c0 6-8.5 11.5-8.5 11.5z" ${F}/>`,
     gem: `<path d="M6.5 3.5h11l4 5.2L12 21 2.5 8.7z" ${F}/><path d="M2.5 8.7h19M9 3.5 7.8 8.7 12 21l4.2-12.3L15 3.5" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1.3"/>`,
     star: `<path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" ${F}/>`,
