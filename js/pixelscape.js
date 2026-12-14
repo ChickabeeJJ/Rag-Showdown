@@ -331,7 +331,7 @@ const Pixelscape = (() => {
   const SC = {};
 
   /* Lantern Grove: dusk. A warm sun low on the right, god rays through cloud, layered hills,
-     colossal round-crowned trees strung with paper lanterns, a pagoda on the far crest. */
+     colossal trees with chunky cauliflower crowns of sphere-lit lobes, a pagoda on the far crest. */
   SC.verdant = (S, R, k) => {
     const sun = C(R.sun), sx = W * R.sunPos[0], sy = H * R.sunPos[1];
     sky(S, [[0, C('#141c38')], [0.35, C('#3a4a7a')], [0.62, C('#c48a7a')], [0.8, C('#f0c08a')], [1, C('#f6d6a0')]], S.y0, H * 0.62);
@@ -358,31 +358,47 @@ const Pixelscape = (() => {
     // colossal trees standing behind the middle hills
     const rng = rngOf(91), trees = [];
     for (let x = S.x0 + 80; x < S.x0 + S.w * PX; x += 330 + rng() * 260) if (Math.abs(x - sx) > 160) trees.push([x, mid(x) + 20, 240 + rng() * 80]);
-    const bark = C('#2a3a44'), leaf = C('#2f5a5a'), leafLit = C('#6a9a7a');
+    // trees drawn as chunky pixel sprites (twice the scene's art pixel): a straight dark trunk and a
+    // cauliflower crown of overlapping round lobes, each shaded as a lit sphere in four dithered greens
+    const G = PX * 2, sn = v => (Math.floor(v / G) + 0.5) * G;
+    const LEAF = [C('#1a3530'), C('#24493a'), C('#2f6044'), C('#45804e'), C('#6aa25c')], LOUT = C('#14262a');
+    const bark = C('#1c2830'), barkLit = C('#33434a');
     for (const [tx, tb, th] of trees) {
-      each(S, tx - 26, tb - th, tx + 26, tb, (i, j, x, y) => { const u = (tb - y) / th, w = 22 - u * 12 + (u < 0.12 ? (0.12 - u) * 90 : 0); if (Math.abs(x - tx) < w) S.put(i, j, x > tx === sx > tx ? C('#3d5058') : bark); });
-      const cy = tb - th - 30;
-      each(S, tx - 190, cy - 140, tx + 190, cy + 120, (i, j, x, y) => {
-        const dx = (x - tx) / 170, dy = (y - cy) / 95, a = Math.atan2(dy, dx);
-        const r = Math.hypot(dx, dy), edge = 0.78 + fbm2(Math.cos(a) * 2 + tx, Math.sin(a) * 2, 31, 3) * 0.45;
-        if (r > edge) return;
-        const clump = fbm2(x * 0.03, y * 0.03, 41, 3);
-        const l = sat(0.5 - dy * 0.6 + (sx > tx ? dx : -dx) * 0.5 + (clump - 0.5) * 1.2);
-        S.put(i, j, mix(leaf, leafLit, l * l));
+      const lx = sx > tx ? 1 : -1, trng = rngOf(Math.floor(tx));
+      const cy = tb - th - 30, CR = 128 + trng() * 26;
+      // lobes: a broad base row, a middle row, a top row and a crown; z pushes front lobes forward
+      const lobes = [];
+      const row = (n, yo, rr, spread, z) => { for (let q = 0; q < n; q++) { const u = n === 1 ? 0 : q / (n - 1) - 0.5; lobes.push({ x: tx + u * spread * CR + (trng() - 0.5) * 18, y: cy + yo * CR + (trng() - 0.5) * 14, r: rr * CR * (0.85 + trng() * 0.3), z: z + trng() * 0.15 }); } };
+      row(4, 0.32, 0.42, 1.55, 0.1); row(4, 0.0, 0.46, 1.35, 0.3); row(3, -0.34, 0.42, 1.0, 0.45); row(1, -0.6, 0.36, 0, 0.55);
+      lobes.push({ x: tx, y: cy + 0.05 * CR, r: 0.6 * CR, z: 0.6 });
+      // trunk, with a lit strip on the sun side and a root flare
+      each(S, tx - 34, cy, tx + 34, tb, (i, j, x, y) => {
+        const xs = sn(x), ys = sn(y), u = (tb - ys) / (tb - cy), w = 19 - u * 5 + (u < 0.1 ? (0.1 - u) * 120 : 0);
+        if (Math.abs(xs - tx) > w) return;
+        S.put(i, j, (xs - tx) * lx > w * 0.35 ? barkLit : bark);
       });
+      const Lx = lx * 0.55, Ly = -0.62, Lz = 0.56;
+      each(S, tx - CR * 1.4, cy - CR * 1.05, tx + CR * 1.4, cy + CR * 0.85, (i, j, x, y) => {
+        const xs = sn(x), ys = sn(y);
+        let best = null, bz = -1e9, outline = false;
+        for (const L of lobes) {
+          const wob = 1 + (fbm2(Math.atan2(ys - L.y, xs - L.x) * 1.6 + L.x * 0.01, L.y * 0.01, 77, 2) - 0.5) * 0.22;
+          const dx = (xs - L.x) / (L.r * wob), dy = (ys - L.y) / (L.r * wob), d2 = dx * dx + dy * dy;
+          if (d2 >= 1) { if (d2 < (1 + G * 1.6 / L.r) ** 2) outline = true; continue; }
+          const nz = Math.sqrt(1 - d2), zz = nz * L.r * 0.012 + L.z;
+          if (zz > bz) { bz = zz; best = [dx, dy, nz]; }
+        }
+        if (!best) { if (outline && ys > cy - CR) S.put(i, j, LOUT); return; }
+        const [nx, ny, nz] = best;
+        let l = nx * Lx + ny * Ly + nz * Lz;                 // -1..1
+        l = l * 0.5 + 0.5 - (ys > cy + CR * 0.35 ? 0.18 : 0); // underside of the crown sits in shade
+        l += (fbm2(xs * 0.045, ys * 0.045, 53, 3) - 0.5) * 0.42;   // leaf clusters break up the spheres
+        const tq = sat(l) * (LEAF.length - 1) + (BAYER[(gi4(xs) & 3) * 4 + (gi4(ys) & 3)] / 16 - 0.5) * 0.7;
+        S.put(i, j, LEAF[Math.max(0, Math.min(LEAF.length - 1, Math.round(tq)))]);
+      });
+      function gi4(v) { return Math.floor(v / G); }
     }
     land(S, mid, { top: C('#4f7f70'), mid: C('#3c6462'), low: C('#2c4a52'), sunX: sx, tex: 0.06, rim: C('#e8d890'), fog: C('#c8a8a0'), fogT: 0.15, seed: 9 });
-    // lantern strings between the trees
-    for (let t = 0; t < trees.length - 1; t++) {
-      const [ax, ab, ah] = trees[t], [bx, bb, bh] = trees[t + 1], ya = ab - ah * 0.5, yb = bb - bh * 0.5;
-      const at = u => [ax + (bx - ax) * u, ya + (yb - ya) * u + Math.sin(u * Math.PI) * 70];
-      for (let u = 0; u < 1; u += 0.004) { const [x, y] = at(u); S.putW(x, y, C('#1e2a30')); }
-      for (let q = 1; q < 8; q++) {
-        const [x, y] = at(q / 8);
-        glow(S, x, y + 12, 34, [255, 170, 80], 0.5);
-        each(S, x - 5, y + 4, x + 5, y + 20, (i, j, px, py) => { if (((px - x) / 5) ** 2 + ((py - y - 12) / 8) ** 2 < 1) S.put(i, j, py < y + 9 ? C('#ffe6a8') : C('#ffb860')); });
-      }
-    }
     mist(S, H * 0.66, 50, C('#e0b8a0'), 0.35, 5);
     const near = x => H * 0.74 - fbm1(x * 0.005, 13) * 60;
     land(S, near, { top: C('#3c6a58'), mid: C('#2a4a46'), low: C('#1c3038'), sunX: sx, tex: 0.08, rim: C('#c8e090'), seed: 13 });
