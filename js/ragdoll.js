@@ -822,6 +822,14 @@ class Fighter {
       const d = pl.top - pv.y;
       if (d > -6 && d < 70 * this.s && (!best || pl.top < best.top)) best = pl;
     }
+    // wedged against an island's side just under its lip (a hard knock into the corner) and lying still:
+    // climb out onto the top rather than lie there forever
+    if (!best && this.stunT < -1.2 && speed < 140) {
+      for (const pl of plats) {
+        const d = pl.top - pv.y;
+        if (pv.x > pl.left - 36 && pv.x < pl.right + 36 && d <= -6 && d > -110 * this.s) { best = pl; break; }
+      }
+    }
     if (!best) return;
     r.x = clamp(pv.x, best.left + 10, best.right - 10); r.y = best.top; r.vx = 0; r.vy = 0;
     r.grounded = true; r.plat = best; r.jumps = 0;

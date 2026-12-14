@@ -1954,6 +1954,7 @@ const Game = (() => {
     }
     // Broken foes take more; armour buffs (Stone Hide and friends) take less
     if (t.brokenT > 0) { dmg *= 1.5; o = Object.assign({}, o, { knock: o.knock * 1.25 }); }
+    if (t.burstArmor > 0) o = Object.assign({}, o, { knock: o.knock * 0.2, lift: (o.lift || 0) * 0.2 });
     if (t.armorT > 0) { dmg *= t.armorMul || 0.5; o = Object.assign({}, o, { knock: o.knock * (t.armorKnock != null ? t.armorKnock : 0.3) }); }
     if (att && att.markT > 0 && att.mark === t) dmg *= 1.3;   // the Bloodhound's Scent Mark
     if (t.exposed > 0) dmg *= 1.2;                            // painted by the Chameleon
@@ -4191,7 +4192,7 @@ const Game = (() => {
     const mv = meleeThreat(e);
     if (mv) {
       ai.reactT = lerp(0.55, 0.22, skill / 1.6);
-      const chance = (rival ? 0.4 : boss ? 0.3 : 0.12) + skill * 0.3;
+      const chance = (rival ? 0.4 : boss ? 0.3 : 0.16) + skill * 0.38;
       if (Math.random() > chance) return false;
       if (rival && e.steps > 0 && safeBehind(e, away, 220)) { spiritStep(e, away); return true; }
       if (!boss && me.grounded && Math.random() < 0.45 && safeBehind(e, away)) {
@@ -4253,6 +4254,132 @@ const Game = (() => {
     if (dir && !groundAt(me.x + dir * 60, me.y, 12)) dir = 0;
     e.input.x = dir * 0.8;
     e.facing = pr.x >= me.x ? 1 : -1;
+  }
+
+  /* ---------------------------------------------- AI: melee tactics
+     A melee foe holding an attack token no longer just walks in and swings. Every frame it:
+     - hovers just outside its reach (footsies), weaving in and out, and commits only on an opening:
+       a whiffed swing, a shattered Ward, a Broken hero, a back turned, a landing, or when its patience runs out;
+       it never swings into a Ward that is held up, it waits it out;
+     - commits with a short lunge, aiming where the hero will be, then (sharper foes) steps back out of reach;
+     - picks its side so the hero stands between it and the drop, and splits with a packmate to pincer;
+     - vaults over the hero rather than backing itself off an edge;
+     - reads jumps: waits under the landing spot, or meets a low jump with a jumping swing.
+     Everything scales with difficulty (d), so early foes stay readable. */
+  function openingOn(f) {
+    const A = f.action;
+    const whiff = A && A.fired && A.t > (A.move.windup || 0) + (A.move.active || 0.1) && A.hitSet && A.hitSet.size === 0;
+    return whiff || f.wardLock > 0.5 || f.brokenT > 0 || (f.stopT > 0) || (A && A.fired && A.t > (A.move.windup || 0) + 0.05);
+  }
+  function meleeTactics(e, dt) {
+    const ai = e.ai, me = e.root, kit = ai.kit, mv = kit && kit.melee;
+    const pr = player.root;
+    if (!mv || ai.rival || e.kind === 'boss' || !ai.token || e.action || !me.grounded || !me.plat) { ai.eng = null; return false; }
+    const isl = me.plat;
+    const pIsl = pr.grounded ? pr.plat : platformBelow(pr.x, pr.y - 5, 420);
+    if (pIsl !== isl) { ai.eng = null; return false; }
+    const dx = pr.x - me.x, adx = Math.abs(dx), dy = pr.y - me.y;
+    if (adx > 520) { ai.eng = null; return false; }
+    const d = clamp(ai.d || 0, 0, 1.3), k = Math.min(d, 1);
+    const reach = (mv.reach + 34) * e.s;
+    const E = ai.eng || (ai.eng = { mode: 'hover', t: 0, patience: lerp(1.4, 0.45, k) * rand(0.6, 1.3), side: 0, wob: rand(0, TAU), back: 0 });
+    E.t += dt;
+    const ready = (e.cds[mv.id] || 0) <= 0;
+    const pc = player.chest();
+    e.facing = dx >= 0 ? 1 : -1;
+    const margin = 46;
+    const fits = x => x > isl.left + margin && x < isl.right - margin;
+    // ---- side: keep the drop behind the hero, and pincer with a packmate already on one side
+    if (!E.side || E.t > 1.2 && Math.random() < dt) {
+      const mates = enemies.filter(o => o !== e && o.alive && o.ai && o.ai.eng && o.root.plat === isl);
+      const centreSide = Math.sign(isl.x - pr.x) || (Math.sign(me.x - pr.x) || 1);
+      let side = Math.random() < lerp(0.35, 0.9, k) ? centreSide : (Math.sign(me.x - pr.x) || 1);
+      if (mates.some(o => o.ai.eng.side === side) && Math.random() < lerp(0.3, 0.95, k)) side = -side;
+      if (!fits(pr.x + side * (reach + 40))) side = -side;
+      E.side = side;
+    }
+    const mySide = Math.sign(me.x - pr.x) || E.side;
+    // ---- the hero is in the air above this island: read the landing
+    if (!pr.grounded) {
+      const tl = clamp((pr.vy > 0 ? (pIsl.top - pr.y) / Math.max(pr.vy, 200) : 0.5), 0, 0.9);
+      const landX = clamp(pr.x + (pr.vx || 0) * tl, isl.left + margin, isl.right - margin);
+      if (ready && adx < reach * 0.9 && dy > -200 && dy < -40 && d > 0.55 && ai.jumpCd <= 0 && Math.random() < dt * 6) {
+        e.jump(); ai.jumpCd = 1; tryMove(e, mv, pc.x, pc.y);   // jumping swing at a low hop
+        ai.eng = null; return true;
+      }
+      const want = landX + mySide * reach * 0.75;
+      e.input.x = Math.abs(want - me.x) > 18 ? Math.sign(want - me.x) : 0;
+      E.landing = true;
+      return true;
+    }
+    const landed = E.landing; E.landing = false;
+    // ---- step back out after a swing (hit and run)
+    if (E.back > 0) {
+      E.back -= dt;
+      let dir = -Math.sign(dx) || 1;
+      if (!groundAt(me.x + dir * 60, me.y, 12)) dir = 0;
+      e.input.x = dir * 0.9;
+      return true;
+    }
+    // ---- cornered with the drop at its back: vault over the hero instead of backing off the edge
+    const backEdge = mySide > 0 ? isl.right - me.x : me.x - isl.left;
+    if (backEdge < 70 && adx < 200 && d > 0.4 && ai.jumpCd <= 0 && fits(pr.x - mySide * 120)) {
+      e.jump(); me.vx += -mySide * 300; ai.jumpCd = 1.2; E.side = -mySide;
+      return true;
+    }
+    const warding = !!player.ward;
+    // the hero walking into its reach is an opening too: it swings first (sharper foes almost always)
+    const walkedIn = adx < reach * 0.95 && Math.abs(dy) < 90 && !warding && Math.random() < lerp(0.45, 1, k);
+    const open = openingOn(player) || landed || walkedIn || (Math.sign(me.x - pr.x) === -player.facing && Math.random() < lerp(0.4, 0.9, k));
+    if (E.mode === 'hover') {
+      const timeUp = E.t > E.patience && !(warding && Math.random() < lerp(0.3, 0.95, k));
+      if (ready && (open || timeUp || ai.punish > 0)) { E.mode = 'commit'; E.t = 0; }
+      else {
+        // weave just outside reach, on the chosen side; never overlap a packmate
+        E.wob += dt * lerp(2.2, 4, k);
+        const hoverD = reach + lerp(30, 60, k) + Math.sin(E.wob) * lerp(10, 34, k);
+        let want = pr.x + E.side * hoverD;
+        if (!fits(want)) want = clamp(want, isl.left + margin, isl.right - margin);
+        for (const o of enemies) if (o !== e && o.alive && o.root.plat === isl && Math.abs(o.root.x - want) < 42) want += Math.sign(want - o.root.x || 1) * 30;
+        let dir = Math.abs(want - me.x) > 14 ? Math.sign(want - me.x) : 0;
+        // getting round the hero to the chosen side means hopping over them
+        if (dir && Math.sign(pr.x - me.x) === dir && adx < 150 && ai.jumpCd <= 0 && d > 0.3) { e.jump(); me.vx += dir * 260; ai.jumpCd = 1.1; }
+        if (dir && !groundAt(me.x + dir * 50, me.y, 12)) dir = 0;
+        e.input.x = dir * (Math.abs(want - me.x) > 80 ? 1 : 0.7);
+        return true;
+      }
+    }
+    // ---- commit: close the gap with a short lunge, then swing where the hero will be
+    if (E.t > 0.75 || !ready) { ai.eng = null; return false; }
+    const dd = dist(pc.x, pc.y, e.chest().x, e.chest().y);
+    if (dd < reach && Math.abs(dy) < 110) {
+      const lead = lerp(0, 0.22, k);
+      tryMove(e, mv, pc.x + (pr.vx || 0) * lead, pc.y);
+      ai.punish = 0;
+      ai.eng = { mode: 'hover', t: 0, patience: lerp(1.4, 0.45, k) * rand(0.6, 1.3), side: E.side, wob: E.wob, back: d > 0.6 && Math.random() < lerp(0.2, 0.7, k) ? 0.3 + (mv.windup || 0.3) + 0.25 : 0 };
+      return true;
+    }
+    const dir = Math.sign(dx);
+    if (!e.dash && E.t < 0.05 && adx > reach * 0.7 && adx < reach + 140 && d > 0.25 && groundAt(me.x + dir * 70, me.y, 12)) {
+      e.dash = { t: 0.12, vx: dir * lerp(560, 860, k), vy: 0 };
+      fx.burst(me.x, me.y, '#ffffff', 4, 120, { life: 0.2 });
+    }
+    e.input.x = groundAt(me.x + dir * 50, me.y, 12) ? dir : 0;
+    return true;
+  }
+  // knocked off: every foe now tries to get back (sharper ones use both jumps early, the way a player does)
+  function aiRecover(e, dt) {
+    const ai = e.ai, me = e.root;
+    const isl = nearestIsland(me.x);
+    const ex = clamp(me.x, isl.left + 30, isl.right - 30);
+    e.input.x = Math.sign(ex - me.x) || Math.sign(isl.x - me.x);
+    const d = clamp(ai.d || 0, 0, 1.2);
+    if (me.jumps >= e.maxJumps || ai.jumpCd > 0 || me.vy < -60) return;
+    const below = me.y > isl.top - 60, far = Math.abs(ex - me.x) > 90;
+    if (below || (far && me.vy > 120 && d > 0.45)) {
+      if (Math.random() < lerp(0.55, 1, Math.min(d, 1))) { e.jump(); ai.jumpCd = 0.25; me.vx += Math.sign(ex - me.x) * lerp(80, 200, Math.min(d, 1)); }
+      else ai.jumpCd = 0.2;
+    }
   }
 
   /* ------------------------------------------------ AI: pack roles */
@@ -4376,6 +4503,26 @@ const Game = (() => {
     if (t.kind === 'stalker') t.revealT = Math.max(t.revealT || 0, 1.6);
     if (t.kind === 'flyer' && t.groundT <= 0) { t.wingHits++; if (t.wingHits >= 3 || o.knock * (att && att.isPlayer ? 1 : 0) >= 520) groundFlyer(t, 2.6); }
     if (t.kind === 'mite' && att && att.isPlayer) { t.batted = att; if (t.fuse <= 0) t.fuse = 0.9; }
+    // Hollow Burst: a foe caught in a long string flares, then bursts free (see hollowBurst)
+    const A = t.ai;
+    if (att && att.isPlayer && A && !A.rival && t.kind !== 'boss' && t.kind !== 'mite' && !t.dummy && mode !== 'tutorial' && mode !== 'test' && (A.d || 0) > 0.25) {
+      if (time - (A.comboAt || -9) > 1.1) A.combo = 0;
+      if (time - (A.comboAt || -9) > 0.1) { A.combo = (A.combo || 0) + 1; A.comboAt = time; }
+      const need = Math.round(lerp(9, 5, clamp(A.d, 0, 1)));
+      if (A.combo >= need && !(A.burstCd > 0) && !(A.burstT > 0) && t.brokenT <= 0) { A.burstT = 0.32; A.combo = 0; }
+    }
+  }
+  // the burst itself: a ring that shoves the hero away; the foe shrugs off knockback for a moment and gets up
+  function hollowBurst(e) {
+    const c = e.center(), A = e.ai, k = clamp(A.d || 0, 0, 1);
+    fx.ring(c.x, c.y, '#ff5a6e', 170, 0.35, 10); fx.ring(c.x, c.y, '#3a0d22', 120, 0.3, 7);
+    fx.burst(c.x, c.y, '#ff8a9a', 16, 420, { life: 0.4 });
+    Sfx.boom(0.7); shake = Math.max(shake, 6); hitstop = Math.max(hitstop, 0.05);
+    if (player && player.alive && dist(player.center().x, player.center().y, c.x, c.y) < 175)
+      hazardHit(e, player, 3 + 3 * k, 540, 340, Math.sign(player.root.x - c.x) || 1, c.x, c.y, 'none');
+    e.burstArmor = 0.9;
+    if (e.mode === 'tumble') e.stunT = Math.min(e.stunT, 0.05);
+    A.burstCd = lerp(9, 5.5, k);
   }
   function groundFlyer(t, d) {
     if (t.kind !== 'flyer' || !t.alive) return;
@@ -4409,6 +4556,18 @@ const Game = (() => {
     for (const e of enemies) {
       if (!e.ai || e.decor) continue;
       if (e.rageT > 0 && (e.rageT -= dt) <= 0) { e.speed /= 1.3; e.ai.stats.cdMul /= 0.6; e.ai.stats.think /= 0.6; }
+      if (e.ai.burstCd > 0) e.ai.burstCd -= dt;
+      if (e.burstArmor > 0) e.burstArmor -= dt;
+      if (e.ai.burstT > 0) {
+        // the tell: dark-red motes rush into the body for a third of a second
+        if (!e.alive || e.brokenT > 0) e.ai.burstT = 0;
+        else {
+          const c = e.center();
+          if (Math.random() < dt * 50) { const a = rand(0, TAU), r = rand(70, 110); fx.add({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, vx: -Math.cos(a) * r * 3.2, vy: -Math.sin(a) * r * 3.2, g: 0, color: pick(['#ff5a6e', '#7a1230', '#ffb3bd']), size: rand(2.5, 4), life: 0.3 }); }
+          e.flash = Math.max(e.flash, 0.5);
+          if ((e.ai.burstT -= dt) <= 0) hollowBurst(e);
+        }
+      }
       if (e.kind === 'stalker') {
         if (e.revealT > 0) e.revealT -= dt;
         const A = e.action, show = !e.alive || e.revealT > 0 || e.brokenT > 0 || (A && A.move.id === 'shade_lunge') || (player && Math.abs(player.root.x - e.root.x) < 120 && Math.abs(player.root.y - e.root.y) < 100);
@@ -4685,6 +4844,15 @@ const Game = (() => {
     const ai = e.ai, me = e.root;
     if (e.decor || e.dummy) { e.input.x = 0; return; }
     ai.jumpCd = Math.max(0, ai.jumpCd - dt);
+    // getting up next to the hero: sharper foes roll clear instead of standing into the next string
+    if (e.mode === 'active' && ai.lastMode && ai.lastMode !== 'active' && me.grounded && player && player.alive && !ai.rival && e.kind !== 'boss') {
+      const away = Math.sign(me.x - player.root.x) || 1;
+      if (Math.abs(player.root.x - me.x) < 190 && Math.random() < lerp(0.1, 0.6, clamp(ai.d || 0, 0, 1)) && safeBehind(e, away, 160)) {
+        e.dash = { t: 0.16, vx: away * 760, vy: -120 }; me.grounded = false; me.plat = null; e.invuln = Math.max(e.invuln, 0.16);
+        fx.burst(me.x, me.y, '#ffffff', 6, 140, { life: 0.25 });
+      }
+    }
+    ai.lastMode = e.mode;
     if (e.mode !== 'active') { e.input.x = 0; return; }
     if (e.engulf || e.stopT > 0) { e.input.x = 0; return; }
     if (e.puppet) { puppetAI(e, dt); return; }
@@ -4720,7 +4888,7 @@ const Game = (() => {
       if (e.kind === 'boss' || ai.rival) {
         // recover like a player: double/triple jump as soon as the fall starts, never at the last moment
         if (me.vy > -60 && me.jumps < e.maxJumps && ai.jumpCd <= 0) { e.jump(); ai.jumpCd = 0.22; me.vx += Math.sign(isl.x - me.x) * 160; }
-      } else if (me.vy > 0 && me.y > isl.top - 40) e.jump();
+      } else aiRecover(e, dt);
       return;
     }
     if (!player || !player.alive || state !== 'play') { e.input.x = 0; return; }
@@ -4751,6 +4919,7 @@ const Game = (() => {
     if (e.kind === 'caster' && hexerAI(e, dt)) return;
     if (e.kind === 'brute' && titanAI(e, dt)) return;
     if (e.kind === 'boss' && ai.phases >= 2 && bossRift(e, dt)) return;
+    const engaged = state === 'play' && meleeTactics(e, dt);
     ai.thinkT -= dt;
     if (ai.thinkT > 0) return;
     ai.thinkT = ai.stats.think * rand(0.45, 0.8);
@@ -4765,7 +4934,7 @@ const Game = (() => {
     const err = () => (Math.random() - 0.5) * 2 * ai.stats.aimErr * dd;
     const ready = mv => mv && (e.cds[mv.id] || 0) <= 0;
 
-    if (kit.melee && ready(kit.melee) && dd < (kit.melee.reach + 34) * e.s && Math.abs(dy) < 110) { tryMove(e, kit.melee, pc.x, pc.y); return; }
+    if (!engaged && kit.melee && ready(kit.melee) && dd < (kit.melee.reach + 34) * e.s && Math.abs(dy) < 110) { tryMove(e, kit.melee, pc.x, pc.y); return; }
     // Unleash: bosses Awaken once below half health; rivals unleash when their bond is full
     if (kit.ult && ready(kit.ult) && (ai.rival ? e.bond >= 100 && dd < 700 : e.kind === 'boss' && !ai.awakened && e.hp < e.maxHp * 0.5)) {
       if (tryMove(e, kit.ult, pc.x, pc.y)) { ai.awakened = true; return; }
@@ -4809,6 +4978,7 @@ const Game = (() => {
       return;
     }
 
+    if (engaged) return;   // meleeTactics is steering this frame
     // ---- without an attack token, a melee foe spaces itself out instead of crowding in
     if (kit.melee && !ai.token && !ai.rival && e.kind !== 'boss' && me.grounded && player.root.grounded && me.plat === player.root.plat && adx < 340) { holdBack(e); return; }
     // ---- navigation: chase the hero across islands
