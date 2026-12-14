@@ -1135,7 +1135,7 @@ const Game = (() => {
         break;
       }
       case 'dash': {
-        const dy = clamp(ay, -0.45, 0.45);
+        const dy = mv.steep ? ay : clamp(ay, -0.45, 0.45);   // the Sky Stoop echo dives at any angle
         const l = Math.hypot(ax, dy) || 1;
         f.dash = { t: mv.active, vx: (ax / l) * mv.speed, vy: (dy / l) * mv.speed };
         if (mv.invuln) f.invuln = Math.max(f.invuln, mv.active + 0.12);
@@ -4854,8 +4854,7 @@ const Game = (() => {
         if (ok) { f.vanish = Math.max(f.vanish || 0, 1.6); f.counterT = Math.max(f.counterT, 1.6); }
         break;
       case 'flyer': {
-        ok = dash({ id: 'echo_stoop', speed: 1450, dmg: 15, knock: 760, lift: 0.7 });
-        if (ok && tgt) { const tc = tgt.center(), l = Math.hypot(tc.x - c.x, tc.y - c.y) || 1; f.dash.vx = (tc.x - c.x) / l * 1450; f.dash.vy = (tc.y - c.y) / l * 1450; }
+        ok = dash({ id: 'echo_stoop', speed: 1450, dmg: 15, knock: 760, lift: 0.7, steep: true });
         break;
       }
       case 'warden':
@@ -4939,7 +4938,7 @@ const Game = (() => {
       if (x < q.isl.left || x > q.isl.right) { q.dead = true; continue; }
       if (Math.random() < dt * 40) fx.chunks(x, q.isl.top - 4, '#8d8a96', 1, 260, 5);
       if (q.owner.isPlayer) {
-        for (const t of opponents(q.owner)) if (t.alive && !blocked(t) && !(q.hitSet || (q.hitSet = new Set())).has(t) && t.root.plat === q.isl && Math.abs(t.root.x - x) < 44) {
+        for (const t of opponents(q.owner)) if (t.alive && !blocked(t) && !(q.hitSet || (q.hitSet = new Set())).has(t) && Math.abs(t.root.y - q.isl.top) < 70 && Math.abs(t.root.x - x) < 44) {
           q.hitSet.add(t); applyHit(q.owner, t, { mv: { shock: 0.4 }, el: 'spirit', dmg: 14, knock: 700, lift: 1.1, dirX: q.dir, dirY: -0.6, idx: P.PELVIS, px: x, py: q.isl.top - 40 });
         }
         continue;
