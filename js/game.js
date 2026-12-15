@@ -199,7 +199,7 @@ const Game = (() => {
   function clearField() {
     fx.clear();
     enemies = []; projectiles = []; zones = []; waves = []; strikes = []; spawns = []; pickups = [];
-    hexes = []; quakes = []; chains = []; tolls = []; yanks = [];
+    hexes = []; quakes = []; chains = []; tolls = [];
     eruptions = []; walls = []; mines = []; resonances = []; dragons = []; lavas = []; coils = []; links = []; pianos = []; blasts = []; rhythmFreeze = false; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; glitchFx = 0;
     timeScale = 1; slowmo = 0; hitstop = 0; shake = 0; hurtFlash = 0; healFlash = 0; acc = 0; cineReset();
     Spells.clear(); tint = null; volatiles = []; flowReset();
@@ -814,7 +814,7 @@ const Game = (() => {
 
   /* --------------------------------------------------------- elite affixes */
   let volatiles = [];
-  let hexes = [], quakes = [], chains = [], tolls = [], yanks = [];
+  let hexes = [], quakes = [], chains = [], tolls = [];
   function applyAffix(e, id) {
     const A = AFFIXES[id];
     if (!A) return;
@@ -1135,7 +1135,7 @@ const Game = (() => {
         break;
       }
       case 'dash': {
-        const dy = mv.steep ? ay : clamp(ay, -0.45, 0.45);   // the Sky Stoop echo dives at any angle
+        const dy = clamp(ay, -0.45, 0.45);
         const l = Math.hypot(ax, dy) || 1;
         f.dash = { t: mv.active, vx: (ax / l) * mv.speed, vy: (dy / l) * mv.speed };
         if (mv.invuln) f.invuln = Math.max(f.invuln, mv.active + 0.12);
@@ -2209,7 +2209,6 @@ const Game = (() => {
       if (RM().purifyHeal) heal(att, att.maxHp * RM().purifyHeal);
       if (run) { run.purified = (run.purified || 0) + 1; grantEssence(1, clamp(c.x, 60, W - 60), clamp(c.y - 120, 60, H - 60)); }
       hooks.onPurify && hooks.onPurify();
-      grantEcho(att, t);
     }
     if (t.affix === 'volatile') volatileBurst(t);
     hostDeath(t, att);
@@ -4640,13 +4639,6 @@ const Game = (() => {
     }
     if (player && player.silenceT > 0) player.silenceT = Math.max(0, player.silenceT - dt);
     updateHexes(dt); updateQuakes(dt); updateChains(dt); updateTolls(dt);
-    for (const Y of yanks) Y.life -= dt;
-    yanks = yanks.filter(Y => Y.life > 0);
-    if (player && player.echo) {
-      player.echoT = (player.echoT || 0) + dt;
-      const E = ECHOES[player.echo], a = player.echoT * 3.2, hd = player.head();
-      if (E && Math.random() < dt * 14) fx.add({ x: hd.x + Math.cos(a) * 34, y: hd.y - 26 + Math.sin(a) * 12, vx: rand(-20, 20), vy: -rand(20, 60), g: 0, color: E.col, size: rand(1.5, 3), life: 0.5 });
-    }
   }
   /* -------------------------------- Chain Reaver: the hook, the reel and the fling */
   function updateChains(dt) {
@@ -4749,7 +4741,6 @@ const Game = (() => {
           if (player.root.grounded && player.invuln <= 0 && !player.dash) { T.hit = true; silenceHero(T); }
         } else if (d < T.r - 36) T.hit = true;
       }
-      if (T.mine) continue;
       for (const o of enemies) {
         if (o === T.owner || !o.alive || !o.ai || o.decor || T.hasted.has(o) || o.kind === 'boss' || (o.ai && o.ai.rival)) continue;
         const c = o.center();
@@ -4802,117 +4793,6 @@ const Game = (() => {
       for (const dir of [-1, 1]) quakes.push({ isl, ox: x - isl.x, dir, speed: 640, owner: f, el: f.el, hit: false, age: 0 });
     }
   }
-  /* ---------------------------------------------- Soul Echo
-     Finishing a Broken foe purifies it, and its soul lingers as an echo that circles the hero:
-     one free use of that foe's signature move, turned against its own pack (G / the echo orb).
-     A newer purify replaces the echo; it fades at the end of the stage. */
-  const ECHOES = {
-    grunt: { name: 'Husk Pounce', icon: 'claw', col: '#ff9a6b' },
-    caster: { name: 'Hex Sigils', icon: 'rift', col: '#c8a8ff' },
-    brute: { name: 'Seismic Slam', icon: 'quake', col: '#d8c08a' },
-    stalker: { name: 'Shade Lunge', icon: 'shadowstep', col: '#9a96ff' },
-    warden: { name: 'Bulwark', icon: 'shield', col: '#7cc8ff' },
-    shaman: { name: 'Spirit Mend', icon: 'heal', col: '#8dffb0' },
-    mite: { name: 'Rift Fuse', icon: 'mine', col: '#ffb347' },
-    flyer: { name: 'Sky Stoop', icon: 'dive', col: '#ffd76b' },
-    reaver: { name: 'Chain Yank', icon: 'hook', col: '#c9c2d8' },
-    toller: { name: 'Toll Ring', icon: 'resonance', col: '#f0c060' },
-  };
-  const ECHO_DASH = { id: 'echo_dash', name: 'Echo', slot: 'echo', kind: 'dash', pose: 'dash', icon: 'shadowstep', cd: 0, windup: 0.06, active: 0.2, recover: 0.28, speed: 1250, dmg: 14, knock: 820, lift: 0.4, invuln: true };
-  function grantEcho(f, t) {
-    const E = ECHOES[t.kind];
-    if (!E || !f || !f.isPlayer || online || mode === 'tutorial') return;
-    const c = t.center();
-    f.echo = t.kind; f.echoT = 0;
-    fx.soul(c.x, c.y - 30, E.col, 16);
-    fx.text(c.x, c.y - 170, 'ECHO: ' + E.name.toUpperCase(), E.col, 20, { dur: 1.4 });
-    hooks.onEcho && hooks.onEcho(E);
-  }
-  function foesNear(f, r) {
-    const c = f.center();
-    return opponents(f).filter(t => t.alive && !blocked(t) && !t.decor && dist(t.root.x, t.root.y, c.x, c.y) < r)
-      .sort((a, b) => dist(a.root.x, a.root.y, c.x, c.y) - dist(b.root.x, b.root.y, c.x, c.y));
-  }
-  function castEcho(f) {
-    const k = f.echo, E = ECHOES[k];
-    if (!E || !f.alive || f.brokenT > 0 || (f.hold && !f.hold.free)) return false;
-    if (f.silenceT > 0) { Sfx.denied(); return false; }
-    const c = f.center(), near = foesNear(f, 2000), tgt = near[0];
-    const dash = (over) => {
-      const mv = Object.assign({}, ECHO_DASH, over);
-      const tx = tgt ? tgt.center().x : c.x + f.facing * 300, ty = tgt ? tgt.center().y : c.y;
-      if (f.action) f.action = null;
-      f.cds[mv.id] = 0;
-      return tryMove(f, mv, tx, ty);
-    };
-    const hit = (t, o) => { const tc = t.center(); applyHit(f, t, Object.assign({ mv: null, el: 'spirit', dmg: 12, knock: 600, lift: 0.5, dirX: Math.sign(tc.x - c.x) || f.facing, dirY: -0.4, idx: P.PELVIS, px: tc.x, py: tc.y }, o)); };
-    let ok = true;
-    switch (k) {
-      case 'grunt': ok = dash({ id: 'echo_pounce', speed: 1250 }); break;
-      case 'stalker':
-        ok = dash({ id: 'echo_lunge', speed: 1550, dmg: 16, knock: 720 });
-        if (ok) { f.vanish = Math.max(f.vanish || 0, 1.6); f.counterT = Math.max(f.counterT, 1.6); }
-        break;
-      case 'flyer': {
-        ok = dash({ id: 'echo_stoop', speed: 1450, dmg: 15, knock: 760, lift: 0.7, steep: true });
-        break;
-      }
-      case 'warden':
-        ok = dash({ id: 'echo_bash', speed: 1050, dmg: 10, knock: 1150, lift: 0.25 });
-        f.shield = Math.max(f.shield || 0, f.maxHp * 0.35); f.shieldT = 6;
-        fx.ring(c.x, c.y, E.col, 120, 0.4, 10); Sfx.shield(); ok = true;
-        break;
-      case 'shaman':
-        heal(f, f.maxHp * 0.28);
-        for (const s in f.status) if (s !== 'shock') f.status[s] = 0;
-        fx.ring(c.x, c.y, E.col, 150, 0.5, 10); fx.burst(c.x, c.y, E.col, 26, 300);
-        break;
-      case 'mite':
-        fx.ring(c.x, c.y, E.col, 220, 0.4, 14); fx.burst(c.x, c.y, '#fff1c8', 30, 520); fx.burst(c.x, c.y, E.col, 24, 380);
-        shake = Math.max(shake, 12); hitstop = Math.max(hitstop, 0.07); Sfx.boom(1.1);
-        for (const t of foesNear(f, 210)) hit(t, { dmg: 18, knock: 960, lift: 0.8 });
-        break;
-      case 'caster': {
-        const picks = near.filter(t => t.root.plat || platformBelow(t.root.x, t.root.y - 20, 700)).slice(0, 3);
-        if (!picks.length) { ok = false; break; }
-        for (const t of picks) {
-          const isl = t.root.plat || platformBelow(t.root.x, t.root.y - 20, 700);
-          hexes.push({ isl, ox: clamp(t.root.x, isl.left + 20, isl.right - 20) - isl.x, t: 0, arm: 0.55, r: 86, owner: f, el: 'spirit', col: E.col, done: 0 });
-        }
-        Sfx.charge();
-        break;
-      }
-      case 'brute': {
-        const isl = f.root.grounded ? f.root.plat : platformBelow(f.root.x, f.root.y, 900);
-        if (!isl) { ok = false; break; }
-        const x = clamp(f.root.x, isl.left + 4, isl.right - 4);
-        for (const dir of [-1, 1]) quakes.push({ isl, ox: x - isl.x, dir, speed: 720, owner: f, el: 'spirit', hit: false, age: 0 });
-        fx.chunks(x, isl.top - 6, '#8d8a96', 14, 420, 9); fx.ring(x, isl.top - 10, E.col, 140, 0.35, 10);
-        shake = Math.max(shake, 10); Sfx.boom(1);
-        break;
-      }
-      case 'reaver': {
-        const t = foesNear(f, 720)[0];
-        if (!t) { ok = false; break; }
-        const tc = t.center();
-        yanks.push({ f, t, x: tc.x, y: tc.y, life: 0.35 });
-        applyHit(f, t, { mv: { shock: 1.0 }, el: 'spirit', dmg: 10, knock: Math.min(900, Math.abs(tc.x - c.x) * 1.5 + 260), lift: 0.55, dirX: Math.sign(c.x - tc.x) || -f.facing, dirY: -0.5, idx: P.HEAD, px: tc.x, py: tc.y });
-        Sfx.chain(); Sfx.thud();
-        break;
-      }
-      case 'toller':
-        tolls.push({ x: c.x, y: c.y, r: 20, max: 340, speed: 900, t: 0, hit: true, hasted: new Set(), owner: f, mine: true });
-        for (const t of foesNear(f, 330)) hit(t, { mv: { shock: 1.5 }, dmg: 7, knock: 380, lift: 0.4 });
-        Sfx.bell(1); shake = Math.max(shake, 8);
-        break;
-    }
-    if (!ok) { Sfx.denied(); return false; }
-    fx.soul(c.x, c.y - 20, E.col, 12);
-    fx.text(c.x, c.y - 120, E.name.toUpperCase(), E.col, 22, { dur: 0.9 });
-    f.echo = null;
-    if (run) run.echoes = (run.echoes || 0) + 1;
-    return true;
-  }
   function updateHexes(dt) {
     for (const h of hexes) {
       h.t += dt;
@@ -4923,10 +4803,7 @@ const Game = (() => {
         h.done = 1; h.t = h.arm;
         shake = Math.max(shake, 6); Sfx.boom(0.7);
         fx.burst(x, y - 40, h.col, 22, 420); fx.ring(x, y - 10, h.col, h.r * 1.3, 0.35, 8);
-        if (h.owner.isPlayer) {
-          for (const t of opponents(h.owner)) if (t.alive && !blocked(t) && Math.abs(t.root.x - x) < h.r && t.root.y <= y + 10 && t.root.y > y - 190)
-            applyHit(h.owner, t, { mv: { shock: 0.5 }, el: 'spirit', dmg: 15, knock: 640, lift: 1.1, dirX: Math.sign(t.root.x - x) || 1, dirY: -0.6, idx: P.PELVIS, px: t.root.x, py: y - 60 });
-        } else if (player && Math.abs(player.root.x - x) < h.r && player.root.y <= y + 10 && player.root.y > y - 190) hazardHit(h.owner, player, 12, 560, 1.1, Math.sign(player.root.x - x) || 1, player.root.x, y - 60, h.el);
+        if (player && Math.abs(player.root.x - x) < h.r && player.root.y <= y + 10 && player.root.y > y - 190) hazardHit(h.owner, player, 12, 560, 1.1, Math.sign(player.root.x - x) || 1, player.root.x, y - 60, h.el);
       }
     }
     hexes = hexes.filter(h => !h.done || h.t < h.arm + 0.45);
@@ -4937,12 +4814,6 @@ const Game = (() => {
       const x = q.isl.x + q.ox;
       if (x < q.isl.left || x > q.isl.right) { q.dead = true; continue; }
       if (Math.random() < dt * 40) fx.chunks(x, q.isl.top - 4, '#8d8a96', 1, 260, 5);
-      if (q.owner.isPlayer) {
-        for (const t of opponents(q.owner)) if (t.alive && !blocked(t) && !(q.hitSet || (q.hitSet = new Set())).has(t) && Math.abs(t.root.y - q.isl.top) < 70 && Math.abs(t.root.x - x) < 44) {
-          q.hitSet.add(t); applyHit(q.owner, t, { mv: { shock: 0.4 }, el: 'spirit', dmg: 14, knock: 700, lift: 1.1, dirX: q.dir, dirY: -0.6, idx: P.PELVIS, px: x, py: q.isl.top - 40 });
-        }
-        continue;
-      }
       if (!q.hit && player && player.root.grounded && player.root.plat === q.isl && Math.abs(player.root.x - x) < 36) {
         q.hit = true; hazardHit(q.owner, player, 13, 520, 1.15, q.dir, x, q.isl.top - 40, q.el);
       }
@@ -5018,30 +4889,6 @@ const Game = (() => {
         const r = T.r - i * 26; if (r <= 0) continue;
         c.strokeStyle = rgba(i ? '#ffb347' : '#ffe9a8', (0.9 - i * 0.3) * fade); c.lineWidth = i ? 3 : 7;
         c.beginPath(); c.arc(T.x, T.y, r, 0, TAU); c.stroke();
-      }
-      c.restore();
-    }
-    // Chain Yank echoes: a spectral chain from the hero's hand to the yanked foe
-    for (const Y of yanks) {
-      if (!Y.f.alive) continue;
-      const h = Y.f.hand(), tc = Y.t.alive ? Y.t.center() : Y;
-      c.save(); c.globalAlpha = Math.min(1, Y.life * 4);
-      drawChainLinks(c, h.x, h.y, tc.x, tc.y);
-      c.globalCompositeOperation = 'lighter'; c.strokeStyle = rgba('#d8ccff', 0.35); c.lineWidth = 8;
-      c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(tc.x, tc.y); c.stroke();
-      c.restore();
-    }
-    // a held Soul Echo: a wisp of the purified foe's soul circling the hero's head
-    if (player && player.echo && player.alive && ECHOES[player.echo]) {
-      const E = ECHOES[player.echo], hd = player.head(), a = (player.echoT || 0) * 3.2;
-      const x = hd.x + Math.cos(a) * 34, y = hd.y - 26 + Math.sin(a) * 12, pulse = 1 + Math.sin((player.echoT || 0) * 7) * 0.12;
-      c.save(); c.globalCompositeOperation = 'lighter';
-      const g = c.createRadialGradient(x, y, 0, x, y, 22 * pulse);
-      g.addColorStop(0, rgba('#ffffff', 0.95)); g.addColorStop(0.3, rgba(E.col, 0.75)); g.addColorStop(1, rgba(E.col, 0));
-      c.fillStyle = g; c.beginPath(); c.arc(x, y, 22 * pulse, 0, TAU); c.fill();
-      for (let i = 1; i <= 4; i++) {
-        const b = a - i * 0.22;
-        c.fillStyle = rgba(E.col, 0.5 - i * 0.1); c.beginPath(); c.arc(hd.x + Math.cos(b) * 34, hd.y - 26 + Math.sin(b) * 12, 5 - i, 0, TAU); c.fill();
       }
       c.restore();
     }
@@ -6012,7 +5859,6 @@ const Game = (() => {
       if (tryMove(f, kit[3], a.x, a.y)) count(kit[3]);
       q.ult = false;
     }
-    if (q.echo) { castEcho(f); q.echo = false; }
     for (const [key, mv] of [['p1', kit[1]], ['p2', kit[2]]]) {
       if (!q[key]) continue;
       // a power pressed while another move is still finishing waits briefly instead of being dropped
@@ -6392,7 +6238,7 @@ const Game = (() => {
     // in-flight effects can't be rebuilt from a snapshot: both sides drop them the same way
     projectiles = []; zones = []; waves = []; strikes = []; eruptions = []; walls = []; mines = []; resonances = []; dragons = [];
     lavas = []; coils = []; links = []; pianos = []; blasts = []; pads = []; grasps = []; slots = []; geysers = []; clips = []; errors = []; enemyVines = [];
-    hexes = []; quakes = []; chains = []; tolls = []; yanks = []; volatiles = [];
+    hexes = []; quakes = []; chains = []; tolls = []; volatiles = [];
     Spells.clear(); tint = null; rhythmFreeze = false;
   }
 
@@ -8298,7 +8144,7 @@ const Game = (() => {
       swap: player.swapT / SWAP_CD,
       moves: kit.map(mv => ({ mv, left: player.cds[mv.id] || 0, full: mv.cd * (mv.slot !== 'main' && mv.slot !== 'ult' ? pStats.cdMul : 1),
         cost: mv.slot === 'ult' ? 0 : (mv.cost || 0) * Math.min(player.weaveT > 0 ? 0.6 : 1, player.spiritFrenzyT > 0 ? 0.7 : 1) * RM().costMul })),
-      energy: player.energy || 0, energyMax: ENERGY_MAX, silence: player.silenceT > 0, echo: player.echo && ECHOES[player.echo] ? ECHOES[player.echo] : null, bond: player.bond || 0, bondMax: BOND_MAX, weave: player.weaveT > 0, frenzy: player.spiritFrenzyT > 0,
+      energy: player.energy || 0, energyMax: ENERGY_MAX, silence: player.silenceT > 0, bond: player.bond || 0, bondMax: BOND_MAX, weave: player.weaveT > 0, frenzy: player.spiritFrenzyT > 0,
       ward: player.ward ? (player.ward.t <= PERFECT_WINDOW * RM().parryWin ? 2 : 1) : player.wardLock > 0 ? -1 : 0,
       steps: player.steps || 0, stepMax: stepMax(player), stepCharge: player.steps < stepMax(player) ? 1 - player.stepCd / (STEP_RECHARGE * RM().stepCd) : 1, counter: player.counterT > 0,
       flow: { rank: flowRank(), frac: flow.pts > 0 ? (flow.pts % 100) / 100 : 0, pts: flow.pts, idle: flow.idle },

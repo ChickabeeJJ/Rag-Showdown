@@ -66,7 +66,6 @@
       case 'KeyR': case 'KeyI': Game.press('ult'); break;
       case 'ShiftLeft': case 'ShiftRight': case 'KeyO': e.preventDefault(); if (!e.repeat) Game.press('step'); break;
       case 'KeyF': case 'KeyU': e.preventDefault(); if (!e.repeat) Game.press('ward'); break;
-      case 'KeyG': Game.press('echo'); break;
       case 'Tab': e.preventDefault(); Game.cycleSlot(1); break;
       case 'Digit1': case 'Digit2': case 'Digit3': Game.selectSlot(+e.code.slice(5) - 1); break;
       default: break;

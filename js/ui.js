@@ -1295,14 +1295,7 @@ const UI = (() => {
     // the cheaper spell cost, ghosted on the gauge so you can read "can I afford it?"
     set('weave', h.weave > 0 ? 1 : 0, w => { $('weaveTag').classList.toggle('hidden', !w); $('console').classList.toggle('woven', !!w); $('spiritMeter').classList.toggle('woven', !!w); document.querySelector('.abilities').classList.toggle('woven', !!w); });
     set('frenzy', h.frenzy ? 1 : 0, f => $('spiritMeter').classList.toggle('frenzy', !!f));
-    set('silence', h.silence ? 1 : 0, v => document.body.classList.toggle('silenced', !!v));
-    // Soul Echo: the purified foe's move, held for one use (desktop chip + touch orb)
-    set('echo', h.echo ? h.echo.name : '', n => {
-      const chip = $('echoChip'), orb = document.querySelector('.orb-echo');
-      for (const el of [chip, orb]) { if (!el) continue; el.classList.toggle('hidden', !n); if (n) { el.style.setProperty('--c', h.echo.col); el.title = 'SOUL ECHO: ' + n.toUpperCase(); } }
-      if (n && chip) { chip.querySelector('.ic').innerHTML = Icons.svg(h.echo.icon); chip.querySelector('.ec-name').textContent = n.toUpperCase(); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop'); }
-      if (n && orb) orb.querySelector('.orb-icon').innerHTML = Icons.svg(h.echo.icon);
-    });   // the Tollkeeper's ring seals spells and the Unleash
+    set('silence', h.silence ? 1 : 0, v => document.body.classList.toggle('silenced', !!v));   // the Tollkeeper's ring seals spells and the Unleash
     for (const i of [1, 2]) {
       const m = h.moves[i]; if (!m) continue;
       const poor = m.cost > 0 && (h.energy || 0) < m.cost - 0.01;
@@ -1957,7 +1950,6 @@ const UI = (() => {
     };
     const touchUI = () => document.body.classList.contains('touch');
     Game.hooks.onBondFull = () => tip('unleash', touchUI() ? 'UNLEASH READY: TAP THE STAR' : 'UNLEASH READY: PRESS R');
-    Game.hooks.onEcho = () => tip('echo', touchUI() ? 'SOUL ECHO: TAP THE GLOWING ORB TO USE ITS MOVE' : 'SOUL ECHO: PRESS G TO USE ITS MOVE');
     Game.hooks.onThreat = () => tip('dodge', touchUI() ? 'FOE WINDING UP: TAP STEP OR HOLD WARD' : 'FOE WINDING UP: SHIFT TO STEP, HOLD F TO WARD');
     Game.hooks.onToast = (t, big) => (big ? banner(t.toUpperCase()) : toast(t.toUpperCase()));
     Game.hooks.onWave = (i, n, boss) => { if (!boss && (Game.mode === 'stage' || Game.mode === 'rift') && i > 0) banner(i === n - 1 ? 'FINAL WAVE' : `WAVE ${i + 1}`); };

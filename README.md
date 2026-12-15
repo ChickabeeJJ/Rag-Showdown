@@ -44,17 +44,6 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
   - Panther: a blink-dash straight through the foe that leaves one ink-black cut behind, and the shadow twin repeats it.
   - Dragon: a scaled tail whipped through a full circle, hitting behind you as well as in front.
   - Sun Lion: palm shoves; a sun disc with rays flares at the paw, with a straight push instead of a swing.
-- **Soul Echo** (`G`, or the glowing echo orb on touch): finishing a **Broken** foe purifies it, and its soul stays with you as a wisp circling your head. Press `G` to use that foe's signature move once, against its own pack. A newer purify replaces the echo, a silenced hero can't use it, and it fades at the end of the stage. Each role leaves its own echo:
-  - Husk: **Husk Pounce**, a no-hit lunge at the nearest foe.
-  - Lantern Hexer: **Hex Sigils**, three sigils under the nearest foes that erupt after half a second.
-  - Grave Ox: **Seismic Slam**, two shockwaves rolling both ways along your island.
-  - Shade Stalker: **Shade Lunge**, a faster lunge, then you vanish for 1.6 s and your next hit is a Counter.
-  - Bulwark: **Bulwark**, a shield worth 35% of your health plus a shoving bash.
-  - Shaman: **Spirit Mend**, heals 28% and clears burns, poison and chills.
-  - Rift Mite: **Rift Fuse**, a blast around you that only hurts foes.
-  - Skyfang: **Sky Stoop**, a dive straight at the nearest foe, at any angle.
-  - Chain Reaver: **Chain Yank**, a spectral chain that drags the nearest foe in and stuns it.
-  - Tollkeeper: **Toll Ring**, a bell ring that stuns every foe around you.
 - **Fixed:** a fighter knocked hard into an island's corner could end up wedged just under the lip and never stand up again. It now climbs out onto the top after a moment.
 - **Fair pressure**: a fresh foe gets a beat before it may attack, and nothing shoots or casts until it has been on screen for half a second. Every foe attack has a wind-up of at least 0.35 s with a pixel **!** over its head (amber, then red and shaking just before it lands). A foe whose swing whiffs is left open, dimmed for half a second, and takes 25% more damage while open.
 - **Spirit Energy** (0-100): every basic hit builds energy (about 6 per hit), and it also trickles back on its own (2.4/s). Each spell shows its cost; the skill bar dims spells you can't afford yet.
@@ -369,7 +358,6 @@ The Terms of Use and Privacy Policy open from **Settings** and from the small li
 | `R` / middle click (or `I`) | Unleash (when Bond is full) |
 | `Shift` (or `O`) | Spirit Step (dash) in the direction you're holding |
 | Hold `F` / right click (or `U`) | Ward |
-| `G` | Soul Echo (one use of a purified foe's move, when you hold one) |
 | `1` `2` `3`, `Tab`, wheel | Swap spirit |
 | `P` (or `Esc`) | Pause |
 

@@ -96,7 +96,6 @@ input { font: inherit; color: inherit; user-select: text; -webkit-user-select: t
 .spirit-meter,
 .ward-chip,
 .step-chip,
-.echo-chip,
 .tut,
 .preview-bar,
 .search,
@@ -146,7 +145,6 @@ input { font: inherit; color: inherit; user-select: text; -webkit-user-select: t
 .spirit-meter::before,
 .ward-chip::before,
 .step-chip::before,
-.echo-chip::before,
 .tut::before,
 .preview-bar::before,
 .search::before,
@@ -2076,19 +2074,3 @@ body.silenced .skill[data-i="1"], body.silenced .skill[data-i="2"], body.silence
 body.silenced .orb-p1, body.silenced .orb-p2, body.silenced .orb-ult { filter: grayscale(1) brightness(0.55); }
 body.silenced .skill[data-i="1"] .sk-cost, body.silenced .skill[data-i="2"] .sk-cost { color: #ffd27a; }
 
-/* Soul Echo: the purified foe's move, held for one use */
-.echo-chip { --cut: 10px; --fill: rgba(14, 12, 23, 0.9); --olc: var(--c, #fff); --b: 2px; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 8px; color: var(--c, #fff); }
-.echo-chip.hidden, .orb-echo.hidden { display: none !important; }
-.echo-chip .ic { width: 26px; height: 26px; filter: drop-shadow(0 0 6px var(--c)); }
-.echo-chip .ic svg { width: 100%; height: 100%; }
-.echo-chip .wc-text { display: flex; flex-direction: column; gap: 3px; }
-.echo-chip b { font-family: var(--display); font-weight: 800; font-size: 12px; letter-spacing: 0.1em; white-space: nowrap; }
-.echo-chip small { font-family: var(--display); font-weight: 700; font-size: 9px; letter-spacing: 0.12em; color: var(--muted); }
-.echo-chip kbd { font-size: 11px; padding: 4px 6px; }
-.echo-chip.pop { animation: echoPop 0.5s ease; }
-@keyframes echoPop { 0% { transform: scale(0.7); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
-.orb-echo { display: none; }
-body.touch .orb-echo { display: grid; right: calc(var(--om) + var(--og) * 3 + var(--ob) * 1.86); bottom: calc(var(--ob) + var(--og)); width: calc(var(--ob) * 0.86); height: calc(var(--ob) * 0.86); animation: orbFlash 1.2s ease infinite; }
-body.touch .orb-echo .orb-icon { display: grid; place-items: center; width: 70%; height: 70%; border-radius: 50%; color: #120f1c; background: radial-gradient(circle at 40% 35%, #fff, var(--c) 60%, color-mix(in srgb, var(--c) 50%, #120f1c)); box-shadow: 0 0 16px var(--c); }
-body.touch .orb-echo .orb-icon svg { width: 62%; height: 62%; }
-body.silenced .echo-chip, body.silenced .orb-echo { filter: grayscale(1) brightness(0.55); }
