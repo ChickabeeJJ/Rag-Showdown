@@ -324,6 +324,22 @@ function capRoles(wave, realm) {
 const STAGE_EASE = {
   '6-5': { d: 0.88, noBrutes: true },   // Void Rift 7-6
 };
+// Great Spirit tuning, measured with a headless boss benchmark (a bot with chapter-appropriate
+// upgrades fights each boss several times). Each boss's element kit hits very differently, so a
+// single curve left Stormspire's boss far too punishing and the last chapters' bosses toothless.
+// dmg scales the boss's hits, hp its health; the aim is a steady climb to the final boss.
+const BOSS_TUNE = {
+  0: { dmg: 1.05, hp: 1.1 },    // Old Mossback
+  1: { dmg: 0.45, hp: 0.7 },     // The Ash Matron: burn stacked up and the fight dragged
+  2: { dmg: 0.9, hp: 1.0 },     // Brinejaw
+  3: { dmg: 0.75, hp: 0.95 },   // Wintermaw
+  4: { dmg: 0.4, hp: 0.7 },    // Skyrender: hit far harder than anything near it
+  5: { dmg: 0.7, hp: 0.9 },     // Rotmother
+  6: { dmg: 0.8, hp: 0.6 },     // The Pale Shepherd: fights ran long (its pull throws you off a lot)
+  7: { dmg: 1.25, hp: 0.7 },    // The Gem Colossus: fights ran long
+  8: { dmg: 2.0, hp: 1.3 },     // Ossuan: barely threatening
+  9: { dmg: 1.45, hp: 1.35 },    // The Eclipse Sovereign: the finale should be the hardest fight
+};
 // whole chapters that played far harder than intended: lower difficulty, softer and fewer foes, a lighter boss
 const CHAPTER_EASE = {
   9: { d: -0.14, hp: 0.78, dmg: 0.78, foes: -1, boss: 0.8 },   // Radiant Citadel (chapter 10)
@@ -350,7 +366,7 @@ function buildStage(r, s) {
   const waves = [];
   if (goal === 'boss') {
     waves.push([0, 1].map(() => ({ type: 'grunt', element: rollElement(rng, realm, mix), d })));
-    waves.push([{ type: 'boss', element: realm.element, d, boss: realm.boss, phases: true, hpMul: (6 + Math.min(r, 5) * 1.1) * 0.95 * 1.05 * (r >= 4 && r <= 7 ? 0.9 : 1) * (ce ? ce.boss : 1) }]);   // all bosses +5%; Stormspire..Crystal Caverns bosses -10%
+    waves.push([{ type: 'boss', element: realm.element, d, boss: realm.boss, phases: true, hpMul: (6 + Math.min(r, 5) * 1.1) * 0.95 * 1.05 * (r >= 4 && r <= 7 ? 0.9 : 1) * (ce ? ce.boss : 1) * (BOSS_TUNE[r] ? BOSS_TUNE[r].hp : 1), dmgBoost: BOSS_TUNE[r] ? BOSS_TUNE[r].dmg : 1 }]);   // all bosses +5%; Stormspire..Crystal Caverns bosses -10%; then per-boss tuning
     return { realm: r, stage: s, arena: BOSS_ARENA, waves, d, boss: true, twist: 'none', goal, bonus: { kind: 'time', par: 110 + r * 6 } };
   }
   const twist = stageTwist(r, s);

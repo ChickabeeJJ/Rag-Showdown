@@ -2038,9 +2038,11 @@ const Game = (() => {
 
     const st = t.status;
     const bossy = t.kind === 'boss' ? 0.4 : t.kind === 'brute' ? 0.7 : 1;
-    if (mv.burn) { st.burn = Math.max(st.burn, mv.burn.dur); st.burnDps = mv.burn.dps * (att && att.isPlayer ? pStats.dmgMul : 0.62); }
+    // foe damage-over-time is flat, except that a tuned Great Spirit's burns and poisons follow its damage tuning
+    const dotMul = att && att.isPlayer ? pStats.dmgMul : 0.62 * (att && att.kind === 'boss' && att.spec && att.spec.dmgBoost ? att.spec.dmgBoost : 1);
+    if (mv.burn) { st.burn = Math.max(st.burn, mv.burn.dur); st.burnDps = mv.burn.dps * dotMul; }
     if (COMBO_MARKS[o.el] && t.alive) st[COMBO_MARKS[o.el]] = 2.5;
-    if (mv.poison) { st.poison = Math.max(st.poison, mv.poison.dur); st.poisonDps = mv.poison.dps * (att && att.isPlayer ? pStats.dmgMul : 0.62); }
+    if (mv.poison) { st.poison = Math.max(st.poison, mv.poison.dur); st.poisonDps = mv.poison.dps * dotMul; }
     if (mv.chill) st.chill = Math.max(st.chill, mv.chill);
     if (mv.sink) st.sink = Math.max(st.sink, mv.sink);
     if (mv.stitch && t !== att) {
@@ -2300,6 +2302,7 @@ const Game = (() => {
     shake = 12; Sfx.blink(); Sfx.heal();
   }
 
+  const BOSS_RINGOUT = 0.25;   // share of a Great Spirit's max health a ring-out costs it
   function ringOut(f) {
     if (online && f.human) { if (!f.gone) onlineDown(f, 0, 0, P.PELVIS, true); f.gone = true; return; }
     if (f.isPlayer && (mode === 'tutorial' || mode === 'test')) {
@@ -2321,6 +2324,23 @@ const Game = (() => {
       f.hp = 0; f.mode = 'dead';
       hooks.onToast && hooks.onToast('Lost to the void', true);
       lose();
+      return;
+    }
+    // a Great Spirit is too big to lose to the void: a ring-out tears off a quarter of its health and it
+    // claws back onto the widest stone. Only in its last quarter does the drop finish it.
+    if (f.kind === 'boss' && !(f.ai && f.ai.rival) && f.mode !== 'dead' && state === 'play' && f.hp > f.maxHp * BOSS_RINGOUT) {
+      f.hp -= f.maxHp * BOSS_RINGOUT;
+      const isl = islands.slice().sort((a, b) => (b.right - b.left) - (a.right - a.left))[0];
+      const px = player && player.alive ? player.root.x : isl.x, side = px < isl.x ? 1 : -1;
+      teleport(f, clamp(isl.x + side * (isl.right - isl.left) * 0.3, isl.left + 60, isl.right - 60), isl.top - 260);
+      f.mode = 'active'; f.m = 1; f.stunT = 0; f.action = null; f.dash = null; f.root.vx = 0; f.root.vy = 300;
+      f.invuln = Math.max(f.invuln, 1.0);
+      fx.text(clamp(f.root.x, 140, W - 140), H - 130, 'RING OUT!  -' + Math.round(BOSS_RINGOUT * 100) + '%', '#ffd76a', 36, { dur: 1.2 });
+      const c = f.center(); fx.ring(c.x, c.y, f.accent, 200, 0.5, 10);
+      if (run) run.ringouts++;
+      Save.data.stats.ringouts++;
+      Sfx.ringout(); shake = Math.max(shake, 14);
+      hooks.onToast && hooks.onToast('The Great Spirit claws its way back!', true);
       return;
     }
     if (f.mode !== 'dead') {
