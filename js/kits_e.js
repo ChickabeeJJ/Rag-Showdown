@@ -95,7 +95,7 @@ KIT('crimson', {
   blurb: 'The relentless tracker. Its mauling paws open wounds that Bleed harder the more prey runs, its blood chain drags it onto the hunt and its Red Moon sends it into a frenzy. Unleash: Red Moon Frenzy.',
   moves: [
     {
-      id: 'rending_maul', name: 'Rending Maul', melee: true, pose: 'maul', poses: ['maul', 'maul', 'maul'],
+      id: 'rending_maul', name: 'Rending Maul', melee: true, pose: 'maul', poses: ['maul', 'maul', 'oxslam'],
       desc: 'Two overhead mauls that each add a Bleed stack (Bleed hurts twice as much while the foe moves), then a crushing maul that pops every stack at once and heals you.',
       cd: 0.32, windup: 0.08, active: 0.12, recover: 0.13, reach: 66, dmg: 7, knock: 240, lift: 0.2, gain: 7,
       svg: `<path d="M5 3c1 5 1 10-1 16M10 3c1 5 1 10-1 17M15 3c1 5 1 10-1 16" ${IS} stroke-width="2.4"/><path d="M19 15c0 2-1 4-2 4s-2-2-2-4 2-4 2-4 2 2 2 4z" ${IF}/>`,
@@ -104,11 +104,18 @@ KIT('crimson', {
         const frenzy = (f.frenzyUntil || 0) > S_.K.time();
         Sfx.swing('crimson', fin);
         if (fin) S_.dash(f, Math.cos(a) * 520, 0, 0.08);
-        S_.swipe(f, { a0: a - k * 1.35, a1: a + k * 0.55, reach: fin ? 74 : 66, r: fin ? 32 : 26, dur: 0.12,
-          hit: X.o(fin ? { dmg: mv.dmg * 1.4, knock: 460, lift: 0.35 } : frenzy ? { st: { leech: 0.35 } } : {}),
-          draw: (c, e) => S_.drawClaws(c, e, fin ? '#ff2a4c' : X.deep, fin ? 4 : 3, fin ? 11 : 9),
+        // a rend: claws come down from overhead and tear through to the ground, flicking blood behind them
+        const top = -Math.PI / 2 - k * 0.35, bottom = Math.PI / 2 - k * 0.5;
+        const rend = (c, e) => {
+          S_.drawClaws(c, e, fin ? '#ff2a4c' : '#c0102e', fin ? 4 : 3, fin ? 12 : 9);
+          if (e.px == null || e.t > e.life) return;
+          if (Math.random() < 0.8) S_.K.fx.add({ kind: 'spark', x: e.tx, y: e.ty, vx: rand(-90, 90) - k * 120, vy: rand(-220, -60), g: 900, color: pick(['#ff2a4c', '#8a0a1e', '#ff6b7f']), size: rand(2.5, 4.5), life: 0.45 });
+        };
+        S_.swipe(f, { a0: top, a1: bottom, reach: fin ? 80 : 70, r: fin ? 34 : 28, dur: 0.12,
+          hit: X.o(fin ? { dmg: mv.dmg * 1.4, knock: 460, lift: 0.35 } : Object.assign({ knock: 200, lift: -0.2, dirY: 0.6 }, frenzy ? { st: { leech: 0.35 } } : {})),
+          draw: rend,
           onHit(t) {
-            if (fin) { BLEED.pop(f, t, X, frenzy ? 1.5 : 1); S_.K.shake(6); }
+            if (fin) { BLEED.pop(f, t, X, frenzy ? 1.5 : 1); S_.K.shake(6); const g = t.root; S_.K.fx.ring(g.x, g.y - 6, '#ff2a4c', 70, 0.3, 6); }
             else BLEED.add(f, t, frenzy ? 2 : 1, X);
           } });
       },
@@ -199,15 +206,32 @@ KIT('shadow', {
   blurb: 'The hunter of moonless nights. A shadow twin strikes a heartbeat after every claw, it surfaces beneath its prey and snares it with the dark. Unleash: the Eclipse, where it strikes from everywhere at once.',
   moves: [
     {
-      id: 'twin_claw', name: 'Twin Claw', melee: true, pose: 'rake', poses: ['rake', 'rake', 'maul'],
-      desc: 'Every claw is echoed a heartbeat later by your shadow twin where you swung. The third strike is a double-pawed maul and the twin repeats it twice.',
+      id: 'twin_claw', name: 'Twin Claw', melee: true, pose: 'dash', poses: ['dash', 'dash', 'maul'],
+      desc: 'You blink forward through the foe in a single ink-black cut, and your shadow twin repeats it a heartbeat later where you stood. The third strike is a double-pawed maul and the twin repeats it twice.',
       cd: 0.3, windup: 0.05, active: 0.1, recover: 0.12, reach: 70, dmg: 6.5, knock: 220, lift: 0.18, gain: 7,
       svg: `<path d="M4 19 13 4M8 20l9-15" ${IS} stroke-width="2.2"/><path d="M11 21l9-14M15 22l6-10" ${IS} stroke-width="1.6" opacity=".5"/>`,
       cast(f, mv, act, X) {
         const fin = act.comboStep === 2, a = f.aim, k = f.facing;
         Sfx.swing('shadow', fin);
-        S_.swipe(f, { a0: a - k * (fin ? 1.3 : 1.0), a1: a + k * 0.7, reach: 70, r: fin ? 30 : 24, dur: 0.1,
-          hit: X.o(fin ? { dmg: mv.dmg * 1.3, knock: 380, lift: 0.3 } : {}), draw: (c, e) => S_.drawClaws(c, e, '#2b2140', fin ? 4 : 3, 9) });
+        if (fin) S_.swipe(f, { a0: a - k * 1.3, a1: a + k * 0.7, reach: 70, r: 30, dur: 0.1, hit: X.o({ dmg: mv.dmg * 1.3, knock: 380, lift: 0.3 }), draw: (c, e) => S_.drawClaws(c, e, '#2b2140', 4, 9) });
+        else {
+          // the cut: a short blink-dash through the foe; one razor line of ink with a violet edge hangs behind
+          const sx = f.center().x, sy = f.center().y, dx = Math.cos(a) * k * k, dy = clamp(Math.sin(a), -0.35, 0.35);
+          S_.dash(f, Math.sign(Math.cos(a) || k) * 1400, dy * 900, 0.075);
+          f.invuln = Math.max(f.invuln || 0, 0.1);
+          const hs = new Set();
+          S_.vfx({ life: 0.4, step(e) { if (f.alive && e.t < 0.16) { const c = f.center(); S_.hitSeg(f, sx, sy, c.x, c.y, 26 * f.s, X.o({ knock: 200, lift: 0.18 }), hs); } },
+            draw(c, e, u) {
+              const ex = f.center().x, ey = f.center().y, L = Math.hypot(ex - sx, ey - sy) || 1;
+              const x1 = sx + (ex - sx) * Math.min(1, u * 4), y1 = sy + (ey - sy) * Math.min(1, u * 4);
+              c.save(); c.lineCap = 'round';
+              c.strokeStyle = rgba('#0b0712', 0.9 * (1 - u)); c.lineWidth = 9 * (1 - u * 0.6); c.beginPath(); c.moveTo(sx, sy); c.lineTo(x1, y1); c.stroke();
+              c.globalCompositeOperation = 'lighter'; c.strokeStyle = rgba(X.col, 0.85 * (1 - u)); c.lineWidth = 2; c.stroke();
+              c.restore();
+              KA.ghost(c, sx, f.root.y, f.s, '#120c1c', 0.5 * (1 - u), k);
+              void L; void dx;
+            } });
+        }
         // the echo: a shadow twin left where you stood repeats the swing
         const n = f.pts[P.NECK], ox = n.x, oy = n.y + 8, root = { x: f.root.x, y: f.root.y }, R = 64 * f.s;
         const echoes = fin ? [0.2, 0.38] : [0.2];
@@ -523,8 +547,8 @@ KIT('dragon', {
   blurb: 'The eldest of spirits. Rends with hooked talons trailing embers, breathes a torrent of fire and takes to the sky to dive-bomb its prey. Unleash: the Elder Wyrm coils across the sky breathing a river of fire.',
   moves: [
     {
-      id: 'dragon_talon', name: 'Dragon Talon', melee: true, pose: 'rake', poses: ['rake', 'rake', 'maul'],
-      desc: 'Two hooked talon rakes that scatter embers, then a crossing double talon that Burns.',
+      id: 'dragon_talon', name: 'Dragon Tail', melee: true, pose: 'spin', poses: ['spin', 'spin', 'maul'],
+      desc: 'Two spinning lashes of a scaled tail that sweep all the way round you, behind as well as in front, then a crossing double talon that Burns.',
       cd: 0.34, windup: 0.08, active: 0.12, recover: 0.14, reach: 78, dmg: 8.5, knock: 300, lift: 0.22, gain: 7,
       svg: `<path d="M4 20c2-8 6-13 12-15-3 3-5 7-6 12zM10 21c2-6 6-10 11-11-3 2-5 5-6 9z" ${IF}/>`,
       cast(f, mv, act, X) {
@@ -541,7 +565,29 @@ KIT('dragon', {
             if (Math.random() < 0.7) S_.K.fx.add({ kind: 'flame', x: last.x, y: last.y, vx: rand(-60, 60), vy: rand(-120, -20), color: pick([X.col, '#ffe08a']), size: rand(4, 7), life: 0.3, drag: 2, add: true });
           }
         };
-        if (!fin) { S_.swipe(f, { a0: a - k * 1.0, a1: a + k * 0.7, reach: 78, r: 26, dur: 0.12, hit: X.o({}), draw, onHit: ember }); return; }
+        if (!fin) {
+          // the tail: a chain of scales whipped through a full circle, low behind you and round to the front
+          const tail = (c, e) => {
+            const p = e.pts; if (p.length < 2 || e.px == null) return;
+            const fade = e.t <= e.life ? 1 : Math.max(0, 1 - (e.t - e.life) / 0.12);
+            for (let i = 1; i < p.length; i++) { const u = i / p.length; c.strokeStyle = rgba(X.col, 0.35 * u * fade); c.lineWidth = 16 * u; c.lineCap = 'round'; c.beginPath(); c.moveTo(p[i - 1].x, p[i - 1].y); c.lineTo(p[i].x, p[i].y); c.stroke(); }
+            if (e.t > e.life) return;
+            const n = 7;
+            for (let i = 0; i < n; i++) {
+              const u = (i + 1) / n, x = lerp(e.px, e.tx, u), y = lerp(e.py, e.ty, u) + Math.sin(u * Math.PI) * 6, r = lerp(9, 4, u);
+              c.fillStyle = i % 2 ? X.deep : X.col; c.beginPath(); c.ellipse(x, y, r * 1.4, r, e.ang, 0, TAU); c.fill();
+              c.fillStyle = '#ffe08a'; c.beginPath(); c.arc(x, y - r * 0.4, r * 0.3, 0, TAU); c.fill();
+            }
+            const tip = Math.atan2(e.ty - e.py, e.tx - e.px);
+            c.fillStyle = X.deep; c.beginPath(); c.moveTo(e.tx + Math.cos(tip) * 16, e.ty + Math.sin(tip) * 16); c.lineTo(e.tx + Math.cos(tip + 2.4) * 10, e.ty + Math.sin(tip + 2.4) * 10); c.lineTo(e.tx + Math.cos(tip - 2.4) * 10, e.ty + Math.sin(tip - 2.4) * 10); c.fill();
+            if (Math.random() < 0.6) S_.K.fx.add({ kind: 'flame', x: e.tx, y: e.ty, vx: rand(-60, 60), vy: rand(-120, -20), color: pick([X.col, '#ffe08a']), size: rand(4, 7), life: 0.3, drag: 2, add: true });
+          };
+          const st = act.comboStep === 1 ? -1 : 1, lowBack = Math.PI - k * 0.2;   // starts low behind you
+          S_.swipe(f, { a0: a + Math.PI + k * st * 0.5, a1: a + Math.PI + k * st * 0.5 - k * st * TAU * 0.92, reach: 88, r: 24, dur: 0.2, ease: 'lin', oy: 30,
+            hit: X.o({ knock: 320, lift: 0.3 }), draw: tail, onHit: ember });
+          void lowBack;
+          return;
+        }
         for (const [s0, s1, d] of [[-1.2, 0.8, 0], [1.0, -0.9, 0.07]]) S_.after(d, () => S_.swipe(f, { a0: a + k * s0, a1: a + k * s1, reach: 84, r: 30, dur: 0.12, hit: X.o({ dmg: mv.dmg * 0.9, knock: 480, lift: 0.4, st: { burn: { dps: 4, dur: 2 } } }), draw, onHit: ember }));
         S_.K.shake(4);
       },
@@ -616,15 +662,30 @@ KIT('light', {
   blurb: 'The king of the noon sky. Strikes with burning paws, flares its mane to turn attacks back on their owners and hurls lances of pure light. Its curse, Dazzle, blinds and slows. Unleash: High Noon, when every shadow burns.',
   moves: [
     {
-      id: 'solar_paw', name: 'Solar Paw', melee: true, pose: 'rake', poses: ['rake', 'maul', 'roar'],
-      desc: 'A blazing paw swipe, a two-pawed maul, then a roar of light that blasts and Dazzles everything in front of you.',
+      id: 'solar_paw', name: 'Solar Paw', melee: true, pose: 'punch', poses: ['punch', 'punch', 'roar'],
+      desc: 'Two palm strikes that flare a blazing sun disc at your paw and shove foes away, then a roar of light that blasts and Dazzles everything in front of you.',
       cd: 0.34, windup: 0.07, active: 0.12, recover: 0.12, reach: 72, dmg: 8, knock: 260, lift: 0.22, gain: 7,
       svg: `<circle cx="12" cy="15" r="5" ${IF}/><circle cx="6" cy="9" r="2.2" ${IF}/><circle cx="10" cy="6" r="2.2" ${IF}/><circle cx="14" cy="6" r="2.2" ${IF}/><circle cx="18" cy="9" r="2.2" ${IF}/>`,
       cast(f, mv, act, X) {
         const step = act.comboStep, a = f.aim, k = f.facing;
         Sfx.swing('light', step === 2);
-        if (step === 0) { S_.swipe(f, { a0: a - k * 1.0, a1: a + k * 0.7, reach: 72, r: 26, dur: 0.12, hit: X.o({}), draw: (c, e) => { S_.drawClaws(c, e, '#fff3b0', 4, 7); } }); return; }
-        if (step === 1) { S_.swipe(f, { a0: a - k * 1.4, a1: a + k * 0.5, reach: 76, r: 30, dur: 0.13, hit: X.o({ dmg: mv.dmg * 1.15, knock: 320, lift: 0.3 }), draw: (c, e) => { S_.drawClaws(c, e, X.deep, 5, 8); } }); return; }
+        if (step < 2) {
+          // a palm: no swing; a sun disc flares at the paw with rays, and the hit is a shove straight out
+          const n = f.pts[P.NECK], px = n.x + Math.cos(a) * 62 * f.s, py = n.y + 8 + Math.sin(a) * 62 * f.s, R = (step ? 46 : 40);
+          S_.hitCircle(f, px, py, R, X.o({ dmg: mv.dmg * (step ? 1.15 : 1), knock: step ? 520 : 440, lift: 0.18, dirX: Math.cos(a), dirY: Math.min(0, Math.sin(a)) - 0.1 }), new Set());
+          S_.vfx({ life: 0.3, draw(c, e, u) {
+            const r = R * (0.6 + easeOut(u) * 0.8);
+            S_.glow(c, '#fff3b0', px, py, r * 1.8, 0.9 * (1 - u));
+            c.save(); c.globalCompositeOperation = 'lighter'; c.translate(px, py); c.rotate(u * 0.8);
+            c.strokeStyle = rgba('#ffe08a', 0.9 * (1 - u)); c.lineWidth = 3;
+            for (let i = 0; i < 10; i++) { const b = i / 10 * TAU; c.beginPath(); c.moveTo(Math.cos(b) * r * 0.7, Math.sin(b) * r * 0.7); c.lineTo(Math.cos(b) * (r * 1.25 + (i % 2) * 10), Math.sin(b) * (r * 1.25 + (i % 2) * 10)); c.stroke(); }
+            c.fillStyle = rgba('#ffffff', 0.9 * (1 - u)); c.beginPath(); c.arc(0, 0, r * 0.55 * (1 - u * 0.5), 0, TAU); c.fill();
+            c.restore();
+            S_.ring(c, px, py, r * 1.1, rgba(X.col, 0.8), 3, 1 - u);
+          } });
+          if (step) S_.K.shake(3);
+          return;
+        }
         const n = f.pts[P.HEAD], ang = f.aim;
         KA.cone(f, n.x, n.y, ang, 230, 0.55, X.o({ dmg: mv.dmg * 1.6, knock: 600, lift: 0.4, st: { dazzle: 2, confuse: 0.5 } }), new Set());
         S_.K.shake(6);

@@ -129,7 +129,7 @@ const Spells = (() => {
     const e = add({
       layer: 'front', life: o.dur || 0.16, owner: f, hitSet: new Set(), pts: [],
       update(dt) {
-        const u = clamp(this.t / this.life, 0, 1), k = o.ease === 'lin' ? u : easeOut(u);
+        const u = clamp(this.t / this.life, 0, 1), k = o.ease === 'lin' ? u : o.ease === 'tick' ? Math.min(1, (Math.floor(u * 3) + easeOut(clamp((u * 3) % 1 * 3, 0, 1))) / 3) : easeOut(u);   // 'tick': three snapping clock steps
         const n = f.pts[P.NECK];
         const px = n.x + (o.ox || 0) * f.facing * s, py = n.y + (o.oy || 8) * s;
         const ang = lerp(o.a0, o.a1, k);

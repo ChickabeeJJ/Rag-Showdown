@@ -318,15 +318,35 @@ KIT('time', {
   blurb: 'The keeper of hours. Its clock-hand blade strikes twice through time, it can rewind its own wounds and slow the world around foes. Unleash: the Clockwork Owl stops time itself.',
   moves: [
     {
-      id: 'hour_hand', name: 'Hour Hand', melee: true, pose: 'rake', poses: ['rake', 'rake', 'thrust'],
-      desc: 'Two sweeps of a clock-hand blade, then a thrust whose damage strikes the foe again one second later.',
+      id: 'hour_hand', name: 'Hour Hand', melee: true, pose: 'swing', poses: ['swing', 'swing', 'thrust'],
+      desc: 'A clock face opens before you and its hand ticks round in three snapping steps, then a thrust whose damage strikes the foe again one second later.',
       cd: 0.32, windup: 0.06, active: 0.12, recover: 0.12, reach: 76, dmg: 7.5, knock: 240, lift: 0.18, gain: 7,
       svg: `<circle cx="12" cy="12" r="9" ${IS}/><path d="M12 12V5M12 12l5 3" ${IS} stroke-width="2.6"/>`,
       cast(f, mv, act, X) {
         const fin = act.comboStep === 2, a = f.aim, k = f.facing;
         Sfx.swing('time', fin);
         const hand = (c, e) => { S_.drawSlash(c, e, X.col, 12); if (e.px != null) KA.clockHand(c, e.px, e.py, e.ang, 80, mixHex(X.col, '#ffffff', 0.4), 8); };
-        if (!fin) { S_.swipe(f, { a0: a - k * 1.0, a1: a + k * 0.7, reach: 76, r: 24, dur: 0.12, hit: X.o({}), draw: hand }); return; }
+        if (!fin) {
+          // a clock face: a dial with twelve marks hangs in front of you while the hand ticks round it in three snaps
+          const dial = (c, e) => {
+            if (e.px == null) return;
+            const fade = e.t <= e.life ? 1 : Math.max(0, 1 - (e.t - e.life) / 0.12), R = 80 * f.s;
+            c.save(); c.globalAlpha = 0.85 * fade;
+            c.globalCompositeOperation = 'lighter';
+            S_.ring(c, e.px, e.py, R, rgba(X.col, 0.55), 3, fade); S_.ring(c, e.px, e.py, R * 0.86, rgba(X.col, 0.25), 1.5, fade);
+            c.globalAlpha = 0.85 * fade;
+            for (let i = 0; i < 12; i++) { const b = i / 12 * TAU, r0 = i % 3 ? R * 0.9 : R * 0.8; c.strokeStyle = rgba('#ffffff', i % 3 ? 0.5 : 0.9); c.lineWidth = i % 3 ? 1.5 : 3; c.beginPath(); c.moveTo(e.px + Math.cos(b) * r0, e.py + Math.sin(b) * r0); c.lineTo(e.px + Math.cos(b) * R, e.py + Math.sin(b) * R); c.stroke(); }
+            c.restore();
+            // frozen after-images of the hand at each tick
+            for (const p of e.pts) if (p.tick) { c.globalAlpha = 0.35 * fade; KA.clockHand(c, e.px, e.py, p.a, R, X.col, 5); c.globalAlpha = 1; }
+            KA.clockHand(c, e.px, e.py, e.ang, R, mixHex(X.col, '#ffffff', 0.5), 8);
+            c.fillStyle = '#ffffff'; c.beginPath(); c.arc(e.px, e.py, 5, 0, TAU); c.fill();
+          };
+          let lastTick = -1;
+          const sw = S_.swipe(f, { a0: a - k * 1.3, a1: a + k * 0.9, reach: 80, r: 22, dur: 0.18, ease: 'tick', hit: X.o({}), draw: dial }), up = sw.update;
+          sw.update = function (dt) { const r = up.call(this, dt); const n = Math.min(2, Math.floor(this.t / this.life * 3)); if (n !== lastTick && this.t <= this.life) { lastTick = n; if (this.pts.length) this.pts[this.pts.length - 1].tick = true; Sfx.telegraph && n > 0 && Sfx.telegraph(); } return r; };
+          return;
+        }
         S_.swipe(f, { a0: a - k * 0.1, a1: a + k * 0.05, reach: 82, r: 26, dur: 0.1, hit: X.o({ dmg: mv.dmg * 1.3, knock: 300 }), draw: hand,
           onHit(t) {
             const c = t.center();

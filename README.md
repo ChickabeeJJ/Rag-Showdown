@@ -34,6 +34,16 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
 - **Hit feel**: hit-stop scales with the hit (light about 3 frames, heavy about 6, finishers longer), and the victim shudders during the freeze. Directional pixel sparks and a 4-point impact star mark each hit, with a dust burst on landings and spike bounces.
 - **Foe tactics** (`meleeTactics` in `js/game.js`): a melee foe holding an attack token plays footsies instead of walking in. It hovers just outside its reach, weaving in and out. It commits on an opening: you whiff, your Ward shatters, you're Broken, you turn your back, you land from a jump, you walk into its reach, or its patience runs out. It never swings into a Ward you're holding; it waits it out. It closes the gap with a short lunge aimed where you're going, and sharper foes step back out of reach after swinging. Foes pick the side that puts you between them and the drop, two attackers split to pincer you, and a foe with the void at its back vaults over you instead of backing off the edge. They read jumps: they wait under your landing, and meet a low hop with a jumping swing. Foes knocked off the islands now use both jumps early to get back. Foes guard a little more often. Getting up next to you, a sharp foe rolls clear instead of standing into your next string. All of it scales with difficulty, so the first realm stays readable. Measured with a headless bot against fixed packs, foes land 2-3× more hits than before (a Veil Shade went from none to about 1.5 per fight).
 - **Hollow Burst**: a foe caught in a long string (9 hits early on, down to 5 at high difficulty) flares, with dark-red motes rushing into its body for a third of a second, then bursts. The burst shoves you back (a small hit you can Ward), and the foe shrugs off knockback for 0.9 s and gets straight up. It recharges in 5.5-9 s and never fires from a Broken foe, a boss or a Rift Mite, so mix spells and Steps into long strings, and watch for the flare.
+- **Basic attacks that move differently**: no two melee spirits share a swing. Each has its own motion, hit shape and silhouette, so you can tell them apart from the outline alone:
+  - Gryphon: sideways talon rakes, three claw lines.
+  - Thunderbird: straight jabs; a jagged bolt snaps from the fist and crackles at the tip, with no arc at all.
+  - Stag: low antler hooks that scoop up from the ground and toss the foe, shedding leaves.
+  - Mantis: slow, huge scythe reaps through 190° with a drawn crescent blade that scrapes sparks; the swing alternates direction.
+  - Owl: a clock face opens in front of you and its hand ticks round in three snapping steps, leaving frozen after-images.
+  - Bloodhound: claws come down from overhead and tear to the ground, flicking blood; the finisher is a slam.
+  - Panther: a blink-dash straight through the foe that leaves one ink-black cut behind, and the shadow twin repeats it.
+  - Dragon: a scaled tail whipped through a full circle, hitting behind you as well as in front.
+  - Sun Lion: palm shoves; a sun disc with rays flares at the paw, with a straight push instead of a swing.
 - **Soul Echo** (`G`, or the glowing echo orb on touch): finishing a **Broken** foe purifies it, and its soul stays with you as a wisp circling your head. Press `G` to use that foe's signature move once, against its own pack. A newer purify replaces the echo, a silenced hero can't use it, and it fades at the end of the stage. Each role leaves its own echo:
   - Husk: **Husk Pounce**, a no-hit lunge at the nearest foe.
   - Lantern Hexer: **Hex Sigils**, three sigils under the nearest foes that erupt after half a second.
@@ -105,9 +115,9 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
 | **Behemoth** | Horn Crush (melee) | Stone Hide | Fault Line | Tectonic Slam | 130 gems |
 | **Frost Wolf** | Rime Fangs (melee) | Frozen Path | Pack Howl | Avalanche | 170 gems |
 | **Thunderbird** | Static Talons (melee) | Thunderclap | Storm Rod | Storm Web | 220 gems |
-| **Stag** | Antler Sweep (melee) | Wild Growth | Briar Lance | Overgrowth | 270 gems |
+| **Stag** | Antler Hook (melee) | Wild Growth | Briar Lance | Overgrowth | 270 gems |
 | **Chameleon** | Tongue Lash (melee) | Vanish | Color Burst | Hall of Mirrors | 290 gems |
-| **Mantis** | Scythe Flurry (melee) | Mantis Stance | Razor Arc | Iaido Lines | 320 gems |
+| **Mantis** | Scythe Reap (melee) | Mantis Stance | Razor Arc | Iaido Lines | 320 gems |
 | **Moth** | Dust Wing (ranged) | Lantern Lure | Cocoon | Soul Lanterns | 350 gems |
 | **Frog** | Bog Spit (ranged) | Leap Frog | Swamp Bloat | Bounce House | 360 gems |
 | **Viper** | Fang Spit (ranged) | Coil Strike | Toxic Shed | Constrictor | 380 gems |
@@ -122,7 +132,7 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
 | **Bat** | Sonar Ping (ranged) | Echo Burst | Screech | Sonar Return | 840 gems |
 | **Scarab** | Coin Toss (ranged) | Sun Disk | Gilded Cage | Midas Touch | 900 gems |
 | **Owl** | Hour Hand (melee) | Rewind | Slow Field | Hour Reversal | 1150 gems |
-| **Dragon** | Dragon Talon (melee) | Draconic Breath | Sky Lift | Ring of the Wyrm | 1500 gems |
+| **Dragon** | Dragon Tail (melee) | Draconic Breath | Sky Lift | Ring of the Wyrm | 1500 gems |
 
 **The reworked six** each have a mechanic no other spirit shares and their own animations (maul, howl, crouch-spring, coin-flip, raise, tuck-roll, brace, wingspread and mane-flare poses):
 - **Bloodhound:** mauls stack **Bleed**, which ticks twice as hard while the foe moves or is airborne. The third maul pops every stack with lifesteal. Red Moon Frenzy powers the mauls up for six seconds.

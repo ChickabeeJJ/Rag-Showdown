@@ -82,8 +82,8 @@ KIT('lightning', {
   blurb: 'The storm-caller. Its talons crackle with static, its wingbeat is a thunderclap and it plants rods that call lightning down. Its curse, Shock, stuns. Unleash: the sky passes judgment.',
   moves: [
     {
-      id: 'static_talons', name: 'Static Talons', melee: true, pose: 'rake', poses: ['rake', 'rake', 'thrust'],
-      desc: 'Two crackling talon strikes, then a thrust that forks lightning into up to three nearby foes.',
+      id: 'static_talons', name: 'Static Talons', melee: true, pose: 'punch', poses: ['punch', 'punch', 'thrust'],
+      desc: 'Two lightning-fast jabs that crack out in a straight bolt, then a thrust that forks lightning into up to three nearby foes.',
       cd: 0.3, windup: 0.06, active: 0.1, recover: 0.12, reach: 70, dmg: 7, knock: 240, lift: 0.2, gain: 7,
       svg: `<path d="M5 3l3 8-3 1 4 9M12 3l3 8-3 1 4 9" ${IS}/><path d="M18 4l-2 6h3l-3 7" ${IS} stroke-width="1.6"/>`,
       cast(f, mv, act, X) {
@@ -93,7 +93,20 @@ KIT('lightning', {
           S_.drawClaws(c, e, X.col, 3, 8);
           if (e.pts.length > 1) { const p0 = e.pts[0], p1 = e.pts[e.pts.length - 1]; c.globalAlpha = 0.8; S_.bolt2d(c, p0.x, p0.y, p1.x, p1.y, '#ffffff', 1.5, 10); c.globalAlpha = 1; }
         };
-        if (!fin) { S_.swipe(f, { a0: a - k * 0.9, a1: a + k * 0.7, reach: 70, r: 24, dur: 0.1, hit: X.o({ st: { shock: 0.08 } }), draw: zapDraw }); return; }
+        if (!fin) {
+          // a jab: no arc at all, a straight bolt snaps from the fist to the tip and crackles at the end
+          const jab = (c, e) => {
+            if (e.px == null) return;
+            const fade = e.t <= e.life ? 1 : Math.max(0, 1 - (e.t - e.life) / 0.12);
+            c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = fade;
+            S_.bolt2d(c, e.px, e.py, e.tx, e.ty, X.col, 5, 9); S_.bolt2d(c, e.px, e.py, e.tx, e.ty, '#ffffff', 1.8, 6);
+            for (let i = 0; i < 3; i++) { const b = e.ang + rand(-1.1, 1.1); S_.bolt2d(c, e.tx, e.ty, e.tx + Math.cos(b) * 22, e.ty + Math.sin(b) * 22, '#ffffff', 1.2, 5); }
+            c.restore(); S_.glow(c, X.col, e.tx, e.ty, 30, 0.8 * fade);
+          };
+          S_.swipe(f, { a0: a - k * 0.06, a1: a + k * 0.06, reach: 98, r: 18, dur: 0.07, hit: X.o({ knock: 200, lift: 0.12, st: { shock: 0.1 } }), draw: jab,
+            onHit(t) { const c = t.center(); for (let i = 0; i < 8; i++) S_.K.fx.add({ kind: 'spark', x: c.x, y: c.y, vx: rand(-420, 420), vy: rand(-420, 200), color: pick([X.col, '#ffffff']), size: rand(2, 4), life: 0.18, add: true }); } });
+          return;
+        }
         S_.swipe(f, { a0: a - k * 0.2, a1: a + k * 0.15, reach: 84, r: 26, dur: 0.1, hit: X.o({ dmg: mv.dmg * 1.5, knock: 460, st: { shock: 0.35 } }), draw: zapDraw,
           onHit(t) { chainZap(f, X, t, 3, 300, { dmg: mv.dmg * 0.8, knock: 200, lift: 0.2, st: { shock: 0.25 } }); Sfx.zap(); } });
       },
@@ -167,8 +180,8 @@ KIT('nature', {
   blurb: 'The forest\'s antlered guardian. Sweeps with branching antlers, grows a healing glade and binds foes with briar. Its curse, Root, pins foes in place. Unleash: the Forest Heart awakens.',
   moves: [
     {
-      id: 'antler_sweep', name: 'Antler Sweep', melee: true, pose: 'rake', poses: ['rake', 'whip', 'bite'],
-      desc: 'Two wide antler sweeps, then a goring charge that Roots the foe in a burst of vines.',
+      id: 'antler_sweep', name: 'Antler Hook', melee: true, pose: 'thrust', poses: ['thrust', 'thrust', 'bite'],
+      desc: 'Two low antler hooks that scoop up from the ground and toss the foe, then a goring charge that Roots it in a burst of vines.',
       cd: 0.38, windup: 0.08, active: 0.14, recover: 0.14, reach: 80, dmg: 8, knock: 300, lift: 0.25, gain: 7,
       svg: `<path d="M12 21v-7M12 14c-4 0-6-3-6-7M12 14c4 0 6-3 6-7M6 7 3 4M6 7l1-4M18 7l3-3M18 7l-1-4M9 11 6 11M15 11l3 0" ${IS}/>`,
       cast(f, mv, act, X) {
@@ -181,7 +194,22 @@ KIT('nature', {
           c.strokeStyle = mixHex(X.deep, '#c8a27a', 0.5); c.lineWidth = 3; c.lineCap = 'round';
           for (const s of [-1, 1]) { c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x + Math.cos(e.ang + s * 0.7) * 14, p.y + Math.sin(e.ang + s * 0.7) * 14); c.stroke(); }
         };
-        if (!fin) { S_.swipe(f, { a0: a - k * 1.1, a1: a + k * 0.8, reach: 80, r: 26, dur: 0.14, hit: X.o({}), draw: antler }); return; }
+        if (!fin) {
+          // a hook: from the ground, sweeping up through the foe (vertical, where the others sweep sideways)
+          const lo = Math.PI / 2 - k * 0.55, hi = -Math.PI / 2 + k * 1.05;
+          const hook = (c, e) => {
+            antler(c, e);
+            if (e.px == null || e.t > e.life) return;
+            const fade = 1 - e.t / e.life;
+            KA.scatter && Math.random() < 0.5 && KA.scatter(e.tx, e.ty, pick([X.col, '#f4d38a', '#ffffff']), 1, 160);
+            c.save(); c.globalAlpha = 0.85 * fade; c.fillStyle = X.col;
+            for (let i = 0; i < 3; i++) { const b = e.ang + Math.PI + rand(-0.6, 0.6), r = rand(14, 34); c.beginPath(); c.ellipse(e.tx + Math.cos(b) * r, e.ty + Math.sin(b) * r, 5, 2.4, b, 0, TAU); c.fill(); }
+            c.restore();
+          };
+          S_.swipe(f, { a0: lo, a1: hi, reach: 84, r: 28, dur: 0.15, hit: X.o({ knock: 260, lift: 0.75, dirX: k * 0.5, dirY: -1 }), draw: hook });
+          const g = f.root; S_.K.fx.add({ kind: 'spark', x: g.x + k * 30, y: g.y - 4, vx: k * 80, vy: -160, color: '#8a6a3a', size: 4, life: 0.3 });
+          return;
+        }
         S_.dash(f, k * 700, 0, 0.12);
         S_.swipe(f, { a0: a - k * 0.15, a1: a + k * 0.1, reach: 78, r: 30, dur: 0.14, hit: X.o({ dmg: mv.dmg * 1.6, knock: 340, lift: 0.1, st: { root: 1.1 } }), draw: antler,
           onHit(t) { S_.vfx({ life: 1.1, draw(c, e, u) { if (t.alive) { c.globalAlpha = 1 - Math.max(0, u - 0.7) / 0.3; KA.vines(c, t, X.deep, u); c.globalAlpha = 1; } } }); KA.scatter(t.center().x, t.center().y, X.col, 6, 220); } });
@@ -245,9 +273,9 @@ KIT('steel', {
   blurb: 'The patient blade. Its scythes strike faster than the eye, it waits in a stance that punishes any attacker and throws a whirling razor that returns. Unleash: a thousand cuts in a heartbeat.',
   moves: [
     {
-      id: 'scythe_flurry', name: 'Scythe Flurry', melee: true, pose: 'rake', poses: ['rake', 'rake', 'spin'],
-      desc: 'Paired scythe cuts that each strike twice, then a spinning reap that cuts on both sides.',
-      cd: 0.26, windup: 0.05, active: 0.1, recover: 0.1, reach: 82, dmg: 4.5, knock: 160, lift: 0.12, gain: 6,
+      id: 'scythe_flurry', name: 'Scythe Reap', melee: true, pose: 'swing', poses: ['swing', 'swing', 'spin'],
+      desc: 'Wide, heavy reaps of a crescent scythe that cut from far behind you to far in front, then a spinning reap that cuts on both sides.',
+      cd: 0.34, windup: 0.11, active: 0.14, recover: 0.16, reach: 104, dmg: 7.5, knock: 300, lift: 0.18, gain: 7,
       svg: `<path d="M4 20 10 9c1-2 4-4 8-5-2 3-4 5-7 6" ${IS}/><path d="M20 20 14 9" ${IS} stroke-width="1.6" opacity=".6"/>`,
       cast(f, mv, act, X) {
         const fin = act.comboStep === 2, a = f.aim, k = f.facing;
@@ -257,8 +285,23 @@ KIT('steel', {
           for (const s of [1, -1]) S_.swipe(f, { a0: (s > 0 ? a : a + Math.PI) - 1.5, a1: (s > 0 ? a : a + Math.PI) + 1.5, reach: 90, r: 22, dur: 0.16, ease: 'lin', hit: X.o({ dmg: mv.dmg * 2, knock: 420, lift: 0.5, dirX: s * k }), draw: thin });
           return;
         }
-        S_.swipe(f, { a0: a - k * 0.95, a1: a + k * 0.6, reach: 82, r: 20, dur: 0.08, hit: X.o({}), draw: thin });
-        S_.after(0.06, () => { if (f.alive) S_.swipe(f, { a0: a + k * 0.7, a1: a - k * 0.75, reach: 78, r: 20, dur: 0.08, hit: X.o({ dmg: mv.dmg * 0.8 }), draw: thin }); });
+        // a reap: a long crescent blade swept through a huge arc, scraping sparks as it goes
+        const back = act.comboStep === 1 ? -1 : 1;
+        const blade = (c, e) => {
+          thin(c, e);
+          if (e.px == null || e.t > e.life + 0.06) return;
+          const fade = e.t <= e.life ? 1 : 1 - (e.t - e.life) / 0.06, ang = e.ang;
+          c.save(); c.translate(e.px, e.py); c.rotate(ang); c.globalAlpha = fade;
+          c.strokeStyle = '#3a3f4c'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(104 * f.s, 0); c.stroke();
+          c.translate(104 * f.s, 0);
+          const sd = -k * back;
+          c.fillStyle = '#e6ecf5'; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-18, sd * 46, -62, sd * 40); c.quadraticCurveTo(-26, sd * 26, 0, 0); c.fill();
+          c.strokeStyle = X.col; c.lineWidth = 2; c.stroke();
+          c.restore();
+          if (Math.random() < 0.6 && e.t <= e.life) S_.K.fx.add({ kind: 'spark', x: e.tx, y: e.ty, vx: rand(-200, 200), vy: rand(-260, 40), color: pick(['#ffffff', '#ffd27a', X.col]), size: rand(2, 3.5), life: 0.25, add: true });
+        };
+        S_.swipe(f, { a0: a - k * back * 2.0, a1: a + k * back * 1.25, reach: 104, r: 22, dur: 0.15, ease: 'lin', hit: X.o({ dirX: k }), draw: blade });
+        S_.K.shake(2);
       },
     },
     {
