@@ -543,53 +543,183 @@ KIT('crystal', {
 });
 
 /* ================================================================ DRAGON */
+/* Art direction for the Dragon: the eldest spirit, so its moves manifest pieces of a huge spectral
+   wyrm around the tamer rather than effects. Gold scale over ember-red, horn ivory talons, a soot
+   shadow edge; triangles and hooks everywhere (horns, talons, spines), lit warm from inside. */
+const DRG = {
+  gold: '#ffcf5a', ember: '#ffe08a', red: '#e0532d', scale: '#9a2c14', soot: '#2a0b06', horn: '#f3e2b8',
+  // a spectral foreleg ending in a four-talon claw, pointing along +x from (x, y); curl 0..1 closes the talons
+  claw(c, x, y, ang, s = 1, a = 1, curl = 0.3) {
+    c.save(); c.translate(x, y); c.rotate(ang); c.scale(s, s); c.globalAlpha = a;
+    c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(0, 0, 4, 0, 0, 70); g.addColorStop(0, rgba(DRG.ember, 0.55)); g.addColorStop(1, rgba(DRG.red, 0));
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, 70, 0, TAU); c.fill();
+    c.globalCompositeOperation = 'source-over';
+    // the foreleg: a tapered, plated limb running back from the palm
+    c.fillStyle = DRG.scale; c.strokeStyle = DRG.soot; c.lineWidth = 2.5; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(-74, -11); c.quadraticCurveTo(-34, -22, -4, -17); c.lineTo(-4, 17); c.quadraticCurveTo(-34, 22, -74, 11); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = rgba(DRG.ember, 0.9); c.lineWidth = 1.4; c.stroke(); c.strokeStyle = DRG.soot; c.lineWidth = 2.5;
+    c.fillStyle = DRG.gold;
+    for (let i = 0; i < 4; i++) { const px = -64 + i * 15; c.beginPath(); c.moveTo(px, -9); c.quadraticCurveTo(px + 9, -16, px + 13, -6); c.quadraticCurveTo(px + 6, -3, px, -9); c.fill(); }
+    // palm
+    c.fillStyle = DRG.red; c.beginPath(); c.ellipse(4, 0, 19, 17, 0, 0, TAU); c.fill(); c.stroke(); c.strokeStyle = rgba(DRG.ember, 0.9); c.lineWidth = 1.4; c.stroke();
+    // four fingers, each ending in an ivory hook
+    for (const [fa, len] of [[-0.62, 30], [-0.2, 36], [0.22, 35], [0.68, 26]]) {
+      const bx = 4 + Math.cos(fa) * 14, by = Math.sin(fa) * 14, tx = bx + Math.cos(fa) * len, ty = by + Math.sin(fa) * len;
+      c.strokeStyle = DRG.soot; c.lineWidth = 10; c.lineCap = 'round'; c.beginPath(); c.moveTo(bx, by); c.lineTo(tx, ty); c.stroke();
+      c.strokeStyle = DRG.red; c.lineWidth = 6.5; c.stroke();
+      const ha = fa + 0.9 * curl + 0.25, hl = 20;
+      c.fillStyle = DRG.horn; c.strokeStyle = DRG.soot; c.lineWidth = 1.8;
+      c.beginPath(); c.moveTo(tx + Math.cos(fa - 1.57) * 5, ty + Math.sin(fa - 1.57) * 5);
+      c.quadraticCurveTo(tx + Math.cos(fa) * hl * 0.9, ty + Math.sin(fa) * hl * 0.9, tx + Math.cos(ha) * hl, ty + Math.sin(ha) * hl);
+      c.quadraticCurveTo(tx + Math.cos(fa) * hl * 0.3, ty + Math.sin(fa) * hl * 0.3, tx + Math.cos(fa + 1.57) * 5, ty + Math.sin(fa + 1.57) * 5);
+      c.closePath(); c.fill(); c.stroke();
+    }
+    c.restore();
+  },
+  // a horned dragon head in profile facing +x; jaw 0..1 opens the mouth
+  head(c, x, y, ang, s = 1, jaw = 0, a = 1) {
+    c.save(); c.translate(x, y); c.rotate(ang);
+    if (Math.cos(ang) < 0) c.scale(s, -s); else c.scale(s, s);
+    c.globalAlpha = a; c.lineJoin = 'round'; c.strokeStyle = DRG.soot; c.lineWidth = 2.5;
+    const J = jaw * 0.55;
+    // swept-back horns and a spined crest
+    c.fillStyle = DRG.horn;
+    c.beginPath(); c.moveTo(-14, -16); c.quadraticCurveTo(-40, -34, -66, -30); c.quadraticCurveTo(-42, -24, -24, -8); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(-8, -18); c.quadraticCurveTo(-26, -44, -50, -50); c.quadraticCurveTo(-30, -34, -18, -10); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = DRG.gold;
+    for (let i = 0; i < 4; i++) { const sx = -30 - i * 13; c.beginPath(); c.moveTo(sx + 6, -6); c.lineTo(sx - 4, -20 + i * 2); c.lineTo(sx - 6, -2); c.fill(); }
+    // lower jaw, hinged at the back of the head
+    c.save(); c.translate(-12, 6); c.rotate(J);
+    c.fillStyle = DRG.scale; c.beginPath(); c.moveTo(0, 0); c.lineTo(56, 2); c.quadraticCurveTo(60, 10, 50, 13); c.lineTo(4, 14); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = DRG.horn; for (let i = 0; i < 5; i++) { const tx = 12 + i * 9; c.beginPath(); c.moveTo(tx, 2); c.lineTo(tx + 3, -6); c.lineTo(tx + 6, 2); c.fill(); }
+    c.restore();
+    // mouth glow when open
+    if (jaw > 0.05) { c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(18, 8, 2, 18, 8, 30); g.addColorStop(0, rgba('#ffffff', 0.9 * jaw)); g.addColorStop(0.4, rgba(DRG.ember, 0.8 * jaw)); g.addColorStop(1, rgba(DRG.red, 0)); c.fillStyle = g; c.beginPath(); c.arc(18, 8, 30, 0, TAU); c.fill(); c.globalCompositeOperation = 'source-over'; }
+    // skull and upper snout
+    c.fillStyle = DRG.red;
+    c.beginPath(); c.moveTo(-30, -2); c.quadraticCurveTo(-24, -24, 6, -20); c.quadraticCurveTo(38, -16, 66, -6); c.quadraticCurveTo(72, 0, 64, 6); c.lineTo(-6, 8); c.quadraticCurveTo(-26, 10, -30, -2); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = DRG.horn; for (let i = 0; i < 5; i++) { const tx = 14 + i * 9; c.beginPath(); c.moveTo(tx, 6); c.lineTo(tx + 3, 13); c.lineTo(tx + 6, 6); c.fill(); }
+    // brow plate, gold scales and the burning eye
+    c.fillStyle = DRG.gold; c.beginPath(); c.moveTo(-8, -18); c.quadraticCurveTo(14, -24, 30, -12); c.quadraticCurveTo(12, -12, -4, -8); c.closePath(); c.fill();
+    for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(38 + i * 9, -6 + i, 3, Math.PI, 0); c.fill(); }
+    c.globalCompositeOperation = 'lighter'; S_.glow(c, DRG.ember, 6, -8, 16, 0.9 * a); c.globalCompositeOperation = 'source-over';
+    c.fillStyle = '#fff6d6'; c.beginPath(); c.ellipse(6, -8, 6, 3.4, -0.2, 0, TAU); c.fill();
+    c.fillStyle = DRG.soot; c.beginPath(); c.ellipse(7, -8, 1.4, 3, 0, 0, TAU); c.fill();
+    c.fillStyle = DRG.ember; c.beginPath(); c.arc(62, -3, 2.4, 0, TAU); c.fill();
+    c.restore();
+  },
+  // one membrane wing rooted at (x, y), spreading toward dir; spread 0 = folded, 1 = fully open
+  wing(c, x, y, dir, spread, s = 1, a = 1) {
+    c.save(); c.translate(x, y); c.scale(dir * s, s); c.globalAlpha = a; c.lineJoin = 'round';
+    const op = clamp(spread, 0, 1);
+    const elbow = { x: 34 + op * 26, y: -40 - op * 34 };
+    const tips = [0, 1, 2, 3].map(i => { const fa = -1.75 + op * (0.55 + i * 0.42) - (1 - op) * (0.2 - i * 0.08); const L = (118 - i * 14) * (0.55 + op * 0.45); return { x: elbow.x + Math.cos(fa) * L, y: elbow.y + Math.sin(fa) * L }; });
+    // membrane: scalloped between finger tips, down to the body
+    const mg = c.createLinearGradient(0, -150, 0, 20); mg.addColorStop(0, rgba(DRG.red, 0.85)); mg.addColorStop(1, rgba(DRG.scale, 0.75));
+    c.fillStyle = mg; c.strokeStyle = DRG.soot; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(elbow.x, elbow.y); c.lineTo(tips[0].x, tips[0].y);
+    for (let i = 1; i < tips.length; i++) { const p0 = tips[i - 1], p1 = tips[i], mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2; c.quadraticCurveTo(lerp(mx, elbow.x, 0.35), lerp(my, elbow.y, 0.35), p1.x, p1.y); }
+    c.quadraticCurveTo(lerp(tips[3].x, 0, 0.5) + 10, lerp(tips[3].y, 0, 0.5) + 16, 6, 12);
+    c.closePath(); c.fill(); c.stroke();
+    // glowing veins and the finger bones
+    c.globalCompositeOperation = 'lighter'; c.strokeStyle = rgba(DRG.ember, 0.45); c.lineWidth = 1.5;
+    for (const t of tips) { c.beginPath(); c.moveTo(elbow.x, elbow.y); c.quadraticCurveTo(lerp(elbow.x, t.x, 0.5) + 6, lerp(elbow.y, t.y, 0.5) + 6, t.x, t.y); c.stroke(); }
+    c.globalCompositeOperation = 'source-over';
+    c.strokeStyle = DRG.soot; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(elbow.x, elbow.y); c.stroke();
+    c.strokeStyle = DRG.gold; c.lineWidth = 3.5; c.stroke();
+    c.lineWidth = 2.4; c.strokeStyle = DRG.horn; for (const t of tips) { c.beginPath(); c.moveTo(elbow.x, elbow.y); c.lineTo(t.x, t.y); c.stroke(); }
+    c.fillStyle = DRG.horn; c.beginPath(); c.moveTo(elbow.x - 4, elbow.y); c.lineTo(elbow.x + 2, elbow.y - 14); c.lineTo(elbow.x + 6, elbow.y + 2); c.fill();
+    c.restore();
+  },
+  // a serpent body along spine points (head first): tapered, gold back, pale belly, ember spines
+  body(c, pts, w0, w1, a = 1) {
+    const n = pts.length; if (n < 3) return;
+    const L = [], R = [], B = [];
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], q = pts[Math.min(n - 1, i + 1)], o = pts[Math.max(0, i - 1)];
+      let dx = q.x - o.x, dy = q.y - o.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+      const w = lerp(w0, w1, i / (n - 1)), nx = -dy, ny = dx;
+      L.push({ x: p.x + nx * w, y: p.y + ny * w }); R.push({ x: p.x - nx * w, y: p.y - ny * w }); B.push({ x: p.x - nx * w * 0.45, y: p.y - ny * w * 0.45, w, nx, ny });
+    }
+    c.save(); c.globalAlpha = a; c.lineJoin = 'round';
+    c.fillStyle = DRG.scale; c.strokeStyle = DRG.soot; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(L[0].x, L[0].y); for (const p of L) c.lineTo(p.x, p.y); for (let i = n - 1; i >= 0; i--) c.lineTo(R[i].x, R[i].y); c.closePath(); c.fill(); c.stroke();
+    // pale belly plates
+    c.strokeStyle = rgba(DRG.ember, 0.85); c.lineCap = 'round';
+    for (let i = 1; i < n - 1; i++) { const b = B[i]; c.lineWidth = Math.max(2, b.w * 0.5); c.beginPath(); c.moveTo(b.x - b.ny * 3, b.y + b.nx * 3); c.lineTo(b.x + b.ny * 3, b.y - b.nx * 3); c.stroke(); }
+    // gold scale rows along the back
+    c.fillStyle = DRG.gold;
+    for (let i = 1; i < n - 1; i += 1) { const p = pts[i], w = lerp(w0, w1, i / (n - 1)) * 0.5, l = L[i]; c.beginPath(); c.arc(lerp(p.x, l.x, 0.5), lerp(p.y, l.y, 0.5), w * 0.55, 0, TAU); c.fill(); }
+    // dorsal spines
+    c.fillStyle = DRG.horn; c.strokeStyle = DRG.soot; c.lineWidth = 1.5;
+    for (let i = 2; i < n - 1; i += 2) { const l = L[i], p = pts[i], dx = l.x - p.x, dy = l.y - p.y, h = 0.9; c.beginPath(); c.moveTo(l.x - dy * 0.25, l.y + dx * 0.25); c.lineTo(l.x + dx * h, l.y + dy * h); c.lineTo(l.x + dy * 0.25, l.y - dx * 0.25); c.closePath(); c.fill(); c.stroke(); }
+    c.restore();
+  },
+};
 KIT('dragon', {
-  blurb: 'The eldest of spirits. Rends with hooked talons trailing embers, breathes a torrent of fire and takes to the sky to dive-bomb its prey. Unleash: the Elder Wyrm coils across the sky breathing a river of fire.',
+  blurb: 'The eldest of spirits. Rakes with a giant spectral claw and finishes with a dragon-head bite, breathes a torrent of fire, and unfolds great wings to dive as a molten comet. Unleash: the Elder Wyrm coils across the sky breathing a river of fire.',
   moves: [
     {
-      id: 'dragon_talon', name: 'Dragon Tail', melee: true, pose: 'spin', poses: ['spin', 'spin', 'maul'],
-      desc: 'Two spinning lashes of a scaled tail that sweep all the way round you, behind as well as in front, then a crossing double talon that Burns.',
-      cd: 0.34, windup: 0.08, active: 0.12, recover: 0.14, reach: 78, dmg: 8.5, knock: 300, lift: 0.22, gain: 7,
-      svg: `<path d="M4 20c2-8 6-13 12-15-3 3-5 7-6 12zM10 21c2-6 6-10 11-11-3 2-5 5-6 9z" ${IF}/>`,
+      id: 'dragon_talon', name: 'Wyrm Claw', melee: true, pose: 'maul', poses: ['maul', 'swing', 'roar'],
+      desc: 'A giant spectral dragon claw rakes down through the foe, then back up, and on the third strike the wyrm\'s head lunges out of you and snaps its jaws shut, Burning what it bites.',
+      cd: 0.34, windup: 0.08, active: 0.12, recover: 0.14, reach: 92, dmg: 8.5, knock: 300, lift: 0.22, gain: 7,
+      svg: `<path d="M5 20c1-6 4-10 9-12M9 21c1-5 4-8 8-9M13 21c1-3 3-5 6-6" ${IS} stroke-width="2.4"/><path d="M14 8l4-5-1 6M17 12l5-3-3 5M19 15l4 0-4 2" ${IF}/>`,
       cast(f, mv, act, X) {
-        const fin = act.comboStep === 2, a = f.aim, k = f.facing;
-        Sfx.swing('dragon', fin);
-        const ember = (t) => { const c = t.center(); for (let i = 0; i < 6; i++) S_.K.fx.add({ kind: 'flame', x: c.x, y: c.y, vx: rand(-200, 200), vy: rand(-260, -40), color: pick([X.col, '#ffe08a']), size: rand(5, 9), life: 0.35, drag: 2, add: true }); };
-        const draw = (c, e) => {
-          const p = e.pts; if (p.length < 2) return;
-          const fade = e.t <= e.life ? 1 : Math.max(0, 1 - (e.t - e.life) / 0.12);
-          for (let i = 1; i < p.length; i++) { const u = i / p.length; c.strokeStyle = rgba(X.col, 0.4 * u * fade); c.lineWidth = 10 * u; c.lineCap = 'round'; c.beginPath(); c.moveTo(p[i - 1].x, p[i - 1].y); c.lineTo(p[i].x, p[i].y); c.stroke(); }
-          if (e.t <= e.life) {
-            const last = p[p.length - 1];
-            for (const off of [-12, 0, 12]) talon(c, lerp(last.ix, last.x, 0.4) + Math.cos(last.a + Math.PI / 2) * off, lerp(last.iy, last.y, 0.4) + Math.sin(last.a + Math.PI / 2) * off, last.a + k * 0.6, 34, X.deep, '#ffe08a');
-            if (Math.random() < 0.7) S_.K.fx.add({ kind: 'flame', x: last.x, y: last.y, vx: rand(-60, 60), vy: rand(-120, -20), color: pick([X.col, '#ffe08a']), size: rand(4, 7), life: 0.3, drag: 2, add: true });
-          }
-        };
-        if (!fin) {
-          // the tail: a chain of scales whipped through a full circle, low behind you and round to the front
-          const tail = (c, e) => {
+        const step = act.comboStep, a = f.aim, k = f.facing;
+        Sfx.swing('dragon', step === 2);
+        const ember = (t) => { const c = t.center(); for (let i = 0; i < 7; i++) S_.K.fx.add({ kind: 'flame', x: c.x, y: c.y, vx: rand(-220, 220), vy: rand(-280, -40), color: pick([DRG.gold, DRG.ember, DRG.red]), size: rand(5, 9), life: 0.35, drag: 2, add: true }); };
+        if (step < 2) {
+          // the claw: a spectral foreleg twice the fighter's reach rakes through, talons closing as it passes
+          const down = step === 0;
+          const claw = (c, e) => {
             const p = e.pts; if (p.length < 2 || e.px == null) return;
-            const fade = e.t <= e.life ? 1 : Math.max(0, 1 - (e.t - e.life) / 0.12);
-            for (let i = 1; i < p.length; i++) { const u = i / p.length; c.strokeStyle = rgba(X.col, 0.35 * u * fade); c.lineWidth = 16 * u; c.lineCap = 'round'; c.beginPath(); c.moveTo(p[i - 1].x, p[i - 1].y); c.lineTo(p[i].x, p[i].y); c.stroke(); }
-            if (e.t > e.life) return;
-            const n = 7;
-            for (let i = 0; i < n; i++) {
-              const u = (i + 1) / n, x = lerp(e.px, e.tx, u), y = lerp(e.py, e.ty, u) + Math.sin(u * Math.PI) * 6, r = lerp(9, 4, u);
-              c.fillStyle = i % 2 ? X.deep : X.col; c.beginPath(); c.ellipse(x, y, r * 1.4, r, e.ang, 0, TAU); c.fill();
-              c.fillStyle = '#ffe08a'; c.beginPath(); c.arc(x, y - r * 0.4, r * 0.3, 0, TAU); c.fill();
+            const fade = e.t <= e.life ? 1 : Math.max(0, 1 - (e.t - e.life) / 0.14);
+            // four glowing rake lines left in the air behind the talons
+            c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+            for (let r = 0; r < 4; r++) {
+              const off = (r - 1.5) * 11;
+              c.strokeStyle = rgba(r % 2 ? DRG.gold : DRG.red, 0.7 * fade); c.lineWidth = 4;
+              c.beginPath();
+              for (let i = 0; i < p.length; i++) { const q = p[i], nx = -Math.sin(q.a), ny = Math.cos(q.a); i ? c.lineTo(q.x + nx * off, q.y + ny * off) : c.moveTo(q.x + nx * off, q.y + ny * off); }
+              c.stroke();
             }
-            const tip = Math.atan2(e.ty - e.py, e.tx - e.px);
-            c.fillStyle = X.deep; c.beginPath(); c.moveTo(e.tx + Math.cos(tip) * 16, e.ty + Math.sin(tip) * 16); c.lineTo(e.tx + Math.cos(tip + 2.4) * 10, e.ty + Math.sin(tip + 2.4) * 10); c.lineTo(e.tx + Math.cos(tip - 2.4) * 10, e.ty + Math.sin(tip - 2.4) * 10); c.fill();
-            if (Math.random() < 0.6) S_.K.fx.add({ kind: 'flame', x: e.tx, y: e.ty, vx: rand(-60, 60), vy: rand(-120, -20), color: pick([X.col, '#ffe08a']), size: rand(4, 7), life: 0.3, drag: 2, add: true });
+            c.restore();
+            if (e.t <= e.life + 0.05) DRG.claw(c, lerp(e.px, e.tx, 0.62), lerp(e.py, e.ty, 0.62), e.ang, 0.82 * f.s, 0.95 * fade, clamp(e.t / e.life, 0, 1));
+            if (Math.random() < 0.6 && e.t <= e.life) S_.K.fx.add({ kind: 'flame', x: e.tx, y: e.ty, vx: rand(-60, 60), vy: rand(-140, -30), color: pick([DRG.gold, DRG.ember]), size: rand(4, 7), life: 0.3, drag: 2, add: true });
           };
-          const st = act.comboStep === 1 ? -1 : 1, lowBack = Math.PI - k * 0.2;   // starts low behind you
-          S_.swipe(f, { a0: a + Math.PI + k * st * 0.5, a1: a + Math.PI + k * st * 0.5 - k * st * TAU * 0.92, reach: 88, r: 24, dur: 0.2, ease: 'lin', oy: 30,
-            hit: X.o({ knock: 320, lift: 0.3 }), draw: tail, onHit: ember });
-          void lowBack;
+          S_.swipe(f, { a0: a - k * (down ? 1.45 : -0.95), a1: a + k * (down ? 0.65 : -1.25), reach: 96, r: 30, dur: 0.14,
+            hit: X.o(down ? { knock: 280, lift: 0.1, dirY: 0.3 } : { knock: 320, lift: 0.7, dirY: -1 }), draw: claw, onHit: ember });
           return;
         }
-        for (const [s0, s1, d] of [[-1.2, 0.8, 0], [1.0, -0.9, 0.07]]) S_.after(d, () => S_.swipe(f, { a0: a + k * s0, a1: a + k * s1, reach: 84, r: 30, dur: 0.12, hit: X.o({ dmg: mv.dmg * 0.9, knock: 480, lift: 0.4, st: { burn: { dps: 4, dur: 2 } } }), draw, onHit: ember }));
-        S_.K.shake(4);
+        // the bite: the wyrm's head lunges out from your chest, jaws wide, and snaps shut on the foe
+        const set = new Set(), n0 = f.pts[P.NECK];
+        let snapped = false;
+        S_.vfx({ life: 0.42, owner: f,
+          step(e) {
+            const u = e.t / e.life;
+            if (!snapped && u > 0.38 && f.alive) {
+              snapped = true;
+              const n = f.pts[P.NECK], hx = n.x + Math.cos(a) * 104 * f.s, hy = n.y + 6 + Math.sin(a) * 104 * f.s;
+              const hits = S_.hitCircle(f, hx, hy, 52, X.o({ dmg: mv.dmg * 1.7, knock: 560, lift: 0.45, dirX: Math.cos(a), dirY: -0.4, st: { burn: { dps: 4, dur: 2.2 } } }), set);
+              for (const t of hits) ember(t);
+              S_.K.shake(hits.length ? 7 : 3); Sfx.boom(0.5);
+              S_.K.fx.burst(hx, hy, DRG.ember, 14, 320, { kind: 'flame' });
+            }
+          },
+          draw(c, e, u) {
+            if (!f.alive) return;
+            const n = f.pts[P.NECK], reach = (u < 0.38 ? easeOut(u / 0.38) : 1) * 104 * f.s;
+            const hx = n.x + Math.cos(a) * reach, hy = n.y + 6 + Math.sin(a) * reach;
+            const jaw = u < 0.3 ? u / 0.3 : u < 0.4 ? 1 - (u - 0.3) / 0.1 : 0;
+            const fade = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3;
+            // a short serpent neck from the fighter to the head
+            const pts = []; for (let i = 0; i <= 6; i++) { const w = i / 6; pts.push({ x: lerp(hx, n.x, w), y: lerp(hy, n.y + 6, w) + Math.sin(w * Math.PI) * 10 * k }); }
+            DRG.body(c, pts, 15 * f.s, 7 * f.s, 0.9 * fade);
+            DRG.head(c, hx, hy, a, 0.7 * f.s, jaw, fade);
+            if (snapped && u < 0.6) { c.save(); c.globalCompositeOperation = 'lighter'; S_.ring(c, hx + Math.cos(a) * 30, hy + Math.sin(a) * 30, 20 + (u - 0.38) * 260, rgba(DRG.ember, 0.9), 4, 1 - (u - 0.38) / 0.22); c.restore(); }
+          } });
+        void n0;
       },
     },
     {
@@ -613,44 +743,86 @@ KIT('dragon', {
       },
     },
     {
-      id: 'sky_lift', name: 'Sky Lift', pose: 'wingspread', cost: 30, cd: 6, windup: 0.12, active: 0.4, recover: 0.2, lock: true,
+      id: 'sky_lift', name: 'Wyrmwing Dive', pose: 'wingspread', cost: 30, cd: 6, windup: 0.12, active: 0.4, recover: 0.2, lock: true,
       dmg: 14, knock: 620, lift: 0.7, ai: { min: 0, max: 520, dy: 300 },
-      desc: 'Beat your wings and take off, scattering nearby projectiles, then dive-bomb the foe nearest your aim. The impact splashes fire that keeps burning.',
-      svg: `<path d="M12 12c-2-5-6-8-10-9 2 3 3 7 3 10 2-2 5-2 7-1zM12 12c2-5 6-8 10-9-2 3-3 7-3 10-2-2-5-2-7-1z" ${IF}/><path d="M12 13v9M9 19l3 3 3-3" ${IS}/>`,
+      desc: 'Great membrane wings unfold from your back and beat once, blasting nearby foes and projectiles away as you take off. Then you fold them and fall on the foe nearest your aim as a molten comet. The impact cracks the ground into a pool of magma that keeps burning.',
+      svg: `<path d="M12 11C9 6 5 4 2 4c2 2 2 5 1 8 2-1 4 0 5 1 1-1 3-2 4-2zM12 11c3-5 7-7 10-7-2 2-2 5-1 8-2-1-4 0-5 1-1-1-3-2-4-2z" ${IF}/><path d="M12 13v8M9 18l3 3 3-3" ${IS}/>`,
       cast(f, mv, act, X) {
         const c0 = f.center();
         S_.leap(f, f.root.vx * 0.3, -1050);
-        S_.eraseBolts(f.team, c0.x, c0.y, 180);
-        S_.hitCircle(f, c0.x, c0.y + 20, 110, X.o({ dmg: mv.dmg * 0.3, knock: 360, away: true }), new Set());
-        Sfx.whoosh(); S_.K.shake(5);
-        S_.K.fx.burst(c0.x, c0.y + 40, X.deep, 14, 380, { kind: 'flame' });
+        S_.eraseBolts(f.team, c0.x, c0.y, 190);
+        S_.hitCircle(f, c0.x, c0.y + 20, 120, X.o({ dmg: mv.dmg * 0.3, knock: 420, away: true }), new Set());
+        Sfx.whoosh(); S_.K.shake(6);
+        // the downbeat: a flattened gust ring and dust thrown out along the ground
+        S_.vfx({ life: 0.4, draw(c, e, u) {
+          c.save(); c.globalCompositeOperation = 'lighter';
+          for (let r = 0; r < 3; r++) { c.strokeStyle = rgba(r ? DRG.gold : '#ffffff', 0.7 * (1 - u)); c.lineWidth = 5 - r; c.beginPath(); c.ellipse(c0.x, c0.y + 50, 40 + u * (180 + r * 40), 12 + u * 26, 0, 0, TAU); c.stroke(); }
+          c.restore();
+        } });
+        S_.K.fx.burst(c0.x, c0.y + 50, '#b9a58a', 16, 420);
         let diving = false, landed = false;
+        const trail = [];
         S_.vfx({ life: 1.4, step(e) {
             if (!f.alive || landed) { e.dead = true; return; }
+            const fc = f.center();
+            if (diving) { trail.push({ x: fc.x, y: fc.y, t: e.t }); if (trail.length > 14) trail.shift(); }
             if (!diving && e.t > 0.38) {
               diving = true;
               const t = S_.nearest(f, act.tx, act.ty, 900);
-              const tx = t ? t.center().x : act.tx, c = f.center();
-              f.facing = Math.sign(tx - c.x) || f.facing;
-              S_.dash(f, clamp((tx - c.x) * 2.4, -1200, 1200), 1600, 0.7);
+              const tx = t ? t.center().x : act.tx;
+              f.facing = Math.sign(tx - fc.x) || f.facing;
+              S_.dash(f, clamp((tx - fc.x) * 2.4, -1200, 1200), 1600, 0.7);
               f.invuln = Math.max(f.invuln, 0.3);
               Sfx.dash('dragon');
             }
             if (diving && (f.root.grounded || e.t > 1.1)) {
               landed = true;
               const x = f.root.x, g = f.root.y;
-              f.dash = null;
-              S_.hitCircle(f, x, g - 30, 140, X.o({ away: true, st: { burn: { dps: 5, dur: 2.5 } } }), new Set());
-              S_.K.shake(10); Sfx.boom(0.8); S_.K.hitstop(0.05);
-              S_.K.fx.burst(x, g - 10, X.col, 24, 460, { kind: 'flame' });
+              S_.hitCircle(f, x, g - 30, 130, X.o({ away: true, st: { burn: { dps: 4, dur: 2 } } }), new Set());
+              S_.K.shake(14); Sfx.boom(1.1); S_.K.hitstop && S_.K.hitstop(0.05);
+              S_.K.fx.chunks(x, g - 4, '#5a2a1a', 14, 520, 9);
+              S_.K.fx.burst(x, g - 20, DRG.ember, 22, 460, { kind: 'flame' });
+              // the crater: jagged glowing cracks run out from the impact, then a magma pool sits and burns
+              const cracks = [];
+              for (let k = 0; k < 7; k++) { const dir = k < 3 ? -1 : k < 6 ? 1 : (Math.random() < 0.5 ? -1 : 1); const pts = [{ x, y: g }]; let px = x, py = g; const L = rand(60, 130); for (let q = 0; q < 5; q++) { px += dir * L / 5; py = g + rand(-1, 7); pts.push({ x: px, y: py }); } cracks.push(pts); }
+              S_.vfx({ life: 2.4, draw(c, e2, u) {
+                const a2 = u < 0.85 ? 1 : 1 - (u - 0.85) / 0.15, grow = Math.min(1, e2.t * 6);
+                c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+                for (const pts of cracks) {
+                  const m = Math.max(2, Math.ceil(pts.length * grow));
+                  c.strokeStyle = rgba(DRG.soot, 0.9 * a2); c.lineWidth = 6; c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (let q = 1; q < m; q++) c.lineTo(pts[q].x, pts[q].y); c.stroke();
+                  c.globalCompositeOperation = 'lighter'; c.strokeStyle = rgba(DRG.ember, (0.7 + 0.3 * Math.sin(e2.t * 9)) * a2); c.lineWidth = 2.2; c.stroke(); c.globalCompositeOperation = 'source-over';
+                }
+                c.restore();
+              } });
               S_.zone(f, { x, y: g, w: 220, h: 70, rect: true, life: 2.2, period: 0.4, hit: X.o({ dmg: 2, knock: 0, lift: 0.2, quiet: true, st: { burn: { dps: 4, dur: 1.5 } } }),
-                draw(c, z) { const a = Math.min(1, (z.life - z.t) * 2); for (let k = 0; k < 6; k++) { c.fillStyle = rgba(k % 2 ? '#ffe08a' : X.deep, 0.6 * a); c.beginPath(); c.ellipse(z.x - 90 + k * 36, z.y - 12 - Math.abs(Math.sin(z.t * 8 + k)) * 14, 9, 18, 0, 0, TAU); c.fill(); } } });
+                draw(c, z) {
+                  const a = Math.min(1, (z.life - z.t) * 2);
+                  const gr = c.createRadialGradient(z.x, z.y - 2, 4, z.x, z.y - 2, 100);
+                  gr.addColorStop(0, rgba('#fff1b0', 0.85 * a)); gr.addColorStop(0.35, rgba(DRG.gold, 0.75 * a)); gr.addColorStop(0.75, rgba(DRG.red, 0.6 * a)); gr.addColorStop(1, rgba(DRG.soot, 0));
+                  c.fillStyle = gr; c.beginPath(); c.ellipse(z.x, z.y - 2, 100, 14, 0, 0, TAU); c.fill();
+                  // bubbles welling and popping
+                  for (let k = 0; k < 6; k++) { const ph = (z.t * 1.3 + k * 0.37) % 1, bx = z.x - 75 + k * 30 + Math.sin(k * 7) * 8, r = 3 + ph * 6; c.strokeStyle = rgba(DRG.ember, (1 - ph) * a); c.lineWidth = 2; c.beginPath(); c.arc(bx, z.y - 4 - ph * 6, r, Math.PI, 0); c.stroke(); }
+                  if (Math.random() < 0.25) S_.K.fx.add({ kind: 'flame', x: z.x + rand(-80, 80), y: z.y - 6, vx: rand(-20, 20), vy: -rand(60, 140), color: pick([DRG.gold, DRG.red]), size: rand(3, 6), life: 0.4, drag: 2, add: true });
+                } });
             }
           },
           draw(c, e) {
-            if (landed) return;
-            KA.wings(c, f, X.col, e.t, diving ? 0.7 : 1.5);
-            if (diving) { const fc = f.center(); S_.glow(c, X.col, fc.x, fc.y + 20, 60, 0.6); }
+            if (landed || !f.alive) return;
+            const fc = f.center(), back = f.pts[P.NECK];
+            if (!diving) {
+              // wings unfold, then beat down once and hold
+              const u = e.t / 0.38, spread = u < 0.4 ? easeOut(u / 0.4) : u < 0.7 ? 1 - (u - 0.4) / 0.3 * 0.55 : 0.45 + (u - 0.7) / 0.3 * 0.4;
+              for (const d of [-1, 1]) DRG.wing(c, back.x - d * 4, back.y + 24, d, spread, 0.78 * f.s, 0.95);
+            } else {
+              // a molten comet: the trail cools from white through gold to ember red
+              c.save(); c.globalCompositeOperation = 'lighter';
+              for (let i = 0; i < trail.length; i++) { const p = trail[i], w = (i + 1) / trail.length; S_.glow(c, i > trail.length - 4 ? '#fff1b0' : i % 2 ? DRG.gold : DRG.red, p.x, p.y, 18 + w * 34, 0.55 * w); }
+              c.restore();
+              for (const d of [-1, 1]) DRG.wing(c, back.x - d * 2, back.y + 10, d, 0.1, 0.6 * f.s, 0.9);
+              S_.glow(c, DRG.ember, fc.x, fc.y + 26, 60, 0.7);
+              if (Math.random() < 0.8) S_.K.fx.add({ kind: 'flame', x: fc.x + rand(-14, 14), y: fc.y - 20, vx: rand(-60, 60), vy: -rand(200, 420), color: pick([DRG.gold, DRG.red, DRG.ember]), size: rand(5, 9), life: 0.3, drag: 2, add: true });
+            }
           } });
       },
     },

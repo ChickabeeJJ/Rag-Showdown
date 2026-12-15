@@ -1395,30 +1395,42 @@ const ULTS = (() => {
           S.vfx({ life: 0.8, draw(c, e, u) { const w = 200 * (1 - u * 0.5); const gr = c.createLinearGradient(0, cy + 80, 0, -200); gr.addColorStop(0, rgba('#ffffff', 1 - u)); gr.addColorStop(0.3, rgba('#ffd36b', 0.9 * (1 - u))); gr.addColorStop(1, 'rgba(255,90,20,0)'); c.globalCompositeOperation = 'lighter'; c.fillStyle = gr; c.fillRect(cx - w / 2, -200, w, cy + 280); c.globalCompositeOperation = 'source-over'; } });
         },
         draw(c) {
-          const a = fade(this.t, this.life, 4, 8);
-          // fire ring
+          const a = fade(this.t, this.life, 4, 8), t = this.t;
+          // the floor of the ring: a dark scorched band under a molten rim
+          c.save(); c.lineWidth = 26; c.strokeStyle = rgba(DRG.soot, 0.5 * a); c.beginPath(); c.ellipse(cx, cy, R, R * 0.62, 0, 0, TAU); c.stroke();
           c.globalCompositeOperation = 'lighter';
-          for (let i = 0; i < 48; i++) {
-            const ang = i / 48 * TAU, x = cx + Math.cos(ang) * R, y = cy + Math.sin(ang) * R * 0.62, fl = Math.sin(this.t * 20 + i * 2.3);
-            c.fillStyle = rgba(i % 3 ? '#ff6a1f' : '#ffd36b', 0.55 * a); c.beginPath(); c.moveTo(x - 12, y); c.quadraticCurveTo(x, y - 40 - fl * 14, x + 12, y); c.fill();
+          c.lineWidth = 6; c.strokeStyle = rgba(DRG.red, 0.7 * a); c.stroke();
+          c.lineWidth = 2; c.strokeStyle = rgba(DRG.ember, 0.9 * a); c.stroke();
+          // flame tongues: tall, layered and licking inward, each with a white-hot core
+          for (let i = 0; i < 56; i++) {
+            const ang = i / 56 * TAU, x = cx + Math.cos(ang) * R, y = cy + Math.sin(ang) * R * 0.62;
+            const fl = Math.sin(t * 17 + i * 2.3) * 0.5 + 0.5, h = 34 + fl * 34 + (i % 4 === 0 ? 18 : 0), lean = -Math.cos(ang) * 10;
+            c.fillStyle = rgba(i % 2 ? DRG.red : '#ff7a24', 0.55 * a);
+            c.beginPath(); c.moveTo(x - 13, y); c.quadraticCurveTo(x - 6 + lean * 0.5, y - h * 0.6, x + lean, y - h); c.quadraticCurveTo(x + 6 + lean * 0.5, y - h * 0.5, x + 13, y); c.fill();
+            c.fillStyle = rgba(DRG.ember, 0.6 * a);
+            c.beginPath(); c.moveTo(x - 5, y); c.quadraticCurveTo(x + lean * 0.4, y - h * 0.55, x + lean * 0.6, y - h * 0.6); c.quadraticCurveTo(x + 3, y - h * 0.3, x + 5, y); c.fill();
           }
-          c.globalCompositeOperation = 'source-over';
-          // the wyrm itself, a serpent body chasing its tail around the ring
-          const head = this.t * 2.4, n = 28;
-          for (let i = n; i >= 0; i--) {
-            const ang = head - i * 0.17, x = cx + Math.cos(ang) * R, y = cy + Math.sin(ang) * R * 0.62 - 20, w = 24 - i * 0.55;
-            c.fillStyle = rgba(i % 2 ? X.deep : X.col, 0.92 * a); c.beginPath(); c.arc(x, y, Math.max(6, w), 0, TAU); c.fill();
-            if (i % 3 === 0) { c.fillStyle = rgba('#ffd36b', 0.8 * a); c.beginPath(); c.moveTo(x - 6, y - w); c.lineTo(x, y - w - 12); c.lineTo(x + 6, y - w); c.fill(); }
-          }
-          const hx = cx + Math.cos(head) * R, hy = cy + Math.sin(head) * R * 0.62 - 20, ha = head + Math.PI / 2;
-          c.save(); c.translate(hx, hy); c.rotate(Math.atan2(Math.cos(head) * 0.62, -Math.sin(head)));
-          c.fillStyle = rgba(X.deep, a); c.beginPath(); c.ellipse(14, 0, 40, 22, 0, 0, TAU); c.fill();
-          c.fillStyle = rgba('#ffd36b', a); c.beginPath(); c.moveTo(-6, -16); c.lineTo(-30, -36); c.lineTo(4, -20); c.fill();
-          c.fillStyle = '#ffffff'; c.beginPath(); c.arc(30, -7, 4.5, 0, TAU); c.fill();
           c.restore();
-          void ha;
-          S.glow(c, '#ff6a1f', cx, cy, R * 0.9, 0.12 * a);
-          S.ring(c, cx, cy, 30 + 20 * Math.sin(this.t * 8), '#ffd36b', 3, 0.5 * a);
+          // the Elder Wyrm: a plated serpent body swimming the ring, its head always turned to the prey inside
+          const head = t * 2.4, n = 34, pts = [];
+          for (let i = 0; i < n; i++) { const g = head - i * 0.12; pts.push({ x: cx + Math.cos(g) * R + Math.sin(t * 6 - i * 0.6) * 4, y: cy + Math.sin(g) * R * 0.62 - 22 + Math.cos(t * 6 - i * 0.6) * 5 }); }
+          DRG.body(c, pts, 26 * Math.min(1, R / 300 + 0.5), 5, 0.96 * a);
+          const hx = pts[0].x, hy = pts[0].y, tang = Math.atan2(Math.cos(head) * 0.62, -Math.sin(head));
+          const toC = Math.atan2(cy - hy, cx - hx), hang = tang + clamp(((toC - tang + Math.PI * 3) % TAU) - Math.PI, -0.7, 0.7);
+          const jaw = 0.55 + 0.45 * Math.sin(t * 9);
+          // a stream of embers poured from the jaws toward the centre
+          c.save(); c.globalCompositeOperation = 'lighter';
+          const mx = hx + Math.cos(hang) * 44, my = hy + Math.sin(hang) * 44;
+          for (let k = 0; k < 7; k++) { const q = ((t * 2.2 + k / 7) % 1), px = lerp(mx, cx, q * 0.55), py = lerp(my, cy, q * 0.55) + Math.sin(t * 13 + k) * 6; S.glow(c, k % 2 ? DRG.gold : DRG.ember, px, py, 22 - q * 12, 0.6 * (1 - q) * a); }
+          c.restore();
+          DRG.head(c, hx, hy, hang, 1.05, jaw, a);
+          // the heat collecting at the heart of the ring before it erupts
+          const charge = t / 3;
+          c.save(); c.globalCompositeOperation = 'lighter';
+          S.glow(c, DRG.red, cx, cy, R * 0.85, 0.1 * a);
+          S.glow(c, DRG.ember, cx, cy, 30 + charge * 70, (0.25 + charge * 0.5) * a);
+          c.restore();
+          S.ring(c, cx, cy, 30 + 20 * Math.sin(t * 8), DRG.ember, 3, 0.5 * a);
         } });
     },
   });

@@ -44,7 +44,7 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
   - Owl: a clock face opens in front of you and its hand ticks round in three snapping steps, leaving frozen after-images.
   - Bloodhound: claws come down from overhead and tear to the ground, flicking blood; the finisher is a slam.
   - Panther: a blink-dash straight through the foe that leaves one ink-black cut behind, and the shadow twin repeats it.
-  - Dragon: a scaled tail whipped through a full circle, hitting behind you as well as in front.
+  - Dragon: a giant spectral claw rakes down then up, and the third hit lunges a horned dragon head out for a burning bite.
   - Sun Lion: palm shoves; a sun disc with rays flares at the paw, with a straight push instead of a swing.
 - **Fixed:** a fighter knocked hard into an island's corner could end up wedged just under the lip and never stand up again. It now climbs out onto the top after a moment.
 - **Fair pressure**: a fresh foe gets a beat before it may attack, and nothing shoots or casts until it has been on screen for half a second. Every foe attack has a wind-up of at least 0.35 s with a pixel **!** over its head (amber, then red and shaking just before it lands). A foe whose swing whiffs is left open, dimmed for half a second, and takes 25% more damage while open.
@@ -123,14 +123,14 @@ It's pure HTML5 and vanilla JS, with no build step. The only third-party code is
 | **Bat** | Sonar Ping (ranged) | Echo Burst | Screech | Sonar Return | 840 gems |
 | **Scarab** | Coin Toss (ranged) | Sun Disk | Gilded Cage | Midas Touch | 900 gems |
 | **Owl** | Hour Hand (melee) | Rewind | Slow Field | Hour Reversal | 1150 gems |
-| **Dragon** | Dragon Tail (melee) | Draconic Breath | Sky Lift | Ring of the Wyrm | 1500 gems |
+| **Dragon** | Wyrm Claw (melee) | Draconic Breath | Wyrmwing Dive | Ring of the Wyrm | 1500 gems |
 
 **The reworked six** each have a mechanic no other spirit shares and their own animations (maul, howl, crouch-spring, coin-flip, raise, tuck-roll, brace, wingspread and mane-flare poses):
 - **Bloodhound:** mauls stack **Bleed**, which ticks twice as hard while the foe moves or is airborne. The third maul pops every stack with lifesteal. Red Moon Frenzy powers the mauls up for six seconds.
 - **Panther:** a shadow twin repeats every claw a beat later. Umbral Dive surfaces under the foe for a launcher, and the Eclipse blinks between up to six foes.
 - **Scarab:** flicked coins ricochet between foes and drop where you can grab them for energy. Sun Disk is a boomerang, and the Golden Pyramid seals a crowd in gold before it blows.
 - **Tortoise:** rolls through foes in its shell. Prism Ward reflects projectiles as split shards, Geode Ladder runs spikes along the ground, and the World Shell drops from the sky to trap foes.
-- **Dragon:** hooked talons trail embers. Sky Lift takes off and dive-bombs, and the Elder Wyrm coils across the sky breathing a river of fire.
+- **Dragon:** Wyrm Claw rakes with a giant spectral foreleg twice, then lunges a horned dragon head out for a burning bite. Wyrmwing Dive unfolds membrane wings, beats once to blast foes and shots away, and falls as a molten comet that cracks the ground into a bubbling magma pool. In Ring of the Wyrm a plated serpent with a horned head swims the closing fire ring, pouring embers into the centre before it erupts.
 - **Sun Lion:** Solar Mane is a parry flash that reflects bolts and counters any hit. Halo Lance pierces a whole line, and in High Noon every foe's shadow erupts three times.
 
 Each realm's warriors are bonded to one spirit. Hitting a spirit's weakness deals 160% damage and resisted hits deal 55%. The battle-prep screen marks which of your spirits are **strong** against the stage. Every spirit has a **Preview** in the Shop that plays its whole kit, and its four ability cards show cost, cooldown and chain length.
