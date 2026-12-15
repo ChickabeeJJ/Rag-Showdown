@@ -2079,6 +2079,8 @@ const Game = (() => {
     const dl = Math.hypot(o.dirX, o.dirY) || 1;
     let kx = (o.dirX / dl) * K;
     let ky = (o.dirY / dl) * K * 0.5 - (o.lift || 0) * K * 0.85;
+    // no single hit may launch anything faster than this (a stray value once threw the hero off the top of the world)
+    kx = clamp(kx, -KNOCK_CAP, KNOCK_CAP); ky = clamp(ky, -KNOCK_CAP, KNOCK_CAP);
     if (t.tether && t.tether.t > 0 && t.tether.foe.alive && !t.tether.foe.gone) {
       // Strings Attached: the knockback runs down the string into the tied foe
       const u = t.tether.foe;
@@ -2302,6 +2304,7 @@ const Game = (() => {
     shake = 12; Sfx.blink(); Sfx.heal();
   }
 
+  const KNOCK_CAP = 4200;      // the largest knockback speed any one hit can give
   const BOSS_RINGOUT = 0.25;   // share of a Great Spirit's max health a ring-out costs it
   function ringOut(f) {
     if (online && f.human) { if (!f.gone) onlineDown(f, 0, 0, P.PELVIS, true); f.gone = true; return; }
@@ -4579,7 +4582,7 @@ const Game = (() => {
     fx.burst(c.x, c.y, '#ff8a9a', 16, 420, { life: 0.4 });
     Sfx.boom(0.7); shake = Math.max(shake, 6); hitstop = Math.max(hitstop, 0.05);
     if (player && player.alive && dist(player.center().x, player.center().y, c.x, c.y) < 175)
-      hazardHit(e, player, 3 + 3 * k, 540, 340, Math.sign(player.root.x - c.x) || 1, c.x, c.y, 'none');
+      hazardHit(e, player, 3 + 3 * k, 540, 0.34, Math.sign(player.root.x - c.x) || 1, c.x, c.y, 'none');   // lift is a factor (was 340: flung the hero ~70,000 units up)
     e.burstArmor = 0.9;
     if (e.mode === 'tumble') e.stunT = Math.min(e.stunT, 0.05);
     A.burstCd = lerp(9, 5.5, k);
@@ -6612,6 +6615,20 @@ const Game = (() => {
       if (f.root.grounded) f.airHang = 0;
       if (f.spikeT > 0) spikeBounce(f, dt);
       if (f.jugFloat > 0 && (f.jugFloat -= dt) <= 0) f.gMul = f.jugG || 1;
+      // safety net for the hero: hanging far above the arena (out of sight) for long, or flung absurdly high,
+      // brings normal gravity back and starts the fall, so nothing can leave you stuck off the top of the screen
+      if (f.isPlayer && f.alive && !online) {
+        const top = islandsTop();
+        if (f.root.y < top - 650) {
+          f.highT = (f.highT || 0) + dt;
+          if (f.highT > 2 || f.root.y < top - 1600) {
+            const g = run && run.twist === 'lowgrav' ? LOWGRAV : 1;
+            if (!(f.gMul >= g * 0.5)) { f.gMul = g; f.jugFloat = 0; }
+            f.dash = null; f.root.vy = Math.max(f.root.vy, 600);
+            if (f.root.y < top - 2400) teleport(f, clamp(f.root.x, 80, W - 80), top - 900);
+          }
+        } else f.highT = 0;
+      }
       if (f.landPuff) {
         // landing dust: hard pixel puffs that roll out to both sides along the ground
         const r = f.root, k = f.landPuff, col = mixHex(realm.top, '#ffffff', 0.35);
