@@ -1414,16 +1414,16 @@ const ULTS = (() => {
           // the Elder Wyrm: a plated serpent body swimming the ring, its head always turned to the prey inside
           const head = t * 2.4, n = 34, pts = [];
           for (let i = 0; i < n; i++) { const g = head - i * 0.12; pts.push({ x: cx + Math.cos(g) * R + Math.sin(t * 6 - i * 0.6) * 4, y: cy + Math.sin(g) * R * 0.62 - 22 + Math.cos(t * 6 - i * 0.6) * 5 }); }
-          DRG.body(c, pts, 26 * Math.min(1, R / 300 + 0.5), 5, 0.96 * a);
+          DRG.body(c, pts, 34, 16, 0.96 * a, 2);
           const hx = pts[0].x, hy = pts[0].y, tang = Math.atan2(Math.cos(head) * 0.62, -Math.sin(head));
           const toC = Math.atan2(cy - hy, cx - hx), hang = tang + clamp(((toC - tang + Math.PI * 3) % TAU) - Math.PI, -0.7, 0.7);
           const jaw = 0.55 + 0.45 * Math.sin(t * 9);
           // a stream of embers poured from the jaws toward the centre
           c.save(); c.globalCompositeOperation = 'lighter';
-          const mx = hx + Math.cos(hang) * 44, my = hy + Math.sin(hang) * 44;
+          const mx = hx + Math.cos(hang) * 150, my = hy + Math.sin(hang) * 150;
           for (let k = 0; k < 7; k++) { const q = ((t * 2.2 + k / 7) % 1), px = lerp(mx, cx, q * 0.55), py = lerp(my, cy, q * 0.55) + Math.sin(t * 13 + k) * 6; S.glow(c, k % 2 ? DRG.gold : DRG.ember, px, py, 22 - q * 12, 0.6 * (1 - q) * a); }
           c.restore();
-          DRG.head(c, hx, hy, hang, 1.05, jaw, a);
+          DRG.head(c, hx, hy, hang, 2, jaw, a);
           // the heat collecting at the heart of the ring before it erupts
           const charge = t / 3;
           c.save(); c.globalCompositeOperation = 'lighter';
