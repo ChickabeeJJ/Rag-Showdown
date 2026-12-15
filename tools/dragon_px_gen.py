@@ -3,7 +3,9 @@ import math, json, sys
 from PIL import Image, ImageDraw
 PAL = {'.':None,'k':'#1f0705','v':'#3d0b10','m':'#6e1518','n':'#a02a1c','o':'#d04e26','r':'#ff9440',
  'b':'#6a2410','c':'#b85424','d':'#f0a04a','h':'#f3e2b8','g':'#b89a6e','y':'#ffcf5a','w':'#fff4d0',
- 's':'#5a160e','t':'#9a2c14','u':'#d0482a','e':'#ffe066'}
+ 's':'#5a160e','t':'#9a2c14','u':'#d0482a','e':'#ffe066',
+ 'A':'#5e1618','B':'#8a3a1a','S':'#5e1a10','G':'#8f7656','Y':'#b27022',
+ 'q':'#2b1712','x':'#47291d','z':'#6b4130','Q':'#1f110d'}
 def pol(p, ang, L): a=math.radians(ang); return (p[0]+math.cos(a)*L, p[1]+math.sin(a)*L)
 def lerp(a,b,t): return a+(b-a)*t
 def quad(p0,c,p1,n=10): return [((1-t)**2*p0[0]+2*(1-t)*t*c[0]+t*t*p1[0], (1-t)**2*p0[1]+2*(1-t)*t*c[1]+t*t*p1[1]) for t in [i/n for i in range(n+1)]]
@@ -15,12 +17,22 @@ class G:
   def mask(s,draw):
     im=Image.new('L',(s.w,s.h),0); d=ImageDraw.Draw(im); draw(d); px=im.load()
     return [(x,y) for y in range(s.h) for x in range(s.w) if px[x,y]]
-  def outline(s,k='k',skip=()):
+  # selective outline: each edge pixel takes a dark shade of the material it borders, so the
+  # outline reads as shading rather than a black line
+  OUT={'v':'A','m':'A','n':'A','o':'A','r':'A','b':'B','c':'B','d':'B','s':'S','t':'S','u':'S','k':'S',
+       'h':'G','g':'G','y':'Y','e':'Y','w':'Y','q':'Q','x':'Q','z':'Q'}
+  def outline(s,k=None,skip=()):
     add=[]
     for y in range(s.h):
       for x in range(s.w):
-        if s.g[y][x]=='.' and any(s.get(x+dx,y+dy) not in ('.',k) for dx,dy in ((1,0),(-1,0),(0,1),(0,-1))): add.append((x,y))
-    for x,y in add: s.set(x,y,k)
+        if s.g[y][x]!='.': continue
+        nb=[s.get(x+dx,y+dy) for dx,dy in ((1,0),(-1,0),(0,1),(0,-1))]
+        nb=[n for n in nb if n!='.' and n not in G.OUT.values()]
+        if nb:
+          # prefer the darkest family present (membrane/scale over bone over horn/gold)
+          for fam in 'vmnorstukqxzbcdhgyew':
+            if fam in nb: add.append((x,y,G.OUT[fam])); break
+    for x,y,c in add: s.set(x,y,c)
   def rows(s): return [''.join(r) for r in s.g]
 def seg_pts(a,b):
   n=int(max(abs(b[0]-a[0]),abs(b[1]-a[1])))+1
@@ -89,7 +101,7 @@ def wing(spread, beat=0.0):
     x,y=round(Ti[0]),round(Ti[1]); g.set(x,y,'h'); g.set(x+1,y,'g')
   # shoulder joint
   for dx,dy,k in ((0,0,'c'),(1,0,'c'),(0,-1,'d'),(1,-1,'d'),(0,1,'b'),(1,1,'b')): g.set(S[0]+dx,S[1]+dy,k)
-  g.outline('k')
+  g.outline()
   return g
 
 # ---------------- CLAW (foreleg pointing +x, palm anchor) ----------------
@@ -121,7 +133,7 @@ def claw(curl):
   t=pol(P,-75,6); tx,ty=round(t[0]),round(t[1])
   for x,y in seg_pts(pol(P,-75,3),t): g.set(x,y,'u')
   for dx,dy,k in ((0,-1,'h'),(1,-2,'h'),(2,-2,'g')): g.set(tx+dx,ty+dy,k)
-  g.outline('k')
+  g.outline()
   return g
 
 # ---------------- HEAD (facing +x) ----------------
@@ -154,11 +166,11 @@ def head(jaw):
   # gold brow ridge, cheek scales, nostril, eye
   for x in range(12,20): g.set(x,7 if x<17 else 8,'y')
   for x,y in ((26,10),(28,10),(30,11),(10,13),(12,13)): g.set(x,y,'y')
-  g.set(35,12,'k')
+  g.set(35,12,'s')
   for x,y,k in ((15,9,'e'),(16,9,'e'),(17,9,'w'),(16,10,'k'),(15,10,'e')): g.set(x,y,k)
   # crest spines along the back of the neck
   for x,y in ((5,11),(4,12),(3,13),(5,13)): g.set(x,y,'y')
-  g.outline('k')
+  g.outline()
   return g
 
 # ---------------- BODY SEGMENTS (unrotated, plated) ----------------
@@ -174,7 +186,59 @@ def seg(r):
   sx=round(c[0]); top=round(c[1]-r)
   for i in range(max(1,int(r*0.35))): g.set(sx,top-1-i,'h')
   g.set(sx+1,top-1,'g')
-  g.outline('k')
+  g.outline()
+  return g
+
+# ---------------- CRATER (magma pool in a cracked rock rim, 4 bubbling frames) ----------------
+import random
+def crater(fr):
+  W,H=76,22; g=G(W,H); cx,cy=38,12; rx,ry=28,5.2
+  rnd=random.Random(7)
+  def hsh(x,y,k): return random.Random(x*7919+y*104729+k*31).random()
+  # rubble and the raised rock lip around the pool
+  for y in range(H):
+    for x in range(W):
+      d=((x+.5-cx)/(rx+4))**2+((y+.5-cy)/(ry+3.2))**2
+      if d<=1.0 and y>=cy-ry-3:
+        lit = y < cy-1
+        g.set(x,y,'z' if lit and hsh(x,y,1)<0.5 else 'x' if lit else 'q')
+  # jagged cracks glowing out across the ground on both sides
+  for side in (-1,1):
+    for k,(len_,y0) in enumerate(((13,cy),(9,cy+3))):
+      x=cx+side*(rx+1); y=y0
+      for i in range(len_):
+        g.set(x,y,'r' if i<len_*0.35 else 'o' if i<len_*0.7 else 'n')
+        x+=side
+        r=hsh(i,k,side+9)
+        if r<0.3 and y<H-2: y+=1
+        elif r>0.8 and y>cy-2: y-=1
+  # the molten pool: white-hot core cooling through gold and orange to a dark crusted edge
+  sh=fr*0.7
+  for y in range(H):
+    for x in range(W):
+      dx=(x+.5-cx)/rx; dy=(y+.5-cy)/ry; d=dx*dx+dy*dy
+      if d>1: continue
+      n=math.sin(x*0.55+sh*2.0+y*1.3)*0.08+math.sin(x*0.23-sh*1.4)*0.06
+      v=d+n
+      k='w' if v<0.05 else 'e' if v<0.22 else 'y' if v<0.45 else 'r' if v<0.72 else 'o' if v<0.9 else 'n'
+      g.set(x,y,k)
+  # floating crust plates drifting across the surface
+  for j in range(5):
+    px=int(cx-rx*0.75+((j*13+fr*2)%int(rx*1.5))); py=cy-2+(j%3)*2
+    if ((px+.5-cx)/rx)**2+((py+.5-cy)/ry)**2<0.7:
+      for dx,dy in ((0,0),(1,0),(2,0),(1,-1)): 
+        if g.get(px+dx,py+dy) not in '.': g.set(px+dx,py+dy,'x' if dy else 'q')
+  # bubbles welling up and popping, different per frame
+  for j in range(3):
+    ph=(fr+j*1.4)%4/4
+    bx=int(cx-18+j*17+(fr%2)); by=cy-int(1+ph*2)
+    if ph<0.75:
+      r=1 if ph<0.4 else 2
+      for ax in range(-r,r+1): g.set(bx+ax,by-r,'e')
+      g.set(bx-r-0,by,'e'); g.set(bx+r,by,'e'); g.set(bx,by-r,'w')
+    else:
+      for dx,dy in ((-2,-1),(2,-1),(0,-3),(-1,-2),(1,-2)): g.set(bx+dx,by+dy,'r')
+  g.outline()
   return g
 
 sprites={}
@@ -183,6 +247,7 @@ for i,(sp,bt) in enumerate(((0.0,0),(0.45,0.15),(0.8,0),(1.0,0))):
 sprites['claw0']=claw(0.0); sprites['claw1']=claw(1.0)
 sprites['head0']=head(0); sprites['head1']=head(1)
 for nm,r in (('segL',5.5),('segM',4),('segS',2.6)): sprites[nm]=seg(r)
+for i in range(4): sprites['crater%d'%i]=crater(i)
 spec={'palette':dict(PAL),'sprites':{k:{'frames':[v.rows()]} for k,v in sprites.items()}}
 json.dump(spec,open(sys.argv[1],'w'))
 

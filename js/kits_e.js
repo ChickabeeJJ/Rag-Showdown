@@ -697,41 +697,31 @@ KIT('dragon', {
             if (diving) { trail.push({ x: fc.x, y: fc.y, t: e.t }); if (trail.length > 14) trail.shift(); }
             if (!diving && e.t > 0.38) {
               diving = true;
+              // dive onto the nearest foe; with none in range, drop almost straight down (a short drift toward
+              // the aim) so the dive never flings you off the edge of a platform
               const t = S_.nearest(f, act.tx, act.ty, 900);
-              const tx = t ? t.center().x : act.tx;
+              const tx = t ? t.center().x : fc.x + clamp(act.tx - fc.x, -160, 160);
               f.facing = Math.sign(tx - fc.x) || f.facing;
-              S_.dash(f, clamp((tx - fc.x) * 2.4, -1200, 1200), 1600, 0.7);
+              S_.dash(f, clamp((tx - fc.x) * 2.4, -900, 900), 1600, 0.7);
               f.invuln = Math.max(f.invuln, 0.3);
               Sfx.dash('dragon');
             }
             if (diving && (f.root.grounded || e.t > 1.1)) {
               landed = true;
+              // plant the landing: end the dive's push and kill the sideways momentum so you do not skid off
+              f.dash = null; f.root.vx = 0;
               const x = f.root.x, g = f.root.y;
               S_.hitCircle(f, x, g - 30, 130, X.o({ away: true, st: { burn: { dps: 4, dur: 2 } } }), new Set());
               S_.K.shake(14); Sfx.boom(1.1); S_.K.hitstop && S_.K.hitstop(0.05);
               S_.K.fx.chunks(x, g - 4, '#5a2a1a', 14, 520, 9);
               S_.K.fx.burst(x, g - 20, DRG.ember, 22, 460, { kind: 'flame' });
-              // the crater: jagged glowing cracks run out from the impact, then a magma pool sits and burns
-              const cracks = [];
-              for (let k = 0; k < 7; k++) { const dir = k < 3 ? -1 : k < 6 ? 1 : (Math.random() < 0.5 ? -1 : 1); const pts = [{ x, y: g }]; let px = x, py = g; const L = rand(60, 130); for (let q = 0; q < 5; q++) { px += dir * L / 5; py = g + rand(-1, 7); pts.push({ x: px, y: py }); } cracks.push(pts); }
-              S_.vfx({ life: 2.4, draw(c, e2, u) {
-                const a2 = u < 0.85 ? 1 : 1 - (u - 0.85) / 0.15, grow = Math.min(1, e2.t * 6);
-                c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
-                for (const pts of cracks) {
-                  const m = Math.max(2, Math.ceil(pts.length * grow));
-                  c.strokeStyle = rgba(DRG.soot, 0.9 * a2); c.lineWidth = 6; c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (let q = 1; q < m; q++) c.lineTo(pts[q].x, pts[q].y); c.stroke();
-                  c.globalCompositeOperation = 'lighter'; c.strokeStyle = rgba(DRG.ember, (0.7 + 0.3 * Math.sin(e2.t * 9)) * a2); c.lineWidth = 2.2; c.stroke(); c.globalCompositeOperation = 'source-over';
-                }
-                c.restore();
-              } });
+              // the crater: a pixel magma pool in a cracked rock rim (see DPX crater frames)
               S_.zone(f, { x, y: g, w: 220, h: 70, rect: true, life: 2.2, period: 0.4, hit: X.o({ dmg: 2, knock: 0, lift: 0.2, quiet: true, st: { burn: { dps: 4, dur: 1.5 } } }),
                 draw(c, z) {
                   const a = Math.min(1, (z.life - z.t) * 2);
-                  const gr = c.createRadialGradient(z.x, z.y - 2, 4, z.x, z.y - 2, 100);
-                  gr.addColorStop(0, rgba('#fff1b0', 0.85 * a)); gr.addColorStop(0.35, rgba(DRG.gold, 0.75 * a)); gr.addColorStop(0.75, rgba(DRG.red, 0.6 * a)); gr.addColorStop(1, rgba(DRG.soot, 0));
-                  c.fillStyle = gr; c.beginPath(); c.ellipse(z.x, z.y - 2, 100, 14, 0, 0, TAU); c.fill();
-                  // bubbles welling and popping
-                  for (let k = 0; k < 6; k++) { const ph = (z.t * 1.3 + k * 0.37) % 1, bx = z.x - 75 + k * 30 + Math.sin(k * 7) * 8, r = 3 + ph * 6; c.strokeStyle = rgba(DRG.ember, (1 - ph) * a); c.lineWidth = 2; c.beginPath(); c.arc(bx, z.y - 4 - ph * 6, r, Math.PI, 0); c.stroke(); }
+                  // heat light thrown up off the pool, then the bubbling pixel pool itself
+                  c.save(); c.globalCompositeOperation = 'lighter'; S_.glow(c, DRG.gold, z.x, z.y - 10, 120, 0.25 * a); c.restore();
+                  DPX.draw(c, 'crater' + ((z.t * 7 | 0) % 4), z.x, z.y + 2, 38, 13, DRG.PX, { alpha: a });
                   if (Math.random() < 0.25) S_.K.fx.add({ kind: 'flame', x: z.x + rand(-80, 80), y: z.y - 6, vx: rand(-20, 20), vy: -rand(60, 140), color: pick([DRG.gold, DRG.red]), size: rand(3, 6), life: 0.4, drag: 2, add: true });
                 } });
             }
