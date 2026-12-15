@@ -455,6 +455,8 @@ void main() {
     get P() { return P; }, get w() { return bw; }, get h() { return bh; },
     get scene() { return sctx; }, get actors() { return split; },
     get gl() { return ok; },
+    // what is on screen right now: the GL canvas while it is mounted and showing, else null (the 2D canvas holds the frame)
+    get shown() { return ok && mounted && onScreen ? glc : null; },
     enabled: true,           // off only for A/B timing in tests
     set outline(v) { outline = v; },
     // cinematic lighting and grade (Settings: Cinematic shaders); bloom is dropped in Performance mode

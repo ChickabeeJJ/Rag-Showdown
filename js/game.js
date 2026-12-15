@@ -208,7 +208,34 @@ const Game = (() => {
   }
 
   /* menu backdrop: the hero shows off moves against a sparring dummy */
+  // menu backdrop crossfade: when the lead spirit picks a new home realm, the old scene is
+  // snapshotted and faded out over the new one instead of cutting
+  let sceneFade = null;
+  const SCENE_FADE = 0.7;
+  function snapScene() {
+    if (!canvas || !canvas.width || !canvas.height) return;
+    try {
+      // with the GL pipeline mounted the picture lives on its own canvas and the 2D one is only an overlay
+      const src = (PIX && PixelPipe.enabled && PixelPipe.shown) || canvas;
+      const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
+      const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+      g.drawImage(src, 0, 0, c.width, c.height);
+      if (src !== canvas) g.drawImage(canvas, 0, 0);
+      sceneFade = { img: c, t0: 0 };   // the clock starts on the first new frame (building the new backdrop can take a moment)
+    } catch (e) { sceneFade = null; }
+  }
+  function drawSceneFade(c) {
+    if (!sceneFade) return;
+    if (!sceneFade.t0) sceneFade.t0 = performance.now();
+    const u = (performance.now() - sceneFade.t0) / 1000 / SCENE_FADE;
+    if (u >= 1 || state !== 'idle') { sceneFade = null; return; }
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = 1 - u * u * (3 - 2 * u);   // smoothstep out
+    c.drawImage(sceneFade.img, 0, 0, canvas.width, canvas.height);
+    c.restore();
+  }
   function idleScene(r) {
+    if (state === 'idle' && r !== realmIdx && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) snapScene();
     stopOnline();
     state = 'idle'; mode = null; paused = false; run = null; preview = null;
     setRealm(r);
@@ -6698,7 +6725,7 @@ const Game = (() => {
   // of the visible canvas at full resolution
   const PIX = typeof PixelPipe !== 'undefined';
   function render() {
-    if (!PIX || !PixelPipe.enabled) { PixelPipe.hide(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (drawWorld(ctx, ctx)) drawScreen(ctx); return; }
+    if (!PIX || !PixelPipe.enabled) { PixelPipe.hide(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (drawWorld(ctx, ctx)) drawScreen(ctx); drawSceneFade(ctx); return; }
     const realDpr = dpr, realCanvas = canvas;
     PixelPipe.begin();
     dpr = realDpr / PixelPipe.P; canvas = PixelPipe.scene.canvas;
@@ -6709,6 +6736,7 @@ const Game = (() => {
     PixelPipe.present(ctx);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (more) drawScreen(ctx);
+    drawSceneFade(ctx);
   }
   // the backdrop in the pixel pipeline: painted once per stage at exactly 2 buffer pixels per art pixel
   // (a touch chunkier than the fighters, as distance should be), slightly larger than the screen so the

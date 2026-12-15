@@ -20,11 +20,25 @@
 @font-face { font-family: 'Rubik'; src: url('../assets/fonts/rubik.woff2') format('woff2'); font-weight: 500 900; font-display: swap; }
 @font-face { font-family: 'Oxanium'; src: url('../assets/fonts/oxanium.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
 
+/* the spirit theme's colours are registered so a new lead spirit fades the whole menu over instead of cutting */
 @property --acc { syntax: '<color>'; inherits: true; initial-value: #2ef2b8; }
 @property --acc-hi { syntax: '<color>'; inherits: true; initial-value: #7affd8; }
+@property --acc-deep { syntax: '<color>'; inherits: true; initial-value: #1f9e7a; }
+@property --acc-glow { syntax: '<color>'; inherits: true; initial-value: rgba(46, 242, 184, 0.35); }
+@property --bg { syntax: '<color>'; inherits: true; initial-value: #050c12; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #071119; }
+@property --ink-1 { syntax: '<color>'; inherits: true; initial-value: #0b1823; }
+@property --ink-2 { syntax: '<color>'; inherits: true; initial-value: #102130; }
+@property --ink-3 { syntax: '<color>'; inherits: true; initial-value: #172d40; }
+@property --ink-4 { syntax: '<color>'; inherits: true; initial-value: #213c54; }
+@property --line { syntax: '<color>'; inherits: true; initial-value: #2a4b66; }
+@property --line-2 { syntax: '<color>'; inherits: true; initial-value: #437294; }
+@property --panel { syntax: '<color>'; inherits: true; initial-value: rgba(9, 20, 30, 0.9); }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: #8fb0c7; }
+@property --dim { syntax: '<color>'; inherits: true; initial-value: #56778f; }
 
 :root {
-  transition: --acc 260ms ease-in-out, --acc-hi 260ms ease-in-out;
+  transition: --acc 0.7s ease-in-out, --acc-hi 0.7s ease-in-out, --acc-deep 0.7s ease-in-out, --acc-glow 0.7s ease-in-out, --bg 0.7s ease-in-out, --ink 0.7s ease-in-out, --ink-1 0.7s ease-in-out, --ink-2 0.7s ease-in-out, --ink-3 0.7s ease-in-out, --ink-4 0.7s ease-in-out, --line 0.7s ease-in-out, --line-2 0.7s ease-in-out, --panel 0.7s ease-in-out, --muted 0.7s ease-in-out, --dim 0.7s ease-in-out;
   --bg: #050c12;
   --ink: #071119;
   --ink-1: #0b1823;
@@ -809,6 +823,9 @@ body:not(.ui-ready) .title .t1 i, body:not(.ui-ready) .title .t2 { opacity: 0; }
 .buy-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; }
 .buy-row p { color: var(--muted); font-size: 14px; font-weight: 500; }
 .buy-row .btn { flex-direction: row; gap: 8px; min-height: 42px; }
+/* the price button never shrinks (it clipped to 'UNLOCK · 3' on short phones); the text gives way */
+.buy-row .btn { flex-shrink: 0; white-space: nowrap; }
+.buy-row p { flex: 1 1 0; min-width: 0; }
 .buy-row .btn .ic { width: 16px; height: 16px; }
 .moves { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .move { display: flex; flex-direction: column; gap: 8px; padding: 12px; min-width: 0; }
@@ -1346,7 +1363,7 @@ body.touch .orb .cd-num { font-size: calc(var(--ob) * 0.34); }
 body.touch .orb.cooling .cd-num { background: rgba(8, 6, 14, 0.55); border-radius: 50%; width: 64%; height: 64%; display: grid; place-items: center; }
 body.touch .orb.poor .orb-icon { filter: grayscale(0.7) brightness(0.6); }
 body.touch .orb-ult, body.touch .orb-ward, body.touch .orb-step { display: grid; }
-body.touch .orb-ult { right: calc(var(--om) + var(--og) * 2 + var(--ob)); bottom: calc(var(--ob) + var(--og)); width: calc(var(--ob) * 0.9); height: calc(var(--ob) * 0.9); }
+body.touch .orb-ult { right: calc(var(--om) + var(--og) * 2 + var(--ob) * 0.88); bottom: calc(var(--ob) + var(--og)); width: var(--ob); height: var(--ob); }   /* full spell size, nudged right */
 body.touch .orb-ult.ready { box-shadow: 0 0 0 3px var(--c), 0 0 22px var(--c); animation: orbFlash 1s ease infinite; }
 body.touch .orb-ult.cooling .orb-icon { filter: grayscale(0.7) brightness(0.6); }
 body.touch .orb-ward { right: calc(var(--om) + var(--og) * 2 + var(--ob)); bottom: 0; width: calc(var(--ob) * 0.86); height: calc(var(--ob) * 0.86); }
@@ -1686,7 +1703,7 @@ body.touch .banner span { font-size: clamp(20px, 3.4vw, 36px); padding: 6px 34px
   #codexDetail .cd-head h3 { font-size: 22px; line-height: 1.1; }
   #codexDetail .cd-head p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   #codexDetail .buy-row { flex-wrap: nowrap; padding: 6px 8px; gap: 8px; }
-  #codexDetail .buy-row p { font-size: 12px; line-height: 1.3; }
+  #codexDetail .buy-row p { font-size: 12px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   #codexDetail .buy-row .btn { min-height: 34px; padding: 4px 12px; white-space: nowrap; }
   #codexDetail .kit { gap: 6px; margin-top: 8px; }
   #codexDetail .kit-card { padding: 8px 10px; gap: 5px; }
